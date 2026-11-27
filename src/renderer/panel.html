@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src blob:; script-src 'self' blob:">
+<title>RecordMee</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header>
+  <h1>RecordMee</h1>
+  <span id="callState" class="pill">Not in a call</span>
+  <span class="meter"><i>Me</i><b id="lvMe"></b></span>
+  <span class="meter"><i>Them</i><b id="lvThem"></b></span>
+  <span id="spend" class="muted"></span>
+  <button id="askBtn" class="ghost">Answer now</button>
+  <button id="callBtn" class="primary">Start call</button>
+</header>
+<div id="warn" class="warn" hidden></div>
+
+<nav>
+  <button data-tab="live" class="on">Live call</button>
+  <button data-tab="background">My background</button>
+  <button data-tab="settings">Settings</button>
+  <button data-tab="report">Last report</button>
+</nav>
+
+<main>
+  <section id="tab-live" class="tab on">
+    <div class="grid">
+      <div class="card tall">
+        <h2>Live transcript</h2>
+        <div id="transcript"></div>
+      </div>
+      <div class="col">
+        <div class="card"><h2>Latest answer</h2><div id="answer" class="muted">Tap Right Ctrl or click the AI button on screen.</div></div>
+        <div class="card"><h2>Filler words</h2><div id="fillers" class="chips muted">None yet</div></div>
+        <div class="card"><h2>Words you repeat</h2><div id="repeats" class="chips muted">None yet</div></div>
+        <div class="card"><h2>Talk time</h2><div class="bar"><span id="talkMe"></span></div><div id="talkText" class="muted">You 0% · Them 0%</div></div>
+        <div class="card"><h2>Coach tips</h2><div id="tips" class="muted">Tips show here after you answer a question.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-background" class="tab">
+    <div class="card">
+      <h2>What the AI knows about you</h2>
+      <p class="muted">Paste your product info, prices, FAQs, resume and stories. The AI only uses facts from here, so it won't make up prices.</p>
+      <textarea id="background" rows="20" placeholder="Product: ...&#10;Price: ...&#10;Warranty: ...&#10;Common questions: ..."></textarea>
+      <div class="row"><label class="file">Load a .txt or .md file<input type="file" id="bgFile" accept=".txt,.md"></label><button id="saveBg" class="primary">Save background</button><span id="bgSaved" class="muted"></span></div>
+    </div>
+  </section>
+
+  <section id="tab-settings" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <h2>Keys</h2>
+        <p class="muted">Keys are encrypted on this laptop. They are never shown again after you save.</p>
+        <label>Claude API key <span id="kA" class="muted"></span><input id="keyAnthropic" type="password" placeholder="sk-ant-..."></label>
+        <label>Deepgram key <span id="kD" class="muted"></span><input id="keyDeepgram" type="password" placeholder="Deepgram API key"></label>
+        <button id="saveKeys" class="primary">Save keys</button>
+      </div>
+      <div class="card">
+        <h2>Call mode</h2>
+        <label>Mode<select id="mode"><option value="sales">Sales or customer call</option><option value="interview-practice">Interview practice</option></select></label>
+        <label class="check"><input type="checkbox" id="alwaysAnswer"> Always answer (auto-answer when they ask a question)</label>
+        <label class="check"><input type="checkbox" id="coachLive"> Live coach nudges (at most 1 every 2 minutes)</label>
+        <label class="check"><input type="checkbox" id="coachReport"> After-call report</label>
+        <label>Claude model<select id="model"><option value="claude-haiku-5-5">Haiku 5.5 (fastest, cheapest)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (smarter, slower)</option></select></label>
+        <label>Speech-to-text<select id="sttEngine"><option value="deepgram">Deepgram (fast, free credit)</option><option value="local">On my laptop, free (coming in a later phase)</option></select></label>
+        <label>Spend limit per call (USD)<input id="dailyCapUSD" type="number" min="0" step="0.5"></label>
+      </div>
+      <div class="card">
+        <h2>Answer trigger</h2>
+        <label class="check"><input type="checkbox" id="triggerRightCtrl"> Tap Right Ctrl by itself</label>
+        <label>Mouse button<select id="triggerMouseButton"><option value="0">Off</option><option value="4">Mouse 4 (back side button)</option><option value="5">Mouse 5 (forward side button)</option><option value="3">Middle click</option></select></label>
+        <label>Extra key (optional)<input id="triggerAccelerator" placeholder="Click, then press a key"></label>
+        <label>Hide overlay key<input id="panicAccelerator" placeholder="Click, then press keys"></label>
+        <label class="check"><input type="checkbox" id="showButton"> Show the silent AI button on screen</label>
+        <label class="check"><input type="checkbox" id="hideFromShare"> Hide RecordMee from screen share</label>
+        <div id="trigNotes" class="muted"></div>
+      </div>
+      <div class="card">
+        <h2>Caption look</h2>
+        <label>Text color<input id="color" type="color"></label>
+        <label>Text size <span id="fontSizeV"></span><input id="fontSize" type="range" min="12" max="48"></label>
+        <label>Box width <span id="widthV"></span><input id="width" type="range" min="200" max="1400"></label>
+        <label>Box height <span id="heightV"></span><input id="height" type="range" min="60" max="600"></label>
+        <label>Background darkness <span id="opacityV"></span><input id="opacity" type="range" min="0" max="0.9" step="0.05"></label>
+        <label>AI button size <span id="buttonSizeV"></span><input id="buttonSize" type="range" min="28" max="80"></label>
+        <label>AI button fade <span id="buttonFadeV"></span><input id="buttonFade" type="range" min="0.1" max="1" step="0.05"></label>
+        <button id="resetPos" class="ghost">Reset box position</button>
+      </div>
+      <div class="card">
+        <h2>Words to count</h2>
+        <p class="muted">One per line. These are counted on your voice only.</p>
+        <textarea id="fillerWords" rows="8"></textarea>
+        <button id="saveFillers" class="primary">Save words</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-report" class="tab">
+    <div class="card"><h2>After-call report</h2><div id="report" class="muted">Your report shows here when a call ends.</div></div>
+  </section>
+</main>
+
+<dialog id="consent">
+  <h2>Before you start</h2>
+  <p>California law says everyone on a call must agree before it is recorded or transcribed.</p>
+  <p id="interviewNote" class="muted" hidden>Interview practice mode is for practice. Many real interviews do not allow AI help.</p>
+  <p class="muted">For the best results, wear headphones so your mic does not pick up the other person.</p>
+  <label class="check"><input type="checkbox" id="consentOk"> Everyone on this call knows I'm using an AI note-taker</label>
+  <div class="row"><button id="consentCancel" class="ghost">Cancel</button><button id="consentGo" class="primary" disabled>Start</button></div>
+</dialog>
+
+<script src="capture.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

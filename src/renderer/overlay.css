@@ -1,0 +1,23 @@
+:root { --text: #ffffff; --size: 22px; --bg: rgba(0,0,0,.35); --btn: 44px; --fade: .3; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; user-select: none; }
+#box { position: absolute; min-width: 200px; min-height: 60px; padding: 14px 18px 12px; border-radius: 12px;
+  background: var(--bg); color: var(--text); font-size: var(--size); line-height: 1.3; font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0,0,0,.85); transition: opacity .2s; overflow: hidden; }
+#box.empty { opacity: 0; }
+#box.empty:hover, #box.editing { opacity: 1; outline: 1px dashed rgba(255,255,255,.5); }
+#grip { position: absolute; inset: 0 0 auto 0; height: 12px; cursor: move; }
+#resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.5) 50%); border-bottom-right-radius: 12px; }
+#text { white-space: pre-wrap; }
+#text .hint { font-weight: 400; opacity: .8; font-size: .7em; }
+#meta { font-size: 11px; font-weight: 400; opacity: .6; margin-top: 4px; }
+#ask { position: absolute; width: var(--btn); height: var(--btn); border-radius: 50%; border: 1px solid rgba(255,255,255,.4);
+  background: rgba(30,30,40,.8); color: #fff; font-weight: 700; cursor: pointer; opacity: var(--fade); transition: opacity .2s; }
+#ask:hover, #ask.busy { opacity: 1; }
+#ask.busy span { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#nudge { position: absolute; padding: 6px 12px; border-radius: 999px; background: rgba(255,170,0,.92); color: #111;
+  font-size: 14px; font-weight: 700; opacity: 0; transition: opacity .4s; pointer-events: none; max-width: 420px; }
+#nudge.show { opacity: 1; pointer-events: auto; }
+#nudge small { display: block; font-weight: 500; }
