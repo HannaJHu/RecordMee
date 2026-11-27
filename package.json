@@ -28,10 +28,12 @@
     "productName": "RecordMee",
     "files": [
       "src/**/*",
+      "build/icon.*",
       "package.json"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/icon.ico"
     },
     "asarUnpack": [
       "node_modules/sherpa-onnx-*/**",

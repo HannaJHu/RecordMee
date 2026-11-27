@@ -26,7 +26,8 @@ const both = (ch, data) => { send(panel, ch, data); send(overlay, ch, data); };
 function createWindows() {
   const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
 
-  panel = new BrowserWindow({ width: 1000, height: 760, title: 'RecordMee', backgroundColor: '#0f1115', webPreferences });
+  panel = new BrowserWindow({ width: 1000, height: 760, title: 'RecordMee', backgroundColor: '#0f1115',
+    icon: path.join(__dirname, '../../build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'), webPreferences });
   panel.removeMenu();
   panel.loadFile(path.join(__dirname, '../renderer/panel.html'));
 
@@ -267,6 +268,8 @@ function setupIPC() {
   ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); send(panel, 'settings', settings); });
   ipcMain.on('overlay:dismiss', () => both('answer', { state: 'clear' }));
 }
+
+if (process.platform === 'win32') app.setAppUserModelId('com.recordmee.app'); // taskbar shows the RecordMee icon
 
 app.whenReady().then(() => {
   settings = store.getSettings();
