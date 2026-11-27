@@ -49,6 +49,23 @@
       <textarea id="background" rows="20" placeholder="Product: ...&#10;Price: ...&#10;Warranty: ...&#10;Common questions: ..."></textarea>
       <div class="row"><label class="file">Load a .txt or .md file<input type="file" id="bgFile" accept=".txt,.md"></label><button id="saveBg" class="primary">Save background</button><span id="bgSaved" class="muted"></span></div>
     </div>
+    <div class="card">
+      <h2>My files</h2>
+      <p class="muted">Add your resume, spec docs and price sheets (PDF, TXT, MD, CSV). Claude reads them on every answer. They are cached, so after the first answer they add very little time or cost.</p>
+      <div id="kFiles" class="muted">No files yet</div>
+      <div class="row"><button id="addFiles" class="primary">Add files</button><span id="kNote" class="muted"></span></div>
+    </div>
+    <div class="card">
+      <h2>Bring in what Claude already knows about you</h2>
+      <p class="muted">This app uses the Claude API. It can't see your claude.ai chats, projects or memory. The quickest way to copy that context over:</p>
+      <ol class="muted">
+        <li>In a claude.ai chat (inside your project if you use one), paste the prompt below.</li>
+        <li>Copy Claude's reply into the box above and click Save background.</li>
+        <li>Add your original files (resume PDF, spec docs) under My files.</li>
+      </ol>
+      <textarea id="exportPrompt" rows="5" readonly>Write a fact sheet about me for an AI assistant that helps me live on sales calls and interviews. Include my background, school, experience, projects, skills, the products I sell with exact prices, specs and FAQs, my best stories, and anything else you know about me and my work. Use short bullet points. Only include facts, no guesses.</textarea>
+      <div class="row"><button id="copyPrompt" class="ghost">Copy prompt</button><span id="copied" class="muted"></span></div>
+    </div>
   </section>
 
   <section id="tab-settings" class="tab">
@@ -85,11 +102,24 @@
         <label>Text color<input id="color" type="color"></label>
         <label>Text size <span id="fontSizeV"></span><input id="fontSize" type="range" min="12" max="48"></label>
         <label>Box width <span id="widthV"></span><input id="width" type="range" min="200" max="1400"></label>
-        <label>Box height <span id="heightV"></span><input id="height" type="range" min="60" max="600"></label>
-        <label>Background darkness <span id="opacityV"></span><input id="opacity" type="range" min="0" max="0.9" step="0.05"></label>
+        <label>Lines showing at once <span id="linesV"></span><input id="lines" type="range" min="1" max="10"></label>
+        <label>Background darkness (0 = no box) <span id="opacityV"></span><input id="opacity" type="range" min="0" max="0.9" step="0.05"></label>
+        <label class="check"><input type="checkbox" id="showRules"> Thin lines above and below the text</label>
         <label>AI button size <span id="buttonSizeV"></span><input id="buttonSize" type="range" min="28" max="80"></label>
         <label>AI button fade <span id="buttonFadeV"></span><input id="buttonFade" type="range" min="0.1" max="1" step="0.05"></label>
         <button id="resetPos" class="ghost">Reset box position</button>
+      </div>
+      <div class="card">
+        <h2>Scrolling</h2>
+        <label>How the text moves<select id="scrollMode">
+          <option value="voice">Follow my voice (moves as I say the words)</option>
+          <option value="auto">Steady pace I set</option>
+          <option value="manual">Only when I scroll</option></select></label>
+        <label>Pace for steady mode, words per minute <span id="wpmV"></span><input id="wpm" type="range" min="60" max="260" step="10"></label>
+        <label>After I scroll, follow again in seconds (0 = stay paused) <span id="resumeAfterV"></span><input id="resumeAfter" type="range" min="0" max="15"></label>
+        <label>Slide smoothness, seconds <span id="glideV"></span><input id="glide" type="range" min="0" max="1.5" step="0.05"></label>
+        <label>Answer length<select id="answerLength"><option value="short">Short (about 40 words)</option><option value="medium">Medium (about 80 words)</option></select></label>
+        <p class="muted">Scroll the mouse wheel over the text any time to go back or ahead. Click "Paused" to follow again.</p>
       </div>
       <div class="card">
         <h2>Words to count</h2>

@@ -7,14 +7,15 @@
 <link rel="stylesheet" href="overlay.css">
 </head>
 <body>
-  <div id="box" class="hit">
+  <div id="prompter" class="hit empty">
     <div id="grip" title="Drag to move"></div>
-    <div id="text"></div>
-    <div id="meta"></div>
+    <div id="view"><div id="track"></div></div>
+    <div id="meta"><span id="state"></span><span id="timing"></span></div>
     <div id="resize" title="Drag to resize"></div>
   </div>
   <button id="ask" class="hit" title="Get an answer (silent)"><span>AI</span></button>
   <div id="nudge" class="hit"></div>
+  <script src="follow.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

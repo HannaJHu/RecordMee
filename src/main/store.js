@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
 
+const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain' };
+
 const DEFAULTS = {
   mode: 'sales',              // 'sales' | 'interview-practice'
   alwaysAnswer: false,        // auto-answer when they ask a question
@@ -19,9 +21,16 @@ const DEFAULTS = {
   showButton: true,
   fillerWords: ['um', 'uh', 'like', 'basically', 'you know', 'kind of', 'sort of', 'literally', 'actually', 'so yeah'],
   background: '',
+  answerLength: 'short',      // 'short' (about 40 words) | 'medium' (about 80 words)
   overlay: {
-    color: '#ffffff', fontSize: 22, width: 520, opacity: 0.35, // background opacity
-    x: null, y: null, height: 160, buttonX: null, buttonY: null, buttonSize: 44, buttonFade: 0.3,
+    color: '#ffffff', fontSize: 26, width: 620, opacity: 0, // opacity = darkness behind the text (0 = no box)
+    lines: 3,                  // lines visible at once
+    scrollMode: 'voice',       // 'voice' | 'auto' | 'manual'
+    wpm: 150,                  // pace for auto mode
+    resumeAfter: 4,            // seconds after you scroll before it follows again (0 = stay paused)
+    glide: 0.45,               // how smoothly it slides, in seconds
+    showRules: true,           // thin lines above and below the text
+    x: null, y: null, buttonX: null, buttonY: null, buttonSize: 44, buttonFade: 0.3,
   },
   dailyCapUSD: 2,
 };
@@ -64,4 +73,41 @@ function getKey(name) {
 
 const hasKey = (name) => Boolean(readJSON(keysFile(), {})[name]);
 
-module.exports = { getSettings, saveSettings, setKey, getKey, hasKey, DEFAULTS };
+// Knowledge files: your resume, spec docs, price sheets. Copied into the app's folder.
+const knowledgeDir = () => path.join(dir(), 'knowledge');
+
+function listKnowledge() {
+  fs.mkdirSync(knowledgeDir(), { recursive: true });
+  return fs.readdirSync(knowledgeDir())
+    .filter((f) => KNOWLEDGE_TYPES[path.extname(f).toLowerCase()])
+    .sort()
+    .map((name) => ({ name, bytes: fs.statSync(path.join(knowledgeDir(), name)).size }));
+}
+
+function addKnowledge(files) {
+  fs.mkdirSync(knowledgeDir(), { recursive: true });
+  const skipped = [];
+  for (const f of files) {
+    if (!KNOWLEDGE_TYPES[path.extname(f).toLowerCase()]) { skipped.push(path.basename(f)); continue; }
+    fs.copyFileSync(f, path.join(knowledgeDir(), path.basename(f)));
+  }
+  return skipped;
+}
+
+function removeKnowledge(name) {
+  const file = path.join(knowledgeDir(), path.basename(name));
+  if (fs.existsSync(file)) fs.unlinkSync(file);
+}
+
+// Claude "document" blocks, in a fixed order so the prompt cache keeps working.
+function knowledgeBlocks() {
+  return listKnowledge().map(({ name }) => {
+    const ext = path.extname(name).toLowerCase(); const buf = fs.readFileSync(path.join(knowledgeDir(), name));
+    const source = ext === '.pdf'
+      ? { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') }
+      : { type: 'text', media_type: 'text/plain', data: buf.toString('utf8') };
+    return { type: 'document', source, title: name };
+  });
+}
+
+module.exports = { getSettings, saveSettings, setKey, getKey, hasKey, DEFAULTS, listKnowledge, addKnowledge, removeKnowledge, knowledgeBlocks };

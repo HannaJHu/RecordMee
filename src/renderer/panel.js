@@ -15,8 +15,9 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // ---------- settings ----------
 const CHECKS = ['alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare'];
-const SELECTS = ['mode', 'model', 'sttEngine'];
-const LOOK = { color: (v) => v, fontSize: Number, width: Number, height: Number, opacity: Number, buttonSize: Number, buttonFade: Number };
+const SELECTS = ['mode', 'model', 'sttEngine', 'answerLength'];
+const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
+  scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
 
 function fill(s) {
   S = s;
@@ -32,6 +33,7 @@ function fill(s) {
     if (document.activeElement !== $(k)) $(k).value = s.overlay[k];
     const v = $(`${k}V`); if (v) v.textContent = s.overlay[k];
   }
+  $('showRules').checked = Boolean(s.overlay.showRules);
 }
 const save = (patch) => api.saveSettings(patch).then(fill);
 
@@ -45,6 +47,7 @@ for (const [k, conv] of Object.entries(LOOK)) {
     save({ overlay: { [k]: conv($(k).value) } });
   });
 }
+$('showRules').addEventListener('change', () => save({ overlay: { showRules: $('showRules').checked } }));
 $('resetPos').addEventListener('click', () => save({ overlay: { x: null, y: null, buttonX: null, buttonY: null } }));
 $('saveFillers').addEventListener('click', () => save({ fillerWords: $('fillerWords').value.split('\n').map((w) => w.trim()).filter(Boolean) }));
 
@@ -89,6 +92,23 @@ $('bgFile').addEventListener('change', async (e) => {
   const text = await f.text();
   $('background').value = `${$('background').value}\n\n--- ${f.name} ---\n${text}`.trim();
 });
+
+// ---------- my files ----------
+function showFiles(files) {
+  const total = files.reduce((a, f) => a + f.bytes, 0);
+  $('kFiles').innerHTML = files.length ? files.map((f) => `<div class="row"><span>${esc(f.name)}</span><span class="muted">${(f.bytes / 1024).toFixed(0)} KB</span><button class="ghost" data-rm="${esc(f.name)}">Remove</button></div>`).join('') : 'No files yet';
+  $('kFiles').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', async () => showFiles(await api.removeKnowledge(b.dataset.rm))));
+  $('kNote').textContent = total > 3 * 1024 * 1024 ? 'Large files slow the first answer. Keep only what you need for calls.' : '';
+}
+$('addFiles').addEventListener('click', async () => {
+  const r = await api.addKnowledge(); showFiles(r.files);
+  if (r.skipped.length) $('kNote').textContent = `Skipped ${r.skipped.join(', ')}. Save Word files as PDF first.`;
+});
+$('copyPrompt').addEventListener('click', () => {
+  $('exportPrompt').select(); document.execCommand('copy');
+  $('copied').textContent = 'Copied'; setTimeout(() => { $('copied').textContent = ''; }, 2000);
+});
+api.listKnowledge().then(showFiles);
 
 // ---------- call ----------
 $('callBtn').addEventListener('click', () => {

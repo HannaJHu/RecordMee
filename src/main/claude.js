@@ -41,8 +41,10 @@ so the user reads it in one glance while talking. ${role}
 How to answer:
 - Answer only the most recent question THEM asked. Write it the way ME would say it out loud, in first person.
 - Start with the direct answer (the number, the yes or no, the fact). Then at most one short supporting line.
-- Use at most 2 short sentences and at most 40 words. No greetings, no lists, no markdown, no preamble.
-- Use facts from the user's background below. Never make up prices, specs, dates, names or numbers.
+- ${settings.answerLength === 'medium' ? 'Use at most 4 short sentences and at most 80 words.' : 'Use at most 2 short sentences and at most 40 words.'} No greetings, no lists, no markdown, no preamble.
+- Write in plain spoken words the user can read aloud from a teleprompter. Short sentences.
+- Use facts from the user's background below and from their attached documents (resume, spec sheets, notes).
+  Never make up prices, specs, dates, names or numbers.
 - If the background does not contain the fact, give a safe, honest line ME can say, such as offering to follow up,
   and start it with "(not in your notes)".
 - The transcript comes from speech-to-text, so words may be misheard. Guess the intended meaning.
@@ -53,13 +55,21 @@ USER BACKGROUND (product, prices, FAQs, resume, stories):
   return [{ type: 'text', text: rules + (settings.background || '(none yet)'), cache_control: { type: 'ephemeral' } }];
 }
 
+// Your documents go first and are cached, so after the first answer they cost almost nothing and add little delay.
+function withDocs(docs, text) {
+  const content = docs.map((d) => ({ ...d }));
+  if (content.length) content[content.length - 1].cache_control = { type: 'ephemeral' };
+  content.push({ type: 'text', text });
+  return content;
+}
+
 // Streams an answer. onText gets each piece of text as it arrives.
-async function answer({ apiKey, settings, transcript, onText, signal }) {
+async function answer({ apiKey, settings, transcript, docs = [], onText, signal }) {
   const model = settings.model;
   const stream = getClient(apiKey).messages.stream({
-    model, max_tokens: 200, ...fast(model),
+    model, max_tokens: settings.answerLength === 'medium' ? 300 : 200, ...fast(model),
     system: systemBlocks(settings),
-    messages: [{ role: 'user', content: `Recent call transcript:\n${transcript || '(silence)'}\n\nGive ME the answer to say now.` }],
+    messages: [{ role: 'user', content: withDocs(docs, `Recent call transcript:\n${transcript || '(silence)'}\n\nGive ME the answer to say now.`) }],
   }, { signal });
   for await (const ev of stream) {
     if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') onText(ev.delta.text);

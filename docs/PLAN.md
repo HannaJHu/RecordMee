@@ -66,10 +66,42 @@ Every key press makes some sound, so the quietest trigger is the on-screen **AI*
 - **Other options.** Mouse 4/5 side buttons, middle click, or any key you choose with the key recorder.
 - **Note.** Some new laptops replace Right Ctrl with a Copilot key. Pick another key in Settings if so.
 
+## Free and innovative options (second research round)
+
+Researched with Firecrawl and Apify web search. Sources are in the research report in this session.
+
+| Option | Free? | Speed | Works on Windows? | Worth trying? |
+|---|---|---|---|---|
+| sherpa-onnx streaming Zipformer (Node add-on) | Yes, offline | Very fast (about 30x real time on CPU) | Yes | **Yes, next phase** |
+| Moonshine v2 | Yes, offline | Under 200 ms target | Yes | Yes |
+| Windows 11 Live Captions read by code | Yes, offline | About 250 ms polling | Win 11 22H2+ | Backup only. It mixes you and them, and drops your voice when you talk over each other |
+| Windows built-in dictation | Yes | Unreliable | Mic only | No |
+| AssemblyAI free credit | About 333 hours | Streaming | Yes | Yes, as a backup |
+| Speechmatics, Gladia, Azure | 8, 10 and 5 hours per month | Streaming | Yes | Yes, extra free hours |
+| Groq free plan | 1,000 to 14,400 requests per day | Very fast | Yes | Yes, as an LLM backup |
+| Zoom live transcript API (RTMS) | No, paid | Live | Yes | No |
+
+## Teleprompter tracking
+
+Based on the open-source local-teleprompter project (https://github.com/shaynep/local-teleprompter).
+
+- Compares your last 6 spoken words with the next 25 words of the answer.
+- Allows one-letter typos on longer words and up to two skipped or extra words.
+- Ad-libs do not move it.
+- If it loses you, it searches the whole answer and jumps there when 3 or more words line up. This handles going back.
+- You can always scroll the mouse wheel or click a word.
+
+## Using your claude.ai context
+
+- The Claude API cannot read claude.ai chats, projects or memory. Anthropic has no API for that.
+- The claude.ai data export does not include files you uploaded to projects. Keep your own copies.
+- What the app does instead: your own files go in as document blocks with prompt caching. A "Copy prompt" button asks claude.ai to write a fact sheet about you that you paste into the app.
+
 ## Next steps
 
 1. Test on Windows with a real Zoom call and fix what breaks.
 2. Measure the real first-word time.
 3. Add PDF upload for the background.
-4. Phase 6, free local speech-to-text.
-5. Build the Windows installer.
+4. Phase 6, free local speech-to-text with sherpa-onnx (one stream for you, one for them).
+5. Groq as a free backup when Claude is down.
+6. Build the Windows installer.

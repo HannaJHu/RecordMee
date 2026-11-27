@@ -1,7 +1,7 @@
 // RecordMee main process: windows, call flow, speech-to-text, Claude, coach.
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog } = require('electron');
 const store = require('./store');
 const claude = require('./claude');
 const triggers = require('./triggers');
@@ -77,13 +77,16 @@ function startCall() {
   const counter = new WordCounter(settings.fillerWords);
   call = {
     startedAt: Date.now(), counter, coachLog: [], lastNudge: 0, answering: null, usdAtStart: claude.usage.usd,
-    turns: new Turns(onTurn), streams: {}, meSpeakingAt: 0,
+    turns: new Turns(onTurn), streams: {}, meSpeakingAt: 0, docs: store.knowledgeBlocks(),
   };
   const onSegment = (seg) => {
     if (!call) return;
     if (seg.speaker === 'me' && (seg.interim || seg.speechStarted)) call.meSpeakingAt = Date.now();
     const r = call.turns.segment(seg);
-    if (!r.echo && seg.text) send(panel, 'transcript', { speaker: seg.speaker, text: seg.text, final: seg.isFinal });
+    if (!r.echo && seg.text) {
+      send(panel, 'transcript', { speaker: seg.speaker, text: seg.text, final: seg.isFinal });
+      if (seg.speaker === 'me') send(overlay, 'heard', { text: seg.text, final: seg.isFinal }); // moves the teleprompter
+    }
   };
   const onStatus = (speaker, status) => send(panel, 'status', { stt: { speaker, status } });
   for (const speaker of ['me', 'them']) call.streams[speaker] = new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus });
@@ -149,7 +152,7 @@ async function askAnswer(source) {
   both('answer', { state: 'start', source });
   try {
     const full = await claude.answer({
-      apiKey, settings, transcript: call.turns.recent(90), signal: ctrl.signal,
+      apiKey, settings, transcript: call.turns.recent(90), docs: call.docs, signal: ctrl.signal,
       onText: (text) => { if (!first) first = Date.now() - t0; both('answer', { state: 'delta', text }); },
     });
     both('answer', { state: 'done', text: full, firstMs: first, totalMs: Date.now() - t0 });
@@ -199,6 +202,14 @@ function setupIPC() {
     try { store.setKey(name, (value || '').trim()); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('key:status', () => ({ anthropic: store.hasKey('anthropic'), deepgram: store.hasKey('deepgram') }));
+  ipcMain.handle('knowledge:list', () => store.listKnowledge());
+  ipcMain.handle('knowledge:add', async () => {
+    const r = await dialog.showOpenDialog(panel, { properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Documents', extensions: ['pdf', 'txt', 'md', 'csv', 'json'] }] });
+    const skipped = r.canceled ? [] : store.addKnowledge(r.filePaths);
+    return { files: store.listKnowledge(), skipped };
+  });
+  ipcMain.handle('knowledge:remove', (_e, name) => { store.removeKnowledge(name); return store.listKnowledge(); });
   ipcMain.handle('call:start', () => startCall());
   ipcMain.handle('call:stop', () => stopCall());
   ipcMain.on('audio', (_e, speaker, buf) => { if (call?.streams[speaker]) call.streams[speaker].write(Buffer.from(buf)); });

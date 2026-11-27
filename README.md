@@ -3,6 +3,8 @@
 A Windows app that listens to your calls and helps you live.
 
 - **Instant answers.** Tap **Right Ctrl** or click the small **AI** button. A short answer appears as see-through text on top of your call.
+- **Teleprompter that follows your voice.** The text scrolls as you say the words. Words you already said fade out. Scroll the mouse wheel to go back or ahead, or click any word to jump there. You can also pick a steady pace (words per minute) or scroll-only.
+- **Knows your files.** Add your resume, spec docs and price sheets as PDF or text. Claude reads them on every answer.
 - **Always answer mode.** It notices when the other person asks you a question and answers by itself.
 - **Live coach.** It counts your filler words ("um", "like") and the words you repeat. After you answer a question, it can nudge you: "Shorter. Lead with the price."
 - **After-call report.** A summary, the questions they asked, how you did, action items and a follow-up email draft.
@@ -62,7 +64,8 @@ npm start
 
 ### 4. First run
 1. Open **Settings**. Paste both keys and click **Save keys**.
-2. Open **My background**. Paste your product info, prices and FAQs (or your resume and stories for interview practice). Click **Save background**.
+2. Open **My background**. Paste your product info, prices and FAQs. Click **Add files** for your resume and spec docs.
+   - To bring over what claude.ai already knows about you, use the **Copy prompt** button on that page, paste it into a claude.ai chat, and paste the reply back in.
 3. Put on **headphones**. Without them, your mic hears the other person too.
 4. Join your Zoom call, then click **Start call** in RecordMee.
 5. When they ask something, tap **Right Ctrl** or click the **AI** button.
@@ -89,7 +92,9 @@ The app shows the cost of each call at the top. You can set a spend limit in Set
 | 3 | Filler and repeated-word counter, talk time, after-call report | Built, needs testing on Windows |
 | 4 | Always answer mode | Built, needs testing on Windows |
 | 5 | Live coach nudges (at most 1 every 2 minutes) and mouse-button trigger | Built, needs testing on Windows |
-| 6 | Free speech-to-text on your laptop (sherpa-onnx or Moonshine) | Not started |
+| 5b | Voice-following teleprompter, scroll override, click-to-snap, your files as context | Built, needs testing on Windows |
+| 6 | Free speech-to-text on your laptop (sherpa-onnx, one stream per channel) | Not started |
+| 6b | Free backups: AssemblyAI free credit for speech, Groq when Claude is down | Not started |
 | 7 | Windows installer (`npm run dist`) | Set up, not tested |
 
 See [docs/PLAN.md](docs/PLAN.md) for the research and the review behind these choices.
