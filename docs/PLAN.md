@@ -97,11 +97,38 @@ Based on the open-source local-teleprompter project (https://github.com/shaynep/
 - The claude.ai data export does not include files you uploaded to projects. Keep your own copies.
 - What the app does instead: your own files go in as document blocks with prompt caching. A "Copy prompt" button asks claude.ai to write a fact sheet about you that you paste into the app.
 
+## Third research round and hands-on tests
+
+### Free speech-to-text, tested here
+- Package `sherpa-onnx-node` 2.0.3. Prebuilt for Windows x64, no compiling. It uses N-API, and it loaded inside Electron 45 in a test.
+- Model `sherpa-onnx-streaming-zipformer-en-2023-06-26` (int8, about 71 MB on disk after unpacking).
+- On the test clips: 0% word errors. About 14 times faster than real time. 8 seconds of speech took 0.5 s. About 190 MB of RAM.
+- The app's own download, unpack and fingerprint check worked in 30 s here.
+- Limits: no punctuation, and it may not write "um" and "uh", so the filler counter is weaker than with Deepgram.
+
+### Getting your Claude context
+- The claude.ai export zip has `conversations.json` (all chats), `projects.json` (project instructions) and `memories.json`. It does not have uploaded files.
+- Chats in the export have no project label. Prep packs let you group them yourself.
+- Claude Code notes are plain files in `%USERPROFILE%\.claude` (CLAUDE.md and `projects\*\memory\*.md`).
+- Local search uses MiniSearch (BM25 keyword ranking). Tests found the right numbers in a fake SpaceX prep chat.
+
+### Free AI options checked
+| Option | Free? | Privacy | Verdict |
+|---|---|---|---|
+| Claude Haiku 5.5 | About $5 once | No training on API data by default | Main choice |
+| Groq free plan | 1,000+ requests a day, no card | No training, no retention by default | Best free backup |
+| Gemini free tier | Yes | Free-tier prompts may be read and used by Google | Not for resume or interview data |
+| Mistral free tier | Yes | May train on your data | No |
+| OpenAI API | No free tier | | No |
+| Local AI (Ollama, 3B to 4B models) | Yes | Fully private | Too slow for live answers on a laptop CPU |
+
+Any AI the app uses gets your context, because the app does the search and sends the matching pieces. The context lives in the app, not in the AI.
+
 ## Next steps
 
 1. Test on Windows with a real Zoom call and fix what breaks.
 2. Measure the real first-word time.
 3. Add PDF upload for the background.
-4. Phase 6, free local speech-to-text with sherpa-onnx (one stream for you, one for them).
-5. Groq as a free backup when Claude is down.
+4. Groq as a free backup when Claude is down.
+5. Add punctuation to local speech-to-text (sherpa-onnx has a punctuation model).
 6. Build the Windows installer.

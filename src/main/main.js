@@ -9,6 +9,10 @@ const { DeepgramStream, costPerMinute } = require('./deepgram');
 const { Turns } = require('./turns');
 const { WordCounter } = require('./words');
 const { isQuestion } = require('./question');
+const { Library } = require('./library');
+const localstt = require('./localstt');
+const modelsRoot = () => path.join(app.getPath('userData'), 'models');
+let library = null;
 
 let panel = null; let overlay = null;
 let settings = null;
@@ -63,22 +67,24 @@ function setupTriggers() {
 // ---------- the call ----------
 function spend() {
   if (!call) return claude.usage.usd;
-  const dgMin = (call.streams.me?.seconds || 0) / 60 + (call.streams.them?.seconds || 0) / 60;
+  const dgMin = settings.sttEngine === 'local' ? 0 : (call.streams.me?.seconds || 0) / 60 + (call.streams.them?.seconds || 0) / 60;
   return claude.usage.usd - call.usdAtStart + dgMin * costPerMinute;
 }
 const overCap = () => settings.dailyCapUSD > 0 && spend() >= settings.dailyCapUSD;
 
 function startCall() {
   if (call) return { ok: true };
-  if (settings.sttEngine === 'local') return { ok: false, error: 'The free local engine comes in a later phase. Switch speech-to-text to Deepgram for now.' };
-  const dgKey = store.getKey('deepgram');
-  if (!dgKey) return { ok: false, error: 'Add your Deepgram key in Settings first.' };
+  const local = settings.sttEngine === 'local';
+  if (local && !localstt.modelReady(modelsRoot())) return { ok: false, error: 'Download the free speech model in Settings first (one time, about 310 MB).' };
+  const dgKey = local ? '' : store.getKey('deepgram');
+  if (!local && !dgKey) return { ok: false, error: 'Add your Deepgram key in Settings, or switch speech-to-text to "On my laptop".' };
 
   const counter = new WordCounter(settings.fillerWords);
   call = {
     startedAt: Date.now(), counter, coachLog: [], lastNudge: 0, answering: null, usdAtStart: claude.usage.usd,
     turns: new Turns(onTurn), streams: {}, meSpeakingAt: 0, docs: store.knowledgeBlocks(),
   };
+  try { library.build(true); } catch (e) { send(panel, 'status', { library: `Library error: ${e.message}` }); }
   const onSegment = (seg) => {
     if (!call) return;
     if (seg.speaker === 'me' && (seg.interim || seg.speechStarted)) call.meSpeakingAt = Date.now();
@@ -89,7 +95,13 @@ function startCall() {
     }
   };
   const onStatus = (speaker, status) => send(panel, 'status', { stt: { speaker, status } });
-  for (const speaker of ['me', 'them']) call.streams[speaker] = new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus });
+  try {
+    for (const speaker of ['me', 'them']) {
+      call.streams[speaker] = local
+        ? new localstt.LocalStream({ root: modelsRoot(), speaker, onSegment, onStatus })
+        : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus });
+    }
+  } catch (e) { call = null; return { ok: false, error: `Speech-to-text could not start: ${e.message}` }; }
   send(panel, 'capture', { start: true });
   return { ok: true };
 }
@@ -141,6 +153,14 @@ async function onTurn(turn) {
   }
 }
 
+// Search the active prep pack with their last question plus the last few lines.
+function findNotes() {
+  try {
+    const q = [call.turns.lastThem()?.text || '', call.turns.recent(30)].join(' ');
+    return library.search(q);
+  } catch { return []; }
+}
+
 async function askAnswer(source) {
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
@@ -152,7 +172,7 @@ async function askAnswer(source) {
   both('answer', { state: 'start', source });
   try {
     const full = await claude.answer({
-      apiKey, settings, transcript: call.turns.recent(90), docs: call.docs, signal: ctrl.signal,
+      apiKey, settings, transcript: call.turns.recent(90), docs: call.docs, notes: findNotes(), signal: ctrl.signal,
       onText: (text) => { if (!first) first = Date.now() - t0; both('answer', { state: 'delta', text }); },
     });
     both('answer', { state: 'done', text: full, firstMs: first, totalMs: Date.now() - t0 });
@@ -171,7 +191,7 @@ async function maybeCoach(turn) {
   const apiKey = store.getKey('anthropic'); if (!apiKey) return;
   let r;
   try {
-    r = await claude.coach({ apiKey, settings, question: q.text, answerText: turn.text, context: call.turns.recent(120) });
+    r = await claude.coach({ apiKey, settings, question: q.text, answerText: turn.text, context: call.turns.recent(120), notes: library.search(q.text, { limit: 3, maxChars: 2500 }) });
   } catch { return; }
   if (!r || !call) return;
   call.coachLog.push({ question: q.text, answer: turn.text, ...r });
@@ -210,6 +230,35 @@ function setupIPC() {
     return { files: store.listKnowledge(), skipped };
   });
   ipcMain.handle('knowledge:remove', (_e, name) => { store.removeKnowledge(name); return store.listKnowledge(); });
+  // Free local speech model
+  ipcMain.handle('model:status', () => ({ ready: localstt.modelReady(modelsRoot()), sizeMB: localstt.MODEL.sizeMB }));
+  ipcMain.handle('model:download', async () => {
+    try { await localstt.downloadModel(modelsRoot(), (p) => send(panel, 'status', { model: p })); return { ok: true }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
+  // Library and prep packs
+  ipcMain.handle('lib:catalog', () => library.catalog());
+  ipcMain.handle('lib:importExport', async () => {
+    const r = await dialog.showOpenDialog(panel, { title: 'Pick your Claude data export (.zip)', properties: ['openFile'],
+      filters: [{ name: 'Claude export', extensions: ['zip', 'json'] }] });
+    if (r.canceled) return { canceled: true };
+    try { return { ok: true, ...library.importClaudeExport(r.filePaths[0]) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('lib:addFolder', async (_e, kind) => {
+    if (kind === 'claude-code') {
+      const p = library.claudeCodeFolder();
+      if (!fs.existsSync(p)) return { ok: false, error: `No Claude Code folder at ${p}` };
+      library.addFolder(p, 'claude-code'); return { ok: true };
+    }
+    const r = await dialog.showOpenDialog(panel, { title: 'Pick a folder of notes', properties: ['openDirectory'] });
+    if (r.canceled) return { canceled: true };
+    library.addFolder(r.filePaths[0]); return { ok: true };
+  });
+  ipcMain.handle('lib:removeFolder', (_e, p) => { library.removeFolder(p); return library.catalog(); });
+  ipcMain.handle('lib:savePack', (_e, pack) => { library.savePack(pack); return library.catalog(); });
+  ipcMain.handle('lib:deletePack', (_e, id) => { library.deletePack(id); return library.catalog(); });
+  ipcMain.handle('lib:setActive', (_e, id) => { library.setActive(id); return library.catalog(); });
+  ipcMain.handle('lib:test', (_e, q) => { const t0 = Date.now(); const hits = library.search(q); return { hits, ms: Date.now() - t0, pieces: library.count }; });
   ipcMain.handle('call:start', () => startCall());
   ipcMain.handle('call:stop', () => stopCall());
   ipcMain.on('audio', (_e, speaker, buf) => { if (call?.streams[speaker]) call.streams[speaker].write(Buffer.from(buf)); });
@@ -221,6 +270,7 @@ function setupIPC() {
 
 app.whenReady().then(() => {
   settings = store.getSettings();
+  library = new Library(path.join(app.getPath('userData'), 'library'));
   setupLoopback(); setupIPC(); createWindows(); setupTriggers();
 });
 app.on('will-quit', () => triggers.stop());

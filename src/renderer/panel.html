@@ -12,6 +12,7 @@
   <span id="callState" class="pill">Not in a call</span>
   <span class="meter"><i>Me</i><b id="lvMe"></b></span>
   <span class="meter"><i>Them</i><b id="lvThem"></b></span>
+  <label class="inline">Pack <select id="activePack"><option value="">Everything</option></select></label>
   <span id="spend" class="muted"></span>
   <button id="askBtn" class="ghost">Answer now</button>
   <button id="callBtn" class="primary">Start call</button>
@@ -20,6 +21,7 @@
 
 <nav>
   <button data-tab="live" class="on">Live call</button>
+  <button data-tab="library">Library</button>
   <button data-tab="background">My background</button>
   <button data-tab="settings">Settings</button>
   <button data-tab="report">Last report</button>
@@ -39,6 +41,35 @@
         <div class="card"><h2>Talk time</h2><div class="bar"><span id="talkMe"></span></div><div id="talkText" class="muted">You 0% · Them 0%</div></div>
         <div class="card"><h2>Coach tips</h2><div id="tips" class="muted">Tips show here after you answer a question.</div></div>
       </div>
+    </div>
+  </section>
+
+  <section id="tab-library" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <h2>Sources</h2>
+        <p class="muted">Everything stays on this laptop. During a call, only the few pieces that match the question are sent to the AI.</p>
+        <div class="row"><button id="importExport" class="primary">Import my Claude chats (.zip)</button></div>
+        <p class="muted small">Get the .zip from claude.ai, Settings, Privacy, Export data. It arrives by email.</p>
+        <div class="row"><button id="addClaudeCode" class="ghost">Add my Claude Code notes</button><button id="addFolder" class="ghost">Add a folder</button></div>
+        <p class="muted small">"Add a folder" works for Google Drive for desktop (G:), Documents, or any folder of .md, .txt, .csv or .json files.</p>
+        <div id="libSummary" class="muted"></div>
+        <div id="libFolders"></div>
+      </div>
+      <div class="card">
+        <h2>Test your library</h2>
+        <p class="muted">Type a question an interviewer might ask. See what the app would find.</p>
+        <input id="libQuery" placeholder="What was the error rate on your test stand?">
+        <div id="libHits" class="muted"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Prep packs</h2>
+      <p class="muted">A pack is a set of chats and folders for one kind of call, like "SpaceX interview" or "Sales calls". Pick the active pack at the top before a call.</p>
+      <div class="row"><select id="packPick"><option value="">New pack</option></select><input id="packName" placeholder="Pack name, e.g. SpaceX interview"><button id="savePack" class="primary">Save pack</button><button id="deletePack" class="ghost">Delete</button></div>
+      <input id="packFilter" placeholder="Filter, e.g. spacex, internship, resume">
+      <div class="row small"><button id="checkShown" class="ghost">Check all shown</button><button id="uncheckAll" class="ghost">Uncheck all</button><span id="packCount" class="muted"></span></div>
+      <div id="packItems" class="items"></div>
     </div>
   </section>
 
@@ -84,7 +115,8 @@
         <label class="check"><input type="checkbox" id="coachLive"> Live coach nudges (at most 1 every 2 minutes)</label>
         <label class="check"><input type="checkbox" id="coachReport"> After-call report</label>
         <label>Claude model<select id="model"><option value="claude-haiku-5-5">Haiku 5.5 (fastest, cheapest)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (smarter, slower)</option></select></label>
-        <label>Speech-to-text<select id="sttEngine"><option value="deepgram">Deepgram (fast, free credit)</option><option value="local">On my laptop, free (coming in a later phase)</option></select></label>
+        <label>Speech-to-text<select id="sttEngine"><option value="deepgram">Deepgram (cloud, $200 free credit)</option><option value="local">On my laptop (free, offline)</option></select></label>
+        <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
         <label>Spend limit per call (USD)<input id="dailyCapUSD" type="number" min="0" step="0.5"></label>
       </div>
       <div class="card">

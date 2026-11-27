@@ -1,0 +1,189 @@
+// Your library: claude.ai chats (from the data export), Claude Code memory and CLAUDE.md files,
+// and folders of notes (Google Drive, Documents). Everything stays on your laptop.
+// During a call it searches the active prep pack and sends only the best-matching pieces to the AI.
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const MiniSearch = require('minisearch');
+
+const TEXT_EXT = new Set(['.md', '.txt', '.csv', '.json']);
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.cache', 'AppData']);
+const MAX_FILE = 2 * 1024 * 1024; // skip text files over 2 MB
+const CHUNK = 900;               // characters per searchable piece
+
+class Library {
+  constructor(dir) {
+    this.dir = dir; fs.mkdirSync(dir, { recursive: true });
+    this.file = path.join(dir, 'library.json');
+    this.data = this.load();
+    this.index = null; this.indexKey = '';
+  }
+
+  load() {
+    try { return JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { return { chats: [], notes: [], folders: [], packs: [], activePack: '' }; }
+  }
+  save() { fs.writeFileSync(this.file, JSON.stringify(this.data)); this.index = null; }
+
+  // ---------- import the claude.ai export ----------
+  // Accepts the downloaded .zip or the unzipped conversations.json.
+  importClaudeExport(file) {
+    let files = {};
+    if (file.toLowerCase().endsWith('.zip')) {
+      const AdmZip = require('adm-zip');
+      for (const e of new AdmZip(file).getEntries()) {
+        const name = path.basename(e.entryName);
+        if (['conversations.json', 'projects.json', 'memories.json'].includes(name)) files[name] = e.getData().toString('utf8');
+      }
+    } else {
+      const dir = path.dirname(file);
+      for (const name of ['conversations.json', 'projects.json', 'memories.json']) {
+        const p = path.join(dir, name); if (fs.existsSync(p)) files[name] = fs.readFileSync(p, 'utf8');
+      }
+    }
+    if (!files['conversations.json']) throw new Error('No conversations.json found. Pick the export .zip from Claude.');
+
+    const chats = parseConversations(JSON.parse(files['conversations.json']));
+    const notes = this.data.notes.filter((n) => n.source !== 'claude-export');
+    if (files['projects.json']) notes.push(...parseProjects(JSON.parse(files['projects.json'])));
+    if (files['memories.json']) notes.push(...parseMemories(JSON.parse(files['memories.json'])));
+    this.data.chats = chats; this.data.notes = notes; this.save();
+    return { chats: chats.length, notes: notes.filter((n) => n.source === 'claude-export').length };
+  }
+
+  // ---------- folders ----------
+  addFolder(folder, kind = 'folder') {
+    if (!this.data.folders.some((f) => f.path === folder)) this.data.folders.push({ path: folder, kind });
+    this.save();
+  }
+  removeFolder(folder) { this.data.folders = this.data.folders.filter((f) => f.path !== folder); this.save(); }
+  claudeCodeFolder() { return path.join(os.homedir(), '.claude'); }
+
+  // Reads text files in a folder. For the Claude Code folder it reads only CLAUDE.md and memory notes,
+  // not the large session transcripts.
+  readFolder({ path: root, kind }) {
+    const out = [];
+    const walk = (dir, depth) => {
+      if (depth > 6 || out.length > 2000) return;
+      let entries = []; try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !(kind === 'claude-code' && e.name === 'todos')) walk(p, depth + 1); continue; }
+        const ext = path.extname(e.name).toLowerCase();
+        if (kind === 'claude-code' && !(e.name === 'CLAUDE.md' || (ext === '.md' && /[\\/]memory[\\/]/.test(p)))) continue;
+        if (!TEXT_EXT.has(ext)) continue;
+        try {
+          if (fs.statSync(p).size > MAX_FILE) continue;
+          out.push({ id: `file:${p}`, title: path.relative(root, p), text: fs.readFileSync(p, 'utf8') });
+        } catch { /* unreadable file */ }
+      }
+    };
+    walk(root, 0);
+    return out;
+  }
+
+  // ---------- prep packs ----------
+  // A pack is a named list of item ids: chat:<uuid>, note:<id>, folder:<path>. Empty pack id = everything.
+  savePack(pack) {
+    const i = this.data.packs.findIndex((p) => p.id === pack.id);
+    if (i >= 0) this.data.packs[i] = pack; else this.data.packs.push({ ...pack, id: pack.id || `pack-${Date.now()}` });
+    this.save(); return this.data.packs;
+  }
+  deletePack(id) { this.data.packs = this.data.packs.filter((p) => p.id !== id); if (this.data.activePack === id) this.data.activePack = ''; this.save(); }
+  setActive(id) { this.data.activePack = id; this.save(); }
+
+  // Everything the user can choose from, without the full text (for the UI).
+  catalog() {
+    return {
+      chats: this.data.chats.map((c) => ({ id: `chat:${c.uuid}`, title: c.name || 'Untitled chat', date: c.date, size: c.text.length })),
+      notes: this.data.notes.map((n) => ({ id: `note:${n.id}`, title: n.title, size: n.text.length })),
+      folders: this.data.folders.map((f) => ({ id: `folder:${f.path}`, title: f.path, kind: f.kind })),
+      packs: this.data.packs, activePack: this.data.activePack,
+    };
+  }
+
+  // ---------- search ----------
+  docsForPack() {
+    const pack = this.data.packs.find((p) => p.id === this.data.activePack);
+    const want = pack ? new Set(pack.items) : null;
+    const docs = [];
+    for (const c of this.data.chats) if (!want || want.has(`chat:${c.uuid}`)) docs.push({ id: `chat:${c.uuid}`, title: `Claude chat: ${c.name}`, text: c.text });
+    for (const n of this.data.notes) if (!want || want.has(`note:${n.id}`)) docs.push({ id: `note:${n.id}`, title: n.title, text: n.text });
+    for (const f of this.data.folders) if (!want || want.has(`folder:${f.path}`)) docs.push(...this.readFolder(f));
+    return docs;
+  }
+
+  // Builds the search index for the active pack. Kept until something changes (save() clears it).
+  build(force = false) {
+    if (this.index && !force && this.indexKey === this.data.activePack) return this.index;
+    const key = this.data.activePack;
+    const ms = new MiniSearch({ fields: ['title', 'text'], storeFields: ['title', 'text'], searchOptions: { boost: { title: 2 }, fuzzy: 0.15, prefix: true } });
+    let n = 0;
+    for (const d of this.docsForPack()) for (const piece of chunk(d.text)) ms.add({ id: n++, title: d.title, text: piece });
+    this.index = ms; this.indexKey = key; this.count = n;
+    return ms;
+  }
+
+  // Best-matching pieces for a question, within a character budget.
+  search(query, { limit = 6, maxChars = 6000 } = {}) {
+    if (!query.trim()) return [];
+    const hits = this.build().search(query, { combineWith: 'OR' });
+    const out = []; let used = 0;
+    for (const h of hits) {
+      if (out.length >= limit || used + h.text.length > maxChars) break;
+      out.push({ title: h.title, text: h.text, score: Math.round(h.score * 10) / 10 }); used += h.text.length;
+    }
+    return out;
+  }
+}
+
+// ---------- parsing helpers ----------
+function messageText(m) {
+  if (Array.isArray(m.content) && m.content.length) {
+    return m.content.filter((b) => b.type === 'text' && b.text).map((b) => b.text).join('\n');
+  }
+  return m.text || '';
+}
+
+function parseConversations(list) {
+  return (Array.isArray(list) ? list : []).map((c) => {
+    const lines = (c.chat_messages || []).map((m) => {
+      const t = messageText(m).trim();
+      return t ? `${m.sender === 'human' ? 'ME' : 'CLAUDE'}: ${t}` : '';
+    }).filter(Boolean);
+    return { uuid: c.uuid, name: c.name || '', date: (c.updated_at || c.created_at || '').slice(0, 10), text: [c.summary, ...lines].filter(Boolean).join('\n\n') };
+  }).filter((c) => c.text.length > 40)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+}
+
+function parseProjects(list) {
+  const out = [];
+  for (const p of Array.isArray(list) ? list : []) {
+    const parts = [p.description, p.prompt_template].filter(Boolean);
+    for (const d of p.docs || []) if (d.content) parts.push(`--- ${d.filename || 'doc'} ---\n${d.content}`);
+    if (parts.length) out.push({ id: `project-${p.uuid}`, source: 'claude-export', title: `Claude project: ${p.name}`, text: parts.join('\n\n') });
+  }
+  return out;
+}
+
+function parseMemories(list) {
+  const out = [];
+  for (const m of Array.isArray(list) ? list : [list]) {
+    if (m?.conversations_memory) out.push({ id: 'memory-main', source: 'claude-export', title: 'Claude memory about me', text: m.conversations_memory });
+    for (const [k, v] of Object.entries(m?.project_memories || {})) if (v) out.push({ id: `memory-${k}`, source: 'claude-export', title: 'Claude project memory', text: String(v) });
+  }
+  return out;
+}
+
+// Split long text into pieces on paragraph breaks, about CHUNK characters each.
+function chunk(text) {
+  const paras = String(text).split(/\n\s*\n/); const out = []; let cur = '';
+  for (const p of paras) {
+    if (cur && cur.length + p.length > CHUNK) { out.push(cur); cur = ''; }
+    if (p.length > CHUNK * 2) { for (let i = 0; i < p.length; i += CHUNK) out.push(p.slice(i, i + CHUNK)); continue; }
+    cur = cur ? `${cur}\n\n${p}` : p;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}
+
+module.exports = { Library, parseConversations, parseProjects, parseMemories, chunk };

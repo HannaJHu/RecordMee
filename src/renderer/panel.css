@@ -44,3 +44,16 @@ label.check { display: flex; gap: 8px; align-items: center; }
 #report { white-space: pre-wrap; }
 dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; max-width: 460px; }
 dialog::backdrop { background: rgba(0,0,0,.6); }
+
+.inline { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
+.inline select { margin: 0; width: auto; padding: 4px 6px; }
+.small { font-size: 12px; }
+#tab-library input { display: block; width: 100%; margin-top: 8px; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: #0c0e12; color: var(--text); font: inherit; }
+#tab-library .row input { margin-top: 0; }
+#tab-library select { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: #0c0e12; color: var(--text); font: inherit; }
+.items { max-height: 340px; overflow-y: auto; margin-top: 8px; border-top: 1px solid var(--line); }
+.items label { display: flex; gap: 8px; align-items: center; margin: 0; padding: 5px 2px; border-bottom: 1px solid var(--line); }
+.items .kind { font-size: 11px; color: var(--muted); min-width: 52px; }
+.items .date { margin-left: auto; font-size: 11px; color: var(--muted); }
+.hit { border-left: 3px solid var(--accent); padding: 4px 8px; margin: 8px 0; color: var(--text); white-space: pre-wrap; font-size: 13px; }
+.hit b { display: block; color: var(--muted); font-size: 12px; }

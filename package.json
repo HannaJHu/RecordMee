@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
+    "adm-zip": "^0.6.1",
+    "minisearch": "^7.2.0",
+    "sherpa-onnx-node": "^2.0.3",
     "ws": "^8.18.0"
   },
   "optionalDependencies": {
@@ -23,7 +26,16 @@
   "build": {
     "appId": "com.recordmee.app",
     "productName": "RecordMee",
-    "files": ["src/**/*", "package.json"],
-    "win": { "target": "nsis" }
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "asarUnpack": [
+      "node_modules/sherpa-onnx-*/**",
+      "node_modules/uiohook-napi/**"
+    ]
   }
 }

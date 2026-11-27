@@ -70,7 +70,8 @@ async function refreshKeys() {
   const k = await api.keyStatus();
   $('kA').textContent = k.anthropic ? '(saved)' : '(missing)';
   $('kD').textContent = k.deepgram ? '(saved)' : '(missing)';
-  warn(!k.anthropic || !k.deepgram ? 'Add your Claude and Deepgram keys in Settings to start.' : '');
+  const needDg = S && S.sttEngine === 'deepgram' && !k.deepgram;
+  warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On my laptop".' : '');
 }
 $('saveKeys').addEventListener('click', async () => {
   for (const [name, id] of [['anthropic', 'keyAnthropic'], ['deepgram', 'keyDeepgram']]) {
@@ -185,6 +186,7 @@ api.onNudge((n) => {
 
 api.onStatus((st) => {
   if (st.triggers) $('trigNotes').textContent = st.triggers.length ? st.triggers.join('. ') : (st.hasHook ? 'All triggers ready.' : '');
+  if (st.model) $('modelState').textContent = st.model.stage === 'download' ? `Downloading ${st.model.pct}%` : st.model.stage === 'unpack' ? 'Unpacking...' : 'Checking...';
   if (st.stt && st.stt.status.startsWith('error')) warn(`Speech-to-text (${st.stt.speaker}) ${st.stt.status}`);
 });
 
@@ -195,5 +197,92 @@ api.onReport((r) => {
 });
 
 api.onSettings(fill);
-api.getSettings().then(fill);
-refreshKeys();
+api.getSettings().then((s) => { fill(s); refreshKeys(); });
+
+// ---------- library and prep packs ----------
+let CAT = { chats: [], notes: [], folders: [], packs: [], activePack: '' };
+let checked = new Set();
+
+function allItems() {
+  return [
+    ...CAT.folders.map((f) => ({ ...f, kind: f.kind === 'claude-code' ? 'Claude Code' : 'Folder' })),
+    ...CAT.notes.map((n) => ({ ...n, kind: 'Memory' })),
+    ...CAT.chats.map((c) => ({ ...c, kind: 'Chat' })),
+  ];
+}
+
+function showCatalog(cat) {
+  CAT = cat;
+  $('libSummary').textContent = `${cat.chats.length} chats, ${cat.notes.length} project and memory notes, ${cat.folders.length} folders`;
+  $('libFolders').innerHTML = cat.folders.map((f) => `<div class="row small"><span>${esc(f.title)}</span><button class="ghost" data-folder="${esc(f.title)}">Remove</button></div>`).join('');
+  $('libFolders').querySelectorAll('[data-folder]').forEach((b) => b.addEventListener('click', async () => showCatalog(await api.lib.removeFolder(b.dataset.folder))));
+  const opts = cat.packs.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  $('activePack').innerHTML = `<option value="">Everything</option>${opts}`; $('activePack').value = cat.activePack || '';
+  const pick = $('packPick').value;
+  $('packPick').innerHTML = `<option value="">New pack</option>${opts}`;
+  $('packPick').value = cat.packs.some((p) => p.id === pick) ? pick : '';
+  renderItems();
+}
+
+function renderItems() {
+  const f = $('packFilter').value.toLowerCase().trim();
+  const items = allItems().filter((i) => !f || i.title.toLowerCase().includes(f));
+  $('packItems').innerHTML = items.slice(0, 400).map((i) => `<label><input type="checkbox" data-id="${esc(i.id)}" ${checked.has(i.id) ? 'checked' : ''}><span class="kind">${i.kind}</span><span>${esc(i.title)}</span><span class="date">${i.date || ''}</span></label>`).join('')
+    || '<p class="muted">Nothing yet. Import your Claude chats or add a folder.</p>';
+  $('packItems').querySelectorAll('input').forEach((c) => c.addEventListener('change', () => { c.checked ? checked.add(c.dataset.id) : checked.delete(c.dataset.id); countChecked(); }));
+  countChecked();
+}
+function countChecked() { $('packCount').textContent = `${checked.size} selected`; }
+
+$('packFilter').addEventListener('input', renderItems);
+$('checkShown').addEventListener('click', () => { $('packItems').querySelectorAll('input').forEach((c) => checked.add(c.dataset.id)); renderItems(); });
+$('uncheckAll').addEventListener('click', () => { checked = new Set(); renderItems(); });
+$('packPick').addEventListener('change', () => {
+  const p = CAT.packs.find((x) => x.id === $('packPick').value);
+  $('packName').value = p ? p.name : ''; checked = new Set(p ? p.items : []); renderItems();
+});
+$('savePack').addEventListener('click', async () => {
+  const name = $('packName').value.trim(); if (!name) { $('packName').focus(); return; }
+  const id = $('packPick').value || `pack-${Date.now()}`;
+  const cat = await api.lib.savePack({ id, name, items: [...checked] });
+  $('packPick').value = id; showCatalog(cat);
+});
+$('deletePack').addEventListener('click', async () => { if ($('packPick').value) { showCatalog(await api.lib.deletePack($('packPick').value)); checked = new Set(); $('packName').value = ''; renderItems(); } });
+$('activePack').addEventListener('change', async () => showCatalog(await api.lib.setActive($('activePack').value)));
+
+$('importExport').addEventListener('click', async () => {
+  $('libSummary').textContent = 'Reading your export...';
+  const r = await api.lib.importExport();
+  if (r.ok === false) warn(r.error);
+  showCatalog(await api.lib.catalog());
+});
+$('addClaudeCode').addEventListener('click', async () => { const r = await api.lib.addFolder('claude-code'); if (r.ok === false) warn(r.error); showCatalog(await api.lib.catalog()); });
+$('addFolder').addEventListener('click', async () => { await api.lib.addFolder('folder'); showCatalog(await api.lib.catalog()); });
+
+let qTimer = null;
+$('libQuery').addEventListener('input', () => {
+  clearTimeout(qTimer);
+  qTimer = setTimeout(async () => {
+    const r = await api.lib.test($('libQuery').value);
+    $('libHits').innerHTML = r.hits.length
+      ? `<p class="muted small">Found in ${r.ms} ms, searching ${r.pieces} pieces in the active pack.</p>${r.hits.map((h) => `<div class="hit"><b>${esc(h.title)}</b>${esc(h.text.slice(0, 500))}${h.text.length > 500 ? '...' : ''}</div>`).join('')}`
+      : 'No matches in the active pack.';
+  }, 250);
+});
+
+api.lib.catalog().then(showCatalog);
+
+// ---------- free speech model ----------
+async function modelState() {
+  const m = await api.modelStatus();
+  $('modelState').textContent = m.ready ? 'Installed. Speech-to-text can run free on this laptop.' : `Not installed (one-time ${m.sizeMB} MB download).`;
+  $('dlModel').hidden = m.ready;
+}
+$('dlModel').addEventListener('click', async () => {
+  $('dlModel').disabled = true;
+  const r = await api.downloadModel();
+  $('dlModel').disabled = false;
+  if (!r.ok) warn(`Model download failed: ${r.error}`);
+  modelState();
+});
+modelState();

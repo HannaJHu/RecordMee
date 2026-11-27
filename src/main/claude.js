@@ -64,12 +64,22 @@ function withDocs(docs, text) {
 }
 
 // Streams an answer. onText gets each piece of text as it arrives.
-async function answer({ apiKey, settings, transcript, docs = [], onText, signal }) {
+// Library notes that match the question. Not cached, because they change with each question.
+function notesText(notes) {
+  if (!notes || !notes.length) return '';
+  return `Notes from the user's own library that match this question (their past chats, prep, memory, files).
+Use exact numbers and facts from here when they fit:
+${notes.map((n, i) => `[${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}
+
+`;
+}
+
+async function answer({ apiKey, settings, transcript, docs = [], notes = [], onText, signal }) {
   const model = settings.model;
   const stream = getClient(apiKey).messages.stream({
     model, max_tokens: settings.answerLength === 'medium' ? 300 : 200, ...fast(model),
     system: systemBlocks(settings),
-    messages: [{ role: 'user', content: withDocs(docs, `Recent call transcript:\n${transcript || '(silence)'}\n\nGive ME the answer to say now.`) }],
+    messages: [{ role: 'user', content: withDocs(docs, `${notesText(notes)}Recent call transcript:\n${transcript || '(silence)'}\n\nGive ME the answer to say now.`) }],
   }, { signal });
   for await (const ev of stream) {
     if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') onText(ev.delta.text);
@@ -116,7 +126,7 @@ const COACH_SCHEMA = {
 };
 
 // Grades the user's own answer to the last question.
-async function coach({ apiKey, settings, question, answerText, context }) {
+async function coach({ apiKey, settings, question, answerText, context, notes = [] }) {
   return jsonCall({
     apiKey, settings, maxTokens: 200,
     system: systemBlocks(settings).concat([{ type: 'text', text: `\n\nNEW TASK: You are now a speaking coach, not the answerer.
@@ -124,7 +134,7 @@ Grade ME's latest answer to THEM's question. Scores are 1 (bad) to 5 (great). "c
 nudge: at most 6 words, an instruction to ME (e.g. "Shorter. Lead with the price."). Empty if the answer was good.
 suggested_line: one sentence ME could add next, using the background. Empty if nothing is needed.
 The text comes from speech-to-text, so ignore small misheard words.` }]),
-    prompt: `Earlier context:\n${context}\n\nTHEM asked: ${question}\n\nME answered: ${answerText}`,
+    prompt: `${notesText(notes)}Earlier context:\n${context}\n\nTHEM asked: ${question}\n\nME answered: ${answerText}`,
     schema: COACH_SCHEMA,
   });
 }

@@ -1,45 +1,59 @@
 # RecordMee
 
-A Windows app that listens to your calls and helps you live.
+A Windows app that listens to your calls and interviews and helps you live.
 
-- **Instant answers.** Tap **Right Ctrl** or click the small **AI** button. A short answer appears as see-through text on top of your call.
-- **Teleprompter that follows your voice.** The text scrolls as you say the words. Words you already said fade out. Scroll the mouse wheel to go back or ahead, or click any word to jump there. You can also pick a steady pace (words per minute) or scroll-only.
-- **Knows your files.** Add your resume, spec docs and price sheets as PDF or text. Claude reads them on every answer.
-- **Always answer mode.** It notices when the other person asks you a question and answers by itself.
-- **Live coach.** It counts your filler words ("um", "like") and the words you repeat. After you answer a question, it can nudge you: "Shorter. Lead with the price."
-- **After-call report.** A summary, the questions they asked, how you did, action items and a follow-up email draft.
-- **Hidden from screen share.** The captions and the button do not show up when you share your screen.
+- **Instant answers.** Tap **Right Ctrl** or click the small **AI** button. A short answer appears on top of your call.
+- **Knows your context.** It reads your Claude chats (like your SpaceX interview prep), your Claude Code notes, and your own folders. Everything stays on your laptop.
+- **Prep packs.** Pick a pack before a call, like "SpaceX interview" or "Sales calls". It only searches that pack.
+- **Teleprompter that follows your voice.** The text scrolls as you say it. Scroll back anytime, or click a word to jump there.
+- **Live coach.** It counts filler words and words you repeat, and nudges you if an answer rambles or misses the question.
+- **After-call report.** A summary, the questions they asked, how you did, and a follow-up email draft.
+- **Free speech-to-text.** It runs on your laptop with sherpa-onnx. No internet, no cost.
 
-## How it works
+## How it knows your context
+
+The Claude API can't see your claude.ai account. But this app runs on your laptop, so it can read files there.
 
 ```
-Your mic ──────────► "Me" channel  ─┐
-                                    ├─► Deepgram (speech to text) ─► transcript
-Your speakers ─────► "Them" channel ┘                                  │
-                                                                       ▼
-            Right Ctrl / AI button / they ask a question ──► Claude Haiku 5.5
-                                                                       │
-                                                                       ▼
-                                                     Captions on top of the call
+claude.ai export (.zip) ──┐
+Claude Code notes (.claude)├─► Library on your laptop ─► search the active pack
+Google Drive / Documents ──┘                                   │
+                                                               ▼
+      Their question ──────────────────────► top 6 matching pieces + question ─► Claude ─► answer
 ```
 
-- **Speech-to-text** turns voices into words. The app uses **Deepgram**.
-- **Two channels** means your mic is always "me" and your speakers are always "them". That is how it tells the voices apart.
-- **Claude Haiku 5.5** is Anthropic's fastest model. It writes the answers and the coach tips.
+- **Search** is free and local. It takes a few milliseconds.
+- Only the few matching pieces are sent to Claude, not your whole history.
+- Anthropic does not train on API data by default.
 
-## Setup on your Windows laptop
+## What it costs
 
-### 1. Install the tools
-1. Install **Node.js** (the LTS version) from nodejs.org. It runs JavaScript on your computer.
-2. Install **Git** from git-scm.com.
+| Part | Cost |
+|---|---|
+| Speech-to-text on your laptop | Free |
+| Library search, word counts, question check | Free |
+| Claude Haiku 5.5 answers | About $0.0005 per answer. $5 lasts about 10,000 answers. |
+| Deepgram cloud speech-to-text (optional) | $200 free credit, then about $0.58 per hour |
 
-### 2. Get two keys
-1. **Claude API key.** Go to console.anthropic.com, sign up, add a little credit, then go to *API Keys* and create one. Your Claude Pro plan does not include the API.
-2. **Deepgram key.** Go to deepgram.com, sign up (you get $200 of free credit), then create an API key.
+## Step-by-step setup
 
-Never paste a key into a chat. You only paste it into the app's Settings.
+### Step 1. Install the tools (10 minutes, free)
+1. Install **Node.js LTS** from nodejs.org. It runs JavaScript apps.
+2. Install **Git** from git-scm.com. It downloads code.
+3. Optional. Install **Google Drive for desktop** from google.com/drive/download. Your Drive then shows up as a folder like `G:\My Drive`.
 
-### 3. Download and start the app
+### Step 2. Ask Claude for your data (2 minutes, then wait for an email)
+1. On claude.ai in a web browser, go to **Settings**, then **Privacy**, then **Export data**.
+2. You get an email with a download link. The link expires after 24 hours, so download the .zip soon.
+3. The export has your chats and memory. It does **not** have files you uploaded to projects. Keep your own copies of those, like your resume PDF.
+
+### Step 3. Get a Claude API key ($5 once)
+1. Go to console.anthropic.com and sign up.
+2. Go to **Billing** and add $5 of credit.
+3. Go to **API Keys** and create a key. Copy it.
+4. Never paste the key in a chat. You only paste it into the app.
+
+### Step 4. Download and start the app
 Open **PowerShell** and run these one at a time.
 
 ```bash
@@ -62,42 +76,38 @@ npm install
 npm start
 ```
 
-### 4. First run
-1. Open **Settings**. Paste both keys and click **Save keys**.
-2. Open **My background**. Paste your product info, prices and FAQs. Click **Add files** for your resume and spec docs.
-   - To bring over what claude.ai already knows about you, use the **Copy prompt** button on that page, paste it into a claude.ai chat, and paste the reply back in.
-3. Put on **headphones**. Without them, your mic hears the other person too.
-4. Join your Zoom call, then click **Start call** in RecordMee.
-5. When they ask something, tap **Right Ctrl** or click the **AI** button.
+### Step 5. Set it up in the app
+1. **Settings.** Paste your Claude API key and click **Save keys**.
+2. **Settings.** Click **Download free speech model**. This is a one-time 310 MB download.
+3. **Library.** Click **Import my Claude chats (.zip)** and pick the export from Step 2.
+4. **Library.** Click **Add my Claude Code notes**. Then click **Add a folder** for your Google Drive or Documents folders.
+5. **Library, Prep packs.** Type "spacex" in the filter, check the chats you want, name it "SpaceX interview" and save. Make another pack for internship prep and one for sales.
+6. **Library, Test your library.** Type a question an interviewer might ask. Check that the right chat shows up.
+7. **My background.** Click **Add files** for your resume and project spec PDFs.
 
-### 5. Test the screen-share hiding
-Before a real call, share your screen in a test Zoom meeting and check the preview. Share a **window**, not your whole screen. One user report says a similar app showed up when Zoom shared the full screen.
-
-## Cost
-
-| Part | Cost |
-|---|---|
-| Deepgram | About $0.58 per hour of call. The free $200 covers about 345 hours. |
-| Claude Haiku 5.5 | About 2 to 5 cents per hour |
-| Everything else (word counts, question check) | Free, runs on your laptop |
-
-The app shows the cost of each call at the top. You can set a spend limit in Settings.
+### Step 6. Practice before a real call
+1. Put on headphones.
+2. Pick a pack at the top, like "SpaceX interview".
+3. Open a YouTube interview video or a test Zoom with a friend. Click **Start call**.
+4. When a question is asked, tap **Right Ctrl** or click the **AI** button.
+5. Share your screen in a test Zoom and check that the captions don't show. Share a **window**, not your whole screen.
 
 ## Build plan
 
 | Phase | What | Status |
 |---|---|---|
-| 1 | Overlay, two-channel capture, Deepgram, encrypted keys, consent reminder | Built, needs testing on Windows |
-| 2 | Instant answers with Right Ctrl, the AI button and an optional extra key | Built, needs testing on Windows |
-| 3 | Filler and repeated-word counter, talk time, after-call report | Built, needs testing on Windows |
-| 4 | Always answer mode | Built, needs testing on Windows |
-| 5 | Live coach nudges (at most 1 every 2 minutes) and mouse-button trigger | Built, needs testing on Windows |
-| 5b | Voice-following teleprompter, scroll override, click-to-snap, your files as context | Built, needs testing on Windows |
-| 6 | Free speech-to-text on your laptop (sherpa-onnx, one stream per channel) | Not started |
-| 6b | Free backups: AssemblyAI free credit for speech, Groq when Claude is down | Not started |
-| 7 | Windows installer (`npm run dist`) | Set up, not tested |
+| 1 | Overlay, two-channel capture, encrypted keys, consent reminder | Built, test on Windows |
+| 2 | Instant answers with Right Ctrl, the AI button or a custom key | Built, test on Windows |
+| 3 | Filler and repeated-word counter, talk time, after-call report | Built, test on Windows |
+| 4 | Always answer mode | Built, test on Windows |
+| 5 | Live coach nudges, mouse-button trigger | Built, test on Windows |
+| 6 | Voice-following teleprompter, scroll override, click-to-snap | Built, test on Windows |
+| 7 | Library: Claude export, Claude Code notes, folders, prep packs, local search | Built and tested here |
+| 8 | Free speech-to-text on your laptop (sherpa-onnx) | Built and tested here |
+| 9 | Groq as a free backup when Claude is down | Not started |
+| 10 | Windows installer (`npm run dist`) | Set up, not tested |
 
-See [docs/PLAN.md](docs/PLAN.md) for the research and the review behind these choices.
+See [docs/PLAN.md](docs/PLAN.md) for the research and test results.
 
 ## Legal note
 

@@ -11,7 +11,7 @@ const DEFAULTS = {
   alwaysAnswer: false,        // auto-answer when they ask a question
   coachLive: true,            // small live nudges
   coachReport: true,          // after-call report
-  sttEngine: 'deepgram',      // 'deepgram' | 'local' (local = later phase)
+  sttEngine: 'local',         // 'local' (free, sherpa-onnx on this laptop) | 'deepgram' (cloud)
   model: 'claude-haiku-5-5',  // fastest Claude model; can switch to claude-sonnet-5-5
   triggerRightCtrl: true,     // tap Right Ctrl alone (needs uiohook-napi)
   triggerMouseButton: 0,      // 0 = off, 4 or 5 = mouse side button, 3 = middle
