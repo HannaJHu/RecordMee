@@ -13,6 +13,7 @@ const { Library } = require('./library');
 const localstt = require('./localstt');
 const modelsRoot = () => path.join(app.getPath('userData'), 'models');
 let library = null;
+let voice = null; // a sample-answer recording in progress
 
 let panel = null; let overlay = null;
 let settings = null;
@@ -83,7 +84,7 @@ function startCall() {
   const counter = new WordCounter(settings.fillerWords);
   call = {
     startedAt: Date.now(), counter, coachLog: [], lastNudge: 0, answering: null, usdAtStart: claude.usage.usd,
-    turns: new Turns(onTurn), streams: {}, meSpeakingAt: 0, docs: store.knowledgeBlocks(),
+    turns: new Turns(onTurn), streams: {}, meSpeakingAt: 0, flushing: false,
   };
   try { library.build(true); } catch (e) { send(panel, 'status', { library: `Library error: ${e.message}` }); }
   const onSegment = (seg) => {
@@ -100,11 +101,14 @@ function startCall() {
     for (const speaker of ['me', 'them']) {
       call.streams[speaker] = local
         ? new localstt.LocalStream({ root: modelsRoot(), speaker, onSegment, onStatus })
-        : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus });
+        : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus, keyterms: keyterms() });
     }
   } catch (e) { call = null; return { ok: false, error: `Speech-to-text could not start: ${e.message}` }; }
   send(panel, 'capture', { start: true });
-  return { ok: true };
+  // Answers without a fact sheet are generic. Say so up front.
+  const warning = (settings.factSheet || '').trim().length < 200
+    ? 'Your fact sheet is empty or very short, so answers will be generic. Fill it in on the "My facts" tab.' : '';
+  return { ok: true, warning };
 }
 
 async function stopCall() {
@@ -145,7 +149,7 @@ async function onTurn(turn) {
     maybeCoach(turn);
   } else {
     pushStats();
-    if (!settings.alwaysAnswer || overCap()) return;
+    if (!settings.alwaysAnswer || overCap() || call.flushing) return;
     let q = isQuestion(turn.text);
     if (q === 'maybe' && store.hasKey('anthropic')) {
       try { q = (await claude.isQuestionLLM({ apiKey: store.getKey('anthropic'), settings, text: turn.text })) ? 'yes' : 'no'; } catch { q = 'no'; }
@@ -162,27 +166,51 @@ function findNotes() {
   } catch { return []; }
 }
 
+// Words the speech-to-text engine should expect: your fact sheet's key terms plus any you typed in Settings.
+function keyterms() {
+  const typed = String(settings.keyterms || '').split(',').map((t) => t.trim()).filter(Boolean);
+  return [...new Set([...claude.keyTermsFrom(settings.factSheet), ...typed])].slice(0, 80);
+}
+
 async function askAnswer(source) {
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
   const apiKey = store.getKey('anthropic');
   if (!apiKey) { both('answer', { state: 'error', text: 'Add your Claude API key in Settings.' }); return; }
+
+  // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
+  if (source !== 'auto') { call.flushing = true; try { call.turns.flush('them'); } finally { call.flushing = false; } }
+  const heard = call.turns.lastThem()?.text || '';
+  const transcript = call.turns.recent(150);
+  const notes = findNotes();
+
   call.answering?.abort();
   const ctrl = new AbortController(); call.answering = ctrl;
-  const t0 = Date.now(); let first = 0;
-  both('answer', { state: 'start', source });
-  try {
-    const full = await claude.answer({
-      apiKey, settings, transcript: call.turns.recent(90), docs: call.docs, notes: findNotes(), signal: ctrl.signal,
-      onText: (text) => { if (!first) first = Date.now() - t0; both('answer', { state: 'delta', text }); },
-    });
-    both('answer', { state: 'done', text: full, firstMs: first, totalMs: Date.now() - t0 });
-  } catch (e) {
-    if (!ctrl.signal.aborted) both('answer', { state: 'error', text: e.message });
-  } finally {
-    if (call && call.answering === ctrl) call.answering = null;
-    pushStats();
+  const t0 = Date.now(); let first = 0; let headText = ''; let bodyText = '';
+  const mark = () => { if (!first) first = Date.now() - t0; };
+  both('answer', { state: 'start', source, heard });
+  const { head, body } = claude.answer({
+    apiKey, settings, transcript, notes, signal: ctrl.signal,
+    onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
+    onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
+  });
+  const [h, b] = await Promise.allSettled([head, body]);
+  if (ctrl.signal.aborted) return;
+  if (call && call.answering === ctrl) call.answering = null;
+
+  if (h.status === 'rejected' && b.status === 'rejected') {
+    // Claude can't be reached. Show the closest line from your own notes instead.
+    const line = claude.fallbackLine(heard, settings.factSheet, notes);
+    both('answer', { state: 'fallback', text: line, reason: claude.friendlyError(h.reason) });
+    pushStats(); return;
   }
+  // Flag numbers that are not in your fact sheet, notes, samples or the call itself.
+  const sources = [settings.factSheet, settings.background, ...(settings.voiceSamples || []).map((x) => x.a),
+    ...notes.map((n) => n.text), transcript].join('\n');
+  const unchecked = claude.uncheckedNumbers(`${headText} ${bodyText}`, sources);
+  both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked,
+    partial: h.status === 'rejected' || b.status === 'rejected' ? claude.friendlyError((h.reason || b.reason)) : '' });
+  pushStats();
 }
 
 async function maybeCoach(turn) {
@@ -262,7 +290,52 @@ function setupIPC() {
   ipcMain.handle('lib:test', (_e, q) => { const t0 = Date.now(); const hits = library.search(q); return { hits, ms: Date.now() - t0, pieces: library.count }; });
   ipcMain.handle('call:start', () => startCall());
   ipcMain.handle('call:stop', () => stopCall());
-  ipcMain.on('audio', (_e, speaker, buf) => { if (call?.streams[speaker]) call.streams[speaker].write(Buffer.from(buf)); });
+  ipcMain.on('audio', (_e, speaker, buf) => {
+    const pcm = Buffer.from(buf);
+    if (voice && speaker === 'me') voice.stream.write(pcm);
+    else if (call?.streams[speaker]) call.streams[speaker].write(pcm);
+  });
+
+  // ---------- My voice: record a sample answer out loud ----------
+  ipcMain.handle('voice:start', () => {
+    if (call) return { ok: false, error: 'End the call before recording a sample.' };
+    const dgKey = store.getKey('deepgram');
+    const useLocal = !dgKey;
+    if (useLocal && !localstt.modelReady(modelsRoot())) return { ok: false, error: 'Add a Deepgram key or download the free speech model first.' };
+    const finals = []; let live = '';
+    const onSegment = (seg) => {
+      if (!seg.text) return;
+      if (seg.isFinal) { finals.push(seg.text); live = ''; } else live = seg.text;
+      send(panel, 'voice', { text: [...finals, live].join(' ').trim() });
+    };
+    const opts = { speaker: 'me', onSegment, onStatus: () => {} };
+    const stream = useLocal ? new localstt.LocalStream({ root: modelsRoot(), ...opts }) : new DeepgramStream({ apiKey: dgKey, keyterms: keyterms(), ...opts });
+    voice = { stream, text: () => [...finals, live].join(' ').trim() };
+    return { ok: true };
+  });
+  ipcMain.handle('voice:stop', async () => {
+    if (!voice) return { text: '' };
+    const v = voice; voice = null;
+    await new Promise((r) => setTimeout(r, 900)); // let the last words arrive
+    v.stream.close();
+    return { text: v.text() };
+  });
+
+  // ---------- My facts: draft a fact sheet from your library ----------
+  ipcMain.handle('facts:draft', async () => {
+    const apiKey = store.getKey('anthropic');
+    if (!apiKey) return { ok: false, error: 'Add your Claude API key in Settings first.' };
+    let budget = 300000; const sources = [];
+    for (const d of library.docsForPack()) {
+      if (budget <= 0) break;
+      const t = d.text.slice(0, Math.min(20000, budget)); budget -= t.length;
+      sources.push({ title: d.title, text: t });
+    }
+    const docs = store.knowledgeBlocks();
+    if (!sources.length && !docs.length) return { ok: false, error: 'Import your Claude chats or add files first, so there is something to read.' };
+    try { return { ok: true, text: await claude.draftFactSheet({ apiKey, settings, sources, docs }) }; }
+    catch (e) { return { ok: false, error: claude.friendlyError(e) }; }
+  });
   ipcMain.on('trigger', () => askAnswer('button'));
   ipcMain.on('overlay:mouse', (_e, inside) => overlay?.setIgnoreMouseEvents(!inside, { forward: true }));
   ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); send(panel, 'settings', settings); });

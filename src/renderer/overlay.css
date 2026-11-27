@@ -39,3 +39,12 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
   font-size: 14px; font-weight: 700; opacity: 0; transition: opacity .4s; pointer-events: none; max-width: 460px; }
 #nudge.show { opacity: 1; pointer-events: auto; }
 #nudge small { display: block; font-weight: 500; }
+
+/* 0.2: what it heard, the bold headline, the script, and numbers to double check */
+#heard { font-size: 12px; font-weight: 500; color: rgba(255,255,255,.65); text-shadow: 0 1px 2px #000; margin-bottom: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 0; }
+#heard:empty { display: none; }
+#track .head { font-weight: 800; color: var(--text); }
+#track .body { font-weight: 600; }
+#track span.check { color: #ffd166; text-decoration: underline wavy #ffd166; }
+#track .tag { display: inline-block; font-size: .55em; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(255,209,102,.9); color: #111; margin-right: 6px; vertical-align: middle; text-shadow: none; }

@@ -21,6 +21,8 @@
 
 <nav>
   <button data-tab="live" class="on">Live call</button>
+  <button data-tab="facts">My facts</button>
+  <button data-tab="voice">My voice</button>
   <button data-tab="library">Library</button>
   <button data-tab="background">My background</button>
   <button data-tab="settings">Settings</button>
@@ -41,6 +43,40 @@
         <div class="card"><h2>Talk time</h2><div class="bar"><span id="talkMe"></span></div><div id="talkText" class="muted">You 0% · Them 0%</div></div>
         <div class="card"><h2>Coach tips</h2><div id="tips" class="muted">Tips show here after you answer a question.</div></div>
       </div>
+    </div>
+  </section>
+
+  <section id="tab-facts" class="tab">
+    <div class="card">
+      <h2>My fact sheet</h2>
+      <p class="muted">This is the most important page. The AI uses only these facts for your projects, numbers and products. Without it, answers are generic.</p>
+      <div class="row"><button id="draftFacts" class="primary">Draft it from my library</button><span id="factsState" class="muted"></span></div>
+      <p class="muted small">Reads the chats and folders in your active pack, plus your files. Costs a few cents. Read it carefully and fix anything wrong. Anything marked [check] needs your eyes.</p>
+      <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..."></textarea>
+      <div class="row"><button id="saveFacts" class="primary">Save fact sheet</button><span id="factsSaved" class="muted"></span></div>
+    </div>
+  </section>
+
+  <section id="tab-voice" class="tab">
+    <div class="card">
+      <h2>My voice</h2>
+      <p class="muted">Answer a few questions out loud. The app writes down exactly what you say, and answers will copy how you talk. Three to five answers is enough.</p>
+      <label>Question<select id="vq">
+        <option>Tell me about yourself.</option>
+        <option>Walk me through a project you are proud of.</option>
+        <option>What was the hardest technical problem you solved?</option>
+        <option>Tell me about a time something failed. What did you do?</option>
+        <option>Why do you want to work here?</option>
+        <option>Can you tell me about your product and what it costs?</option>
+      </select></label>
+      <label>Or type your own question<input id="vqCustom" placeholder="Optional"></label>
+      <div class="row"><button id="vRec" class="primary">Start recording</button><span id="vState" class="muted"></span></div>
+      <label>What you said (fix any misheard words)<textarea id="vText" rows="5"></textarea></label>
+      <button id="vSave" class="primary">Save this sample</button>
+    </div>
+    <div class="card">
+      <h2>Saved samples</h2>
+      <div id="vList" class="muted">None yet.</div>
     </div>
   </section>
 
@@ -114,7 +150,9 @@
         <label class="check"><input type="checkbox" id="alwaysAnswer"> Always answer (auto-answer when they ask a question)</label>
         <label class="check"><input type="checkbox" id="coachLive"> Live coach nudges (at most 1 every 2 minutes)</label>
         <label class="check"><input type="checkbox" id="coachReport"> After-call report</label>
-        <label>Claude model<select id="model"><option value="claude-haiku-5-5">Haiku 5.5 (fastest, cheapest)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (smarter, slower)</option></select></label>
+        <label>Headline model (shows first)<select id="fastModel"><option value="claude-haiku-5-5">Haiku 5.5 (fastest)</option><option value="claude-sonnet-5-5">Sonnet 5.5</option></select></label>
+        <label>Script model (the sentences you say)<select id="smartModel"><option value="claude-sonnet-5-5">Sonnet 5.5 (smart, about 1 cent)</option><option value="claude-opus-5-5">Opus 5.5 (smartest, about 2 to 4 cents)</option><option value="claude-haiku-5-5">Haiku 5.5 (cheapest)</option></select></label>
+        <label>Extra words speech-to-text should expect (comma separated)<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
         <label>Speech-to-text<select id="sttEngine"><option value="deepgram">Deepgram (cloud, $200 free credit)</option><option value="local">On my laptop (free, offline)</option></select></label>
         <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
         <label>Spend limit per call (USD)<input id="dailyCapUSD" type="number" min="0" step="0.5"></label>
@@ -150,7 +188,6 @@
         <label>Pace for steady mode, words per minute <span id="wpmV"></span><input id="wpm" type="range" min="60" max="260" step="10"></label>
         <label>After I scroll, follow again in seconds (0 = stay paused) <span id="resumeAfterV"></span><input id="resumeAfter" type="range" min="0" max="15"></label>
         <label>Slide smoothness, seconds <span id="glideV"></span><input id="glide" type="range" min="0" max="1.5" step="0.05"></label>
-        <label>Answer length<select id="answerLength"><option value="short">Short (about 40 words)</option><option value="medium">Medium (about 80 words)</option></select></label>
         <p class="muted">Scroll the mouse wheel over the text any time to go back or ahead. Click "Paused" to follow again.</p>
       </div>
       <div class="card">

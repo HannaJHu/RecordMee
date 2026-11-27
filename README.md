@@ -2,7 +2,11 @@
 
 A Windows app that listens to your calls and interviews and helps you live.
 
-- **Instant answers.** Tap **Right Ctrl** or click the small **AI** button. A short answer appears on top of your call.
+- **Instant answers, two parts.** Tap **Right Ctrl** or click the small **AI** button. A bold headline with the key fact shows in about 1 second (Claude Haiku). Then 2 to 4 sentences in your own voice appear below it (Claude Sonnet). The headline never changes while you read.
+- **Shows what it heard.** A small grey "Heard" line shows the question it is answering, so you know right away if it misheard.
+- **Never guesses your numbers.** Every number is checked against your fact sheet and notes. Anything it can't find gets a yellow wavy underline.
+- **Sounds like you.** Record 3 to 5 answers out loud on the **My voice** tab. Answers copy how you talk.
+- **Works offline too.** If Claude can't be reached, it shows the closest line from your own fact sheet.
 - **Knows your context.** It reads your Claude chats (like your SpaceX interview prep), your Claude Code notes, and your own folders. Everything stays on your laptop.
 - **Prep packs.** Pick a pack before a call, like "SpaceX interview" or "Sales calls". It only searches that pack.
 - **Teleprompter that follows your voice.** The text scrolls as you say it. Scroll back anytime, or click a word to jump there.
@@ -85,6 +89,11 @@ npm start
 6. **Library, Test your library.** Type a question an interviewer might ask. Check that the right chat shows up.
 7. **My background.** Click **Add files** for your resume and project spec PDFs.
 
+### Step 5b. Fill in My facts and My voice (the most important step)
+1. **My facts.** Click **Draft it from my library**. Read the draft. Fix every wrong number. Click **Save fact sheet**. Without this, answers are generic.
+2. **My voice.** Pick a question, click **Start recording**, and answer out loud like a real interview. Fix any misheard words, then **Save this sample**. Do 3 to 5.
+3. **Settings.** Pick **Deepgram** for speech-to-text in interviews. It hears technical words better, and the Key terms line of your fact sheet tells it which words to expect.
+
 ### Step 6. Practice before a real call
 1. Put on headphones.
 2. Pick a pack at the top, like "SpaceX interview".
@@ -104,7 +113,10 @@ npm start
 | 6 | Voice-following teleprompter, scroll override, click-to-snap | Built, test on Windows |
 | 7 | Library: Claude export, Claude Code notes, folders, prep packs, local search | Built and tested here |
 | 8 | Free speech-to-text on your laptop (sherpa-onnx) | Built and tested here |
-| 9 | Groq as a free backup when Claude is down | Not started |
+| 9 | 0.2: headline + script answers, number check, heard line, offline backup, fact sheet, voice samples, Deepgram key terms | Built, tested here with a fake Claude server |
+| 9b | 0.2: silent clicker on iPhone or iPad | Next |
+| 9c | Move free speech-to-text off the main thread | Next |
+| 9d | Groq as a free backup when Claude is down | Not started |
 | 10 | Windows installer (`npm run dist`) | Set up, not tested |
 
 See [docs/PLAN.md](docs/PLAN.md) for the research and test results.

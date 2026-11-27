@@ -11,6 +11,7 @@ const stateEl = $('state'); const timing = $('timing'); const ask = $('ask'); co
 
 let S = null; let o = {};
 let answer = ''; let spans = []; let pos = 0;
+let headText = ''; let bodyText = ''; let tag = ''; // headline (fast model), script (smart model), label like "offline"
 const follower = new window.Follow.Follower('');
 let heardFinal = ''; let heardInterim = '';
 let paused = false; let pauseTimer = null; let manualOffset = 0;
@@ -37,17 +38,30 @@ function apply(settings) {
 function placeNudge() { nudge.style.left = box.style.left; nudge.style.top = `${parseInt(box.style.top, 10) - 46}px`; }
 
 // ---------- words and scrolling ----------
-function setText(text, hint = '') {
-  answer = text;
-  track.innerHTML = '';
-  spans = text.split(/(\s+)/).filter((p) => p.trim()).map((w) => {
-    const s = document.createElement('span'); s.textContent = w;
-    track.append(s, ' '); return s;
-  });
+// The headline stays fixed once shown. The script only ever adds words below it, so your eyes never lose their place.
+function render(hint = '') {
+  answer = `${headText} ${bodyText}`.trim();
+  track.innerHTML = ''; spans = [];
+  const block = (cls, text) => {
+    const div = document.createElement('div'); div.className = cls;
+    if (cls === 'head' && tag) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; div.appendChild(t); }
+    for (const w of text.split(/\s+/).filter(Boolean)) { const s = document.createElement('span'); s.textContent = w; div.append(s, ' '); spans.push(s); }
+    track.appendChild(div);
+  };
+  if (headText) block('head', headText);
+  if (bodyText) block('body', bodyText);
   if (hint) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = hint; track.appendChild(h); }
-  follower.setScript(text);
-  box.classList.toggle('empty', !text && !hint);
+  follower.setScript(answer);
+  box.classList.toggle('empty', !answer && !hint);
   highlight(); layout();
+}
+function setText(text, hint = '') { headText = text; bodyText = ''; tag = ''; render(hint); }
+
+// Numbers that are not in your notes get a yellow wavy underline: double check before you say them.
+function markUnchecked(list) {
+  if (!list || !list.length) return;
+  const want = list.map((n) => n.replace(/[^\d.]/g, ''));
+  for (const s of spans) { const d = s.textContent.replace(/[^\d.]/g, '').replace(/\.$/, ''); if (d && want.includes(d)) s.classList.add('check'); }
 }
 
 function highlight() {
@@ -76,7 +90,7 @@ function moveTo(next) {
   if (done && pos >= spans.length) { clearTimeout(clearTimer); clearTimer = setTimeout(clear, 12000); }
 }
 
-function clear() { answer = ''; pos = 0; setText(''); timing.textContent = ''; stopAuto(); }
+function clear() { answer = ''; pos = 0; setText(''); $('heard').textContent = ''; timing.textContent = ''; stopAuto(); }
 
 function showState() {
   stateEl.classList.toggle('paused', paused);
@@ -161,13 +175,21 @@ window.rm.onAnswer((a) => {
   clearTimeout(clearTimer);
   if (a.state === 'start') {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
-    stopAuto(); ask.classList.add('busy'); setText(''); timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
+    stopAuto(); ask.classList.add('busy'); setText('');
+    $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
+    timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');
-  } else if (a.state === 'delta') { setText(answer + a.text); showState(); }
+  } else if (a.state === 'head') { headText += a.text; render(); showState(); }
+  else if (a.state === 'body') { bodyText += a.text; render(); showState(); }
   else if (a.state === 'done') {
-    done = true; ask.classList.remove('busy');
-    timing.textContent = `first word ${(a.firstMs / 1000).toFixed(1)}s · double-click to hide`;
+    done = true; ask.classList.remove('busy'); markUnchecked(a.unchecked);
+    const warn = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';
+    timing.textContent = `first word ${(a.firstMs / 1000).toFixed(1)}s${warn}${a.partial ? ` · ${a.partial}` : ''}`;
     showState(); if (mode() === 'auto') setTimeout(startAuto, 800);
+  } else if (a.state === 'fallback') {
+    done = true; ask.classList.remove('busy'); tag = 'from your notes';
+    headText = a.text || ''; bodyText = ''; render(a.text ? '' : 'Nothing in your notes matches.');
+    timing.textContent = a.reason || 'offline';
   } else if (a.state === 'error') { ask.classList.remove('busy'); answer = ''; setText('', a.text); timing.textContent = ''; clearTimer = setTimeout(clear, 6000); }
   else if (a.state === 'clear') clear();
 });

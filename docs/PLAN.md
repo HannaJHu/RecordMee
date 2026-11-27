@@ -124,6 +124,15 @@ Based on the open-source local-teleprompter project (https://github.com/shaynep/
 
 Any AI the app uses gets your context, because the app does the search and sends the matching pieces. The context lives in the app, not in the AI.
 
+## RecordMee 0.2 council review
+
+Ran the LLM council skill: 5 advisors, 5 anonymous peer reviews, one chairman.
+
+- **Biggest causes of bad answers in 0.1.** No fact sheet, a 40-word cap with low effort, and a bug that dropped the question if you tapped before a pause.
+- **Agreed fixes, built in 0.2.** The answer comes in two parts: a fixed Haiku headline, then a Sonnet script added below it. Numbers are checked against her sources. A "Heard" line shows the question it is answering. Live answers no longer send the PDFs each time. They use a cached fact sheet and her recorded voice samples instead. Deepgram gets key terms. When Claude is offline, it shows the closest fact-sheet line.
+- **Skipped.** Drafting an answer in the background after every pause. It costs money on pauses she never taps.
+- **Cost.** About $0.27 per hour of practice when taps are under 5 minutes apart. About $0.84 per hour in the worst case. $5 lasts about 18 hours of practice.
+
 ## Next steps
 
 1. Test on Windows with a real Zoom call and fix what breaks.

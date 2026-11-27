@@ -7,12 +7,17 @@ const { app, safeStorage } = require('electron');
 const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain' };
 
 const DEFAULTS = {
+  settingsVersion: 2,
   mode: 'sales',              // 'sales' | 'interview-practice'
   alwaysAnswer: false,        // auto-answer when they ask a question
   coachLive: true,            // small live nudges
   coachReport: true,          // after-call report
-  sttEngine: 'local',         // 'local' (free, sherpa-onnx on this laptop) | 'deepgram' (cloud)
-  model: 'claude-haiku-5-5',  // fastest Claude model; can switch to claude-sonnet-5-5
+  sttEngine: 'deepgram',      // 'deepgram' (cloud, best for interviews) | 'local' (free, sherpa-onnx on this laptop)
+  fastModel: 'claude-haiku-5-5',   // writes the bold headline in about 1 s
+  smartModel: 'claude-sonnet-5-5', // writes the spoken script below it (or claude-opus-5-5)
+  factSheet: '',                   // your one-page facts: projects, numbers, product info
+  voiceSamples: [],                // [{ q, a }] answers you recorded out loud
+  keyterms: '',                    // extra words for speech-to-text, comma separated
   triggerRightCtrl: true,     // tap Right Ctrl alone (needs uiohook-napi)
   triggerMouseButton: 0,      // 0 = off, 4 or 5 = mouse side button, 3 = middle
   triggerAccelerator: '',     // optional extra key, e.g. 'F9' or 'Scroll Lock'
@@ -21,7 +26,6 @@ const DEFAULTS = {
   showButton: true,
   fillerWords: ['um', 'uh', 'like', 'basically', 'you know', 'kind of', 'sort of', 'literally', 'actually', 'so yeah'],
   background: '',
-  answerLength: 'short',      // 'short' (about 40 words) | 'medium' (about 80 words)
   overlay: {
     color: '#ffffff', fontSize: 26, width: 620, opacity: 0, // opacity = darkness behind the text (0 = no box)
     lines: 3,                  // lines visible at once
@@ -45,6 +49,8 @@ function readJSON(file, fallback) {
 
 function getSettings() {
   const saved = readJSON(settingsFile(), {});
+  // 0.1 to 0.2: one "model" became a fast and a smart model, and Deepgram is now the default for interviews.
+  if (!saved.settingsVersion) { delete saved.model; delete saved.answerLength; saved.sttEngine = 'deepgram'; saved.settingsVersion = 2; }
   return { ...DEFAULTS, ...saved, overlay: { ...DEFAULTS.overlay, ...(saved.overlay || {}) } };
 }
 

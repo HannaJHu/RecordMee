@@ -9,14 +9,18 @@ const PARAMS = new URLSearchParams({
 });
 
 class DeepgramStream {
-  constructor({ apiKey, speaker, onSegment, onStatus }) {
+  constructor({ apiKey, speaker, onSegment, onStatus, keyterms = [] }) {
     Object.assign(this, { apiKey, speaker, onSegment, onStatus });
+    // Keyterm prompting (Nova-3): tells Deepgram to expect your project words, so it doesn't mishear them.
+    const q = new URLSearchParams(PARAMS);
+    for (const k of keyterms) q.append('keyterm', k);
+    this.query = q.toString();
     this.queue = []; this.closed = false; this.seconds = 0;
     this.open();
   }
 
   open() {
-    this.ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${PARAMS}`, { headers: { Authorization: `Token ${this.apiKey}` } });
+    this.ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${this.query}`, { headers: { Authorization: `Token ${this.apiKey}` } });
     this.ws.on('open', () => {
       this.onStatus?.(this.speaker, 'connected');
       for (const b of this.queue.splice(0)) this.ws.send(b);

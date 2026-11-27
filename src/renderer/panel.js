@@ -15,7 +15,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // ---------- settings ----------
 const CHECKS = ['alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare'];
-const SELECTS = ['mode', 'model', 'sttEngine', 'answerLength'];
+const SELECTS = ['mode', 'fastModel', 'smartModel', 'sttEngine'];
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
 
@@ -27,6 +27,9 @@ function fill(s) {
   $('triggerAccelerator').value = s.triggerAccelerator || '';
   $('panicAccelerator').value = s.panicAccelerator || '';
   $('dailyCapUSD').value = s.dailyCapUSD;
+  if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';
+  if (document.activeElement !== $('factSheet') && !factsDirty) $('factSheet').value = s.factSheet || '';
+  showSamples(s.voiceSamples || []);
   if (document.activeElement !== $('background')) $('background').value = s.background || '';
   if (document.activeElement !== $('fillerWords')) $('fillerWords').value = (s.fillerWords || []).join('\n');
   for (const k of Object.keys(LOOK)) {
@@ -40,6 +43,7 @@ const save = (patch) => api.saveSettings(patch).then(fill);
 CHECKS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).checked })));
 SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value })));
 $('triggerMouseButton').addEventListener('change', () => save({ triggerMouseButton: Number($('triggerMouseButton').value) }));
+$('keyterms').addEventListener('change', () => save({ keyterms: $('keyterms').value }));
 $('dailyCapUSD').addEventListener('change', () => save({ dailyCapUSD: Number($('dailyCapUSD').value) || 0 }));
 for (const [k, conv] of Object.entries(LOOK)) {
   $(k).addEventListener('input', () => {
@@ -123,6 +127,7 @@ $('consentGo').addEventListener('click', async () => {
   $('consent').close();
   const r = await api.startCall();
   if (!r.ok) { warn(r.error); showTab('settings'); return; }
+  warn(r.warning || '');
   $('transcript').innerHTML = '';
   $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
 });
@@ -286,3 +291,49 @@ $('dlModel').addEventListener('click', async () => {
   modelState();
 });
 modelState();
+
+// ---------- my facts ----------
+let factsDirty = false;
+$('factSheet').addEventListener('input', () => { factsDirty = true; $('factsSaved').textContent = 'Not saved yet'; });
+$('saveFacts').addEventListener('click', async () => {
+  factsDirty = false; await save({ factSheet: $('factSheet').value });
+  $('factsSaved').textContent = 'Saved'; setTimeout(() => { $('factsSaved').textContent = ''; }, 2000);
+});
+$('draftFacts').addEventListener('click', async () => {
+  if ($('factSheet').value.trim() && !confirm('Replace what is in the box with a new draft? (It is not saved until you click Save.)')) return;
+  $('draftFacts').disabled = true; $('factsState').textContent = 'Reading your library. This takes about 30 to 60 seconds...';
+  const r = await api.draftFacts();
+  $('draftFacts').disabled = false;
+  if (!r.ok) { $('factsState').textContent = ''; warn(r.error); return; }
+  $('factSheet').value = r.text; factsDirty = true;
+  $('factsState').textContent = 'Draft ready. Check every number, then click Save.';
+});
+
+// ---------- my voice ----------
+let recording = false;
+function showSamples(list) {
+  $('vList').innerHTML = list.length ? list.map((x, i) => `<div class="tip"><b>${esc(x.q)}</b><br>${esc(x.a)}<br><button class="ghost" data-del="${i}">Delete</button></div>`).join('') : 'None yet.';
+  $('vList').querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    const next = (S.voiceSamples || []).filter((_, i) => i !== Number(b.dataset.del)); save({ voiceSamples: next });
+  }));
+}
+$('vRec').addEventListener('click', async () => {
+  if (!recording) {
+    const r = await api.voiceStart();
+    if (!r.ok) { warn(r.error); return; }
+    try { await Capture.start((sp, lv) => $('lvMe').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`), { micOnly: true }); }
+    catch (e) { warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
+    recording = true; $('vText').value = ''; $('vRec').textContent = 'Stop recording'; $('vState').textContent = 'Listening. Answer like you would in a real interview.';
+  } else {
+    Capture.stop(); recording = false; $('vRec').textContent = 'Start recording'; $('vState').textContent = 'Finishing...';
+    const r = await api.voiceStop();
+    $('vText').value = r.text || $('vText').value; $('vState').textContent = 'Fix any misheard words, then Save.';
+  }
+});
+api.onVoice((v) => { if (recording) $('vText').value = v.text; });
+$('vSave').addEventListener('click', () => {
+  const a = $('vText').value.trim(); if (!a) return;
+  const q = $('vqCustom').value.trim() || $('vq').value;
+  save({ voiceSamples: [...(S.voiceSamples || []), { q, a }] });
+  $('vText').value = ''; $('vqCustom').value = ''; $('vState').textContent = 'Saved.';
+});

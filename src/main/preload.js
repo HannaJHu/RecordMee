@@ -20,6 +20,10 @@ contextBridge.exposeInMainWorld('rm', {
   removeKnowledge: (name) => ipcRenderer.invoke('knowledge:remove', name),
   modelStatus: () => ipcRenderer.invoke('model:status'),
   downloadModel: () => ipcRenderer.invoke('model:download'),
+  voiceStart: () => ipcRenderer.invoke('voice:start'),
+  voiceStop: () => ipcRenderer.invoke('voice:stop'),
+  draftFacts: () => ipcRenderer.invoke('facts:draft'),
+  onVoice: on('voice'),
   lib: {
     catalog: () => ipcRenderer.invoke('lib:catalog'),
     importExport: () => ipcRenderer.invoke('lib:importExport'),
