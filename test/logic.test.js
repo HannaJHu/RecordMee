@@ -35,3 +35,15 @@ test('turns join segments and drop echo', () => {
   assert.match(t.recent(), /THEM: What is the price/);
   assert.ok(similar('a b c', 'x y z') === 0);
 });
+
+test('tap before the pause still includes the question, without repeating it later', () => {
+  const got = [];
+  const t = new Turns((turn) => got.push(turn));
+  t.segment({ speaker: 'them', text: 'What was the hardest part of your test stand', interim: true });
+  assert.match(t.recent(), /THEM: What was the hardest part of your test stand/);
+  const turn = t.flush('them');
+  assert.equal(turn.text, 'What was the hardest part of your test stand');
+  // The engine sends the final version a moment later. It must not become a second turn.
+  assert.deepEqual(t.segment({ speaker: 'them', text: 'What was the hardest part of your test stand?', isFinal: true, endOfTurn: true }), { dup: true });
+  assert.equal(got.length, 1);
+});
