@@ -99,6 +99,26 @@ function getKey(name) {
 
 const hasKey = (name) => Boolean(readJSON(keysFile(), {})[name]);
 
+// The start and end of a saved key (like "sk-ant-api…wXyZ"), so you can match it with the key list on the website.
+function keyHint(name) {
+  const k = getKey(name);
+  return k ? `${k.slice(0, 10)}…${k.slice(-4)}` : '';
+}
+
+// Catches common paste mistakes before saving. Returns a plain-English problem, or '' if it looks fine.
+function keyProblem(name, k) {
+  if (!k) return 'The box is empty.';
+  if (name === 'anthropic') {
+    if (/^sk-ant-oat/.test(k)) return 'That is a Claude Code login token, not an API key. Make an API key at console.anthropic.com, API keys.';
+    if (/^sk-ant-admin/.test(k)) return 'That is an admin key. It cannot write answers. Make a normal API key at console.anthropic.com, API keys.';
+    if (!/^sk-ant-api/.test(k)) return 'That does not look like a Claude API key. It should start with sk-ant-api.';
+    if (k.length < 60) return 'That Claude key looks cut off. Copy the whole key again.';
+  }
+  if (name === 'openai' && !/^sk-/.test(k)) return 'That does not look like an OpenAI key. It should start with sk-.';
+  if (name === 'groq' && !/^gsk_/.test(k)) return 'That does not look like a Groq key. It should start with gsk_.';
+  return '';
+}
+
 // Knowledge files: your resume, spec docs, price sheets. Copied into the app's folder.
 const knowledgeDir = () => path.join(dir(), 'knowledge');
 
@@ -136,4 +156,4 @@ function knowledgeBlocks() {
   });
 }
 
-module.exports = { getSettings, saveSettings, setKey, getKey, hasKey, DEFAULTS, listKnowledge, addKnowledge, removeKnowledge, knowledgeBlocks };
+module.exports = { getSettings, saveSettings, setKey, getKey, hasKey, keyHint, keyProblem, DEFAULTS, listKnowledge, addKnowledge, removeKnowledge, knowledgeBlocks };

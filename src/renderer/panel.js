@@ -77,9 +77,10 @@ for (const id of ['triggerAccelerator', 'panicAccelerator']) {
 let KEYS = {};
 async function refreshKeys() {
   const k = await api.keyStatus(); KEYS = k;
-  const tag = (x) => (x ? '(saved)' : '(missing)');
-  $('kA').textContent = tag(k.anthropic); $('kD').textContent = tag(k.deepgram);
-  $('kG').textContent = tag(k.gemini); $('kO').textContent = tag(k.openai); $('kQ').textContent = tag(k.groq);
+  const h = await api.keyHints();
+  const tag = (name) => (k[name] ? `(saved: ${h[name]})` : '(missing)');
+  $('kA').textContent = tag('anthropic'); $('kD').textContent = tag('deepgram');
+  $('kG').textContent = tag('gemini'); $('kO').textContent = tag('openai'); $('kQ').textContent = tag('groq');
   refreshHome();
   const needDg = S && S.sttEngine === 'deepgram' && !k.deepgram;
   warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On my laptop".' : '');

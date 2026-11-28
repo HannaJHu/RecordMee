@@ -45,3 +45,17 @@ test('a damaged settings file is backed up, not thrown away', () => {
   assert.equal(s.mode, store.DEFAULTS.mode);
   assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('settings.json.damaged-')));
 });
+
+test('catches common key paste mistakes', () => {
+  assert.match(store.keyProblem('anthropic', 'sk-ant-oat01-abc'), /Claude Code login token/);
+  assert.match(store.keyProblem('anthropic', 'sk-ant-admin01-abc'), /admin key/);
+  assert.match(store.keyProblem('anthropic', 'RecordMee'), /should start with sk-ant-api/);
+  assert.match(store.keyProblem('anthropic', 'sk-ant-api03-short'), /cut off/);
+  assert.equal(store.keyProblem('anthropic', `sk-ant-api03-${'x'.repeat(90)}`), '');
+  assert.equal(store.keyProblem('gemini', 'AIzaSomething'), '');
+});
+
+test('shows only the start and end of a saved key', () => {
+  store.setKey('anthropic', `sk-ant-api03-${'x'.repeat(80)}WXYZ`);
+  assert.equal(store.keyHint('anthropic'), 'sk-ant-api…WXYZ');
+});

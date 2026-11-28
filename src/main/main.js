@@ -329,9 +329,13 @@ function setupIPC() {
   });
   ipcMain.handle('key:set', (_e, name, value) => {
     if (!['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].includes(name)) return { ok: false };
-    try { store.setKey(name, String(value || '').replace(/\s+/g, '').replace(/^['"`]+|['"`]+$/g, '')); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+    const key = String(value || '').replace(/\s+/g, '').replace(/^['"`]+|['"`]+$/g, '');
+    const problem = store.keyProblem(name, key);
+    if (problem) return { ok: false, error: problem }; // the old saved key stays
+    try { store.setKey(name, key); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('key:status', () => Object.fromEntries(['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].map((k) => [k, store.hasKey(k)])));
+  ipcMain.handle('key:hints', () => Object.fromEntries(['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].map((k) => [k, store.keyHint(k)])));
 
   // ---------- Test my keys: a tiny request to each service ----------
   ipcMain.handle('keys:test', async () => {

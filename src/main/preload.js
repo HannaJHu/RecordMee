@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('rm', {
   saveSettings: (patch) => ipcRenderer.invoke('settings:save', patch),
   setKey: (name, value) => ipcRenderer.invoke('key:set', name, value),
   keyStatus: () => ipcRenderer.invoke('key:status'),
+  keyHints: () => ipcRenderer.invoke('key:hints'),
   startCall: () => ipcRenderer.invoke('call:start'),
   stopCall: () => ipcRenderer.invoke('call:stop'),
   audio: (speaker, buf) => ipcRenderer.send('audio', speaker, buf),
