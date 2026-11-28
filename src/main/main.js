@@ -12,6 +12,9 @@ const { isQuestion } = require('./question');
 const { Library } = require('./library');
 const providers = require('./providers');
 const updater = require('./updater');
+const { Interviews, STAGES, TARGET } = require('./interviews');
+const interviewAI = require('./interviewAI');
+let interviews = null;
 const localstt = require('./localstt');
 const modelsRoot = () => path.join(app.getPath('userData'), 'models');
 let library = null;
@@ -244,6 +247,19 @@ async function askAnswer(source) {
   const transcript = call.turns.recent(150);
   const notes = findNotes();
 
+  // Your kept cue card for this question, if you prepared one in the Interview tab. Shows instantly, no AI call.
+  const prepared = interviews && interviews.matchAnswer(heard);
+  if (prepared) {
+    const a = prepared.question.answer;
+    call.answering?.abort(); call.answering = null;
+    both('answer', { state: 'start', source, heard });
+    both('answer', { state: 'head', text: a.cues[0] || prepared.question.text });
+    const rest = [...a.cues.slice(1), a.number && `Number ${a.number}`].filter(Boolean);
+    if (rest.length) both('answer', { state: 'body', text: rest.join(' · ') });
+    both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: 'your kept cue card' });
+    return;
+  }
+
   call.answering?.abort();
   const ctrl = new AbortController(); call.answering = ctrl;
   const t0 = Date.now(); let first = 0; let headText = ''; let bodyText = '';
@@ -384,6 +400,51 @@ function setupIPC() {
   });
 
   // ---------- AIs and the practice arena ----------
+  // ---------- Interview prep ----------
+  // Free AIs first (Groq, then Gemini), Claude Haiku last, so practice doesn't use your Claude credit.
+  const prepModels = () => {
+    const keys = aiKeys(); const cat = liveCatalog();
+    return { keys, geminiKind: settings.geminiKind, models: [cat.groq.models[0], cat.gemini.models[0], 'claude-haiku-5-5'].filter((m) => m && keys[providers.providerOf(m)]) };
+  };
+  const ivState = () => ({ ...interviews.data, stages: STAGES, targets: TARGET,
+    progress: Object.fromEntries(interviews.data.interviews.map((iv) => [iv.id, interviews.progress(iv.id)])) });
+  const wrap = (fn) => async (...a) => { try { return { ok: true, ...(await fn(...a)) }; } catch (e) { return { ok: false, error: claude.friendlyError(e) }; } };
+  ipcMain.handle('iv:state', () => ivState());
+  ipcMain.handle('iv:save', (_e, iv) => { interviews.upsertInterview(iv); return ivState(); });
+  ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
+  ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
+  ipcMain.handle('iv:addQuestions', (_e, ivId, text) => { interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState(); });
+  ipcMain.handle('iv:removeQuestion', (_e, ivId, qId) => { interviews.removeQuestion(ivId, qId); return ivState(); });
+  ipcMain.handle('iv:guess', wrap(async (_e, ivId) => {
+    const r = await interviewAI.guessQuestions({ ...prepModels(), interview: interviews.get(ivId) });
+    interviews.addQuestions(ivId, r.questions, 'ai'); return { state: ivState(), model: r.model };
+  }));
+  ipcMain.handle('iv:draftStories', wrap(async () => {
+    const notes = library.search('project built designed led team problem result failed learned internship', { limit: 10, maxChars: 14000 });
+    const r = await interviewAI.draftStories({ ...prepModels(), settings, notes });
+    interviews.saveStories(r.stories.map((s) => ({ ...s, kept: false }))); return { state: ivState(), model: r.model };
+  }));
+  ipcMain.handle('iv:saveStory', (_e, story) => { interviews.saveStories([story]); return ivState(); });
+  ipcMain.handle('iv:deleteStory', (_e, id) => { interviews.deleteStory(id); return ivState(); });
+  ipcMain.handle('iv:draftAnswer', wrap(async (_e, ivId, qId) => {
+    const q = interviews.question(ivId, qId);
+    const notes = library.search(q.text, { limit: 6, maxChars: 7000 });
+    const stories = interviews.data.stories.filter((s) => s.kept !== false);
+    const r = await interviewAI.draftAnswer({ ...prepModels(), settings, interview: interviews.get(ivId), question: q, notes, stories });
+    const unchecked = claude.uncheckedNumbers(`${(r.cues || []).join(' ')} ${r.number || ''} ${r.full || ''}`, sourcesFor(notes, stories.map((s) => `${s.result} ${s.number}`).join('\n')));
+    return { draft: { ...r, unchecked } };
+  }));
+  ipcMain.handle('iv:keep', (_e, ivId, qId, answer) => { interviews.keepAnswer(ivId, qId, answer); return ivState(); });
+  ipcMain.handle('iv:grade', wrap(async (_e, ivId, qId, transcript, seconds) => {
+    const iv = interviews.get(ivId); const q = interviews.question(ivId, qId);
+    const r = await interviewAI.grade({ ...prepModels(), settings, interview: iv, question: q, transcript, seconds });
+    interviews.addAttempt(ivId, qId, { transcript, seconds, beats: r.beats, fix: r.fix });
+    // Count filler words in this try, for free, on this laptop.
+    const counter = new WordCounter(settings.fillerWords); counter.add(transcript);
+    return { result: { ...r, fillers: counter.snapshot().filler }, state: ivState() };
+  }));
+  ipcMain.handle('iv:followUp', (_e, ivId, text) => { const [q] = interviews.addQuestions(ivId, [text], 'followup'); return { state: ivState(), qId: q?.id }; });
+
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:state', () => updater.getState());
   ipcMain.handle('update:install', () => updater.installNow());
@@ -526,6 +587,7 @@ app.whenReady().then(() => {
   if (!firstCopy) return;
   settings = store.getSettings();
   library = new Library(path.join(app.getPath('userData'), 'library'));
+  interviews = new Interviews(app.getPath('userData'));
   setupLoopback();
   updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use

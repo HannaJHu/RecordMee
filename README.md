@@ -93,7 +93,10 @@ Run from source with `npm install` then `npm start`. New installers are built by
 | 9b | 0.2: silent clicker on iPhone or iPad | Next |
 | 9c | Move free speech-to-text off the main thread | Next |
 | 10 | 0.3: Claude, Gemini, ChatGPT and Groq; practice arena; backup AI; setup guide; light warm redesign; Windows installer with auto-update | Built, tested here with fake AI servers |
-| 11 | 0.3: silent clicker on iPhone or iPad | Next |
+| 12 | 0.4: Interview prep tab: interviews by stage, likely questions, story bank, cue cards, spoken practice with one fix and follow-ups, kept cue cards shown instantly in live calls, interview answer guide | Built, tested here with a fake AI server |
+| 13 | Update card with Check now and Update now | Built |
+| 14 | Silent clicker on iPhone or iPad | Next |
+| 15 | Import Granola meeting notes | Later (needs Granola's Business plan, which students get free for 12 months) |
 
 See [docs/PLAN.md](docs/PLAN.md) for the research and test results.
 

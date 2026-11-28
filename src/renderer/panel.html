@@ -11,6 +11,7 @@
   <div class="brand"><img src="../../build/icon.png" alt=""><b>RecordMee</b></div>
   <nav id="sidenav">
     <button data-tab="home" class="on">Home</button>
+    <button data-tab="interview">Interview prep</button>
     <button data-tab="live">Live call</button>
     <button data-tab="arena">Practice arena</button>
     <button data-tab="facts">My facts <i class="dot" id="dotFacts"></i></button>
@@ -59,6 +60,72 @@
         </div>
         <div class="card"><h2>Tip</h2><p class="muted" style="margin:0">Practice with the arena first. Ask the questions you expect and see which AI answers most like you.</p></div>
       </div>
+    </div>
+  </section>
+
+  <section id="tab-interview" class="tab">
+    <div class="card" id="ivNew">
+      <h2>Practice for my interview</h2>
+      <p class="muted">Two things to start. Everything else is optional.</p>
+      <div class="ivrow">
+        <label>Company<input id="ivCompany" placeholder="SpaceX"></label>
+        <label>Which interview<select id="ivStage"></select></label>
+        <button id="ivCreate" class="primary big">Start practicing</button>
+      </div>
+      <details><summary>More details (optional, makes questions fit better)</summary>
+        <label>Role<input id="ivRole" placeholder="Propulsion Engineering Intern"></label>
+        <label>Job posting (paste the text)<textarea id="ivPosting" rows="5"></textarea></label>
+        <label>Interviewer name and job title<input id="ivInterviewer" placeholder="Jane Lee, Senior Propulsion Engineer"></label>
+        <p class="muted small">Only the name and title are sent to the AI. Keep LinkedIn details on your laptop.</p>
+      </details>
+    </div>
+    <div class="row" id="ivList"></div>
+
+    <div id="ivMain" hidden>
+      <div class="card ivhead">
+        <div class="grow"><h2 id="ivTitle"></h2><div id="ivProgress" class="muted small"></div></div>
+        <div class="seg" id="ivSubnav">
+          <button data-sub="practice" class="on">Practice</button>
+          <button data-sub="questions">Questions and answers</button>
+          <button data-sub="stories">My stories</button>
+        </div>
+        <button id="ivEdit" class="ghost">Edit details</button>
+      </div>
+
+      <div id="sub-practice" class="ivsub on">
+        <div class="card">
+          <div class="row"><label class="inline">Question<select id="ivPick"></select></label><label class="check" style="margin:0"><input type="checkbox" id="ivAutoRead" checked> Read questions out loud</label></div>
+          <div id="ivQ" class="ivq">Add or get questions first, in "Questions and answers".</div>
+          <div id="ivQMeta" class="muted small"></div>
+          <div class="row">
+            <button id="ivSpeak" class="ghost">Read it to me</button>
+            <button id="ivRec" class="primary big">Start answering</button>
+            <span id="ivTimer" class="timer">0:00</span>
+            <button id="ivNext" class="ghost">Next question</button>
+          </div>
+          <div id="ivLive" class="muted small"></div>
+        </div>
+        <div id="ivResult"></div>
+      </div>
+
+      <div id="sub-questions" class="ivsub">
+        <div class="card">
+          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><span id="ivGuessState" class="muted small">AI guesses based on the company and stage. Common questions, not leaked ones.</span></div>
+          <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" placeholder="Why SpaceX?&#10;Tell me about a time you failed."></textarea></label>
+          <button id="ivAddQs" class="ghost">Add these questions</button>
+        </div>
+        <div id="ivQList"></div>
+      </div>
+
+      <div id="sub-stories" class="ivsub">
+        <div class="card">
+          <h2>My stories</h2>
+          <p class="muted">Most interview questions can be answered with 8 to 10 real stories. The app drafts them from your fact sheet and your Claude chats. Check every fact, then keep the ones that are right.</p>
+          <div class="row"><button id="ivFindStories" class="primary">Find my stories</button><span id="ivStoryState" class="muted small"></span></div>
+        </div>
+        <div id="ivStories"></div>
+      </div>
+      <p class="muted small">Interview prep is for practice. Many companies don't allow AI help during a real interview, and getting caught can cost you the offer. Always tell people on a call before you record it.</p>
     </div>
   </section>
 
@@ -271,5 +338,6 @@
 <script src="capture.js"></script>
 <script src="panel.js"></script>
 <script src="guide.js"></script>
+<script src="interview.js"></script>
 </body>
 </html>

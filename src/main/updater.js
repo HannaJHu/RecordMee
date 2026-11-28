@@ -5,7 +5,7 @@
 const { app } = require('electron');
 
 let autoUpdater = null;
-let state = { current: app.getVersion(), latest: '', status: 'idle', message: '' };
+let state = { current: require('../../package.json').version, latest: '', status: 'idle', message: '' };
 let notify = () => {};
 
 function set(patch) { state = { ...state, ...patch }; notify(state); }

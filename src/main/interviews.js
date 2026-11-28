@@ -1,0 +1,132 @@
+// Interview prep data: your interviews, their questions, your stories, kept answers and practice tries.
+// Saved as one file in %APPDATA%\RecordMee\interviews.json. Fields are only ever added, never removed.
+const fs = require('fs');
+const path = require('path');
+
+const STAGES = {
+  recruiter: 'Recruiter or HR screen',
+  behavioral: 'Behavioral',
+  technical: 'Technical',
+  final: 'Hiring manager or final round',
+};
+
+// Target spoken length in seconds, by question type (from the interview skill).
+const TARGET = {
+  intro: [60, 90], behavioral: [90, 150], project: [60, 120], technical: [30, 120],
+  motivation: [45, 60], logistics: [15, 30], weakness: [45, 90], general: [30, 90],
+};
+
+// Quick, free guess of a question's type from its words.
+function questionType(text) {
+  const t = String(text).toLowerCase();
+  if (/tell me about yourself|walk me through your (resume|background)|introduce yourself/.test(t)) return 'intro';
+  if (/tell me about a time|give (me )?an example|describe a (time|situation)|how do you handle|have you ever|a time when/.test(t)) return 'behavioral';
+  if (/weakness|failure|failed|mistake|what would you (do|change) differently/.test(t)) return 'weakness';
+  if (/^why\b|why (do you want|this|our|us|here)|what interests you|what do you know about (us|the company)/.test(t)) return 'motivation';
+  if (/salary|start date|when can you start|relocat|visa|sponsor|availability|hours/.test(t)) return 'logistics';
+  if (/walk me through|your project|what did you (build|design|work on)|which part did you/.test(t)) return 'project';
+  if (/how (does|do|would)|what is|explain|calculate|estimate|design a|derive|what happens if|why does/.test(t)) return 'technical';
+  return 'general';
+}
+
+const id = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+class Interviews {
+  constructor(dir) { this.file = path.join(dir, 'interviews.json'); this.data = this.load(); }
+
+  load() {
+    const empty = { interviews: [], stories: [], activeInterview: '' };
+    if (!fs.existsSync(this.file)) return empty;
+    try { return { ...empty, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) }; } catch {
+      try { fs.copyFileSync(this.file, `${this.file}.damaged-${Date.now()}`); } catch { /* ignore */ }
+      return empty;
+    }
+  }
+  save() {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.data, null, 1));
+    fs.renameSync(`${this.file}.tmp`, this.file);
+    return this.data;
+  }
+
+  get(ivId) { return this.data.interviews.find((x) => x.id === ivId); }
+  question(ivId, qId) { return this.get(ivId)?.questions.find((q) => q.id === qId); }
+
+  upsertInterview(iv) {
+    const old = iv.id && this.get(iv.id);
+    if (old) Object.assign(old, iv, { questions: old.questions });
+    else this.data.interviews.unshift({ id: id('iv'), questions: [], createdAt: new Date().toISOString(), ...iv, questions: [] });
+    const saved = old || this.data.interviews[0];
+    this.data.activeInterview = saved.id;
+    this.save();
+    return saved;
+  }
+  deleteInterview(ivId) {
+    this.data.interviews = this.data.interviews.filter((x) => x.id !== ivId);
+    if (this.data.activeInterview === ivId) this.data.activeInterview = '';
+    return this.save();
+  }
+  setActive(ivId) { this.data.activeInterview = ivId; return this.save(); }
+
+  // Adds questions, skipping ones already there. source: 'mine' | 'ai' | 'followup' | 'heard'
+  addQuestions(ivId, list, source) {
+    const iv = this.get(ivId); if (!iv) return [];
+    const have = new Set(iv.questions.map((q) => q.text.toLowerCase().trim()));
+    const added = [];
+    for (const item of list) {
+      const text = String(item.text || item).trim().replace(/^\d+[.)]\s*|^[-*•]\s*/, '');
+      if (text.length < 6 || have.has(text.toLowerCase())) continue;
+      const q = { id: id('q'), text, type: item.type || questionType(text), source, answer: null, attempts: [] };
+      iv.questions.push(q); have.add(text.toLowerCase()); added.push(q);
+    }
+    this.save();
+    return added;
+  }
+  removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) iv.questions = iv.questions.filter((q) => q.id !== qId); return this.save(); }
+
+  // Your approved answer: a cue card (always) and an optional full version.
+  keepAnswer(ivId, qId, answer) {
+    const q = this.question(ivId, qId); if (!q) return null;
+    q.answer = { cues: answer.cues || [], number: answer.number || '', storyId: answer.storyId || '', full: answer.full || '', approved: true, keptAt: new Date().toISOString() };
+    this.save();
+    return q;
+  }
+  addAttempt(ivId, qId, attempt) {
+    const q = this.question(ivId, qId); if (!q) return null;
+    q.attempts.push({ at: new Date().toISOString(), ...attempt });
+    this.save();
+    return q;
+  }
+
+  saveStories(stories) {
+    for (const s of stories) {
+      const old = s.id && this.data.stories.find((x) => x.id === s.id);
+      if (old) Object.assign(old, s); else this.data.stories.push({ id: id('st'), kept: false, ...s });
+    }
+    return this.save();
+  }
+  deleteStory(stId) { this.data.stories = this.data.stories.filter((s) => s.id !== stId); return this.save(); }
+
+  // For the live call: the kept answer whose question best matches what they just asked.
+  matchAnswer(heard, ivId = this.data.activeInterview) {
+    const iv = this.get(ivId); if (!iv || !heard) return null;
+    const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) || []);
+    const h = words(heard); let best = null; let bestScore = 0;
+    for (const q of iv.questions) {
+      if (!q.answer?.approved) continue;
+      const w = words(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
+      const score = both / Math.max(3, Math.min(w.size, h.size));
+      if (score > bestScore) { bestScore = score; best = q; }
+    }
+    return bestScore >= 0.6 ? { question: best, score: bestScore } : null;
+  }
+
+  // Progress for one interview: questions with a kept answer and practice tries.
+  progress(ivId) {
+    const iv = this.get(ivId); if (!iv) return null;
+    const qs = iv.questions;
+    return { questions: qs.length, kept: qs.filter((q) => q.answer?.approved).length, practiced: qs.filter((q) => q.attempts.length).length, tries: qs.reduce((n, q) => n + q.attempts.length, 0) };
+  }
+}
+
+module.exports = { Interviews, STAGES, TARGET, questionType };
