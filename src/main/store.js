@@ -49,7 +49,20 @@ const settingsFile = () => path.join(dir(), 'settings.json');
 const keysFile = () => path.join(dir(), 'keys.json');
 
 function readJSON(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+  if (!fs.existsSync(file)) return fallback;
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch {
+    // Damaged file: keep a copy so nothing you typed is lost, then carry on with the defaults.
+    try { fs.copyFileSync(file, `${file}.damaged-${Date.now()}`); } catch { /* ignore */ }
+    return fallback;
+  }
+}
+
+// Writes a file safely: write a temp copy first, then swap it in, so a crash mid-save can't empty your settings.
+function writeSafe(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
 }
 
 function getSettings() {
@@ -63,7 +76,7 @@ function saveSettings(patch) {
   const next = { ...getSettings(), ...patch };
   if (patch.overlay) next.overlay = { ...getSettings().overlay, ...patch.overlay };
   fs.mkdirSync(dir(), { recursive: true });
-  fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 2));
+  writeSafe(settingsFile(), JSON.stringify(next, null, 2));
   return next;
 }
 
@@ -73,7 +86,7 @@ function setKey(name, value) {
   else if (safeStorage.isEncryptionAvailable()) keys[name] = { enc: safeStorage.encryptString(value).toString('base64') };
   else throw new Error('Windows encryption is not available, so the key was not saved.');
   fs.mkdirSync(dir(), { recursive: true });
-  fs.writeFileSync(keysFile(), JSON.stringify(keys));
+  writeSafe(keysFile(), JSON.stringify(keys));
 }
 
 function getKey(name) {

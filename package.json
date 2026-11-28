@@ -54,7 +54,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "RecordMee"
+      "shortcutName": "RecordMee",
+      "deleteAppDataOnUninstall": false
     }
   }
 }

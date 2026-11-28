@@ -412,6 +412,11 @@ function setupIPC() {
   ipcMain.on('overlay:dismiss', () => both('answer', { state: 'clear' }));
 }
 
+// Your keys, settings, library and call history always live in %APPDATA%\RecordMee.
+// Pinned here so an update or a rename can never move them or start you from an empty folder.
+// Never change this line.
+app.setPath('userData', path.join(app.getPath('appData'), 'RecordMee'));
+
 if (process.platform === 'win32') app.setAppUserModelId('com.recordmee.app'); // taskbar shows the RecordMee icon
 
 // Only one copy of the app. A second double-click shows the first window instead of a second overlay.
