@@ -405,7 +405,7 @@ function setupIPC() {
         } catch (e) {
           last = e;
           if (/404|not_found|no longer available|does not exist|model_not_found/i.test(String(e.message))) { retired.add(model); continue; }
-          if (/503|529|high demand|UNAVAILABLE|overloaded/i.test(String(e.message))) continue; // busy: try the next model
+          if (/503|529|high demand|UNAVAILABLE|overloaded|empty answer/i.test(String(e.message))) continue; // busy or empty: try the next model
           break; // a key or billing problem: trying other models won't help
         }
       }
@@ -499,7 +499,7 @@ function setupIPC() {
           return;
         } catch (e) {
           last = e;
-          if (first || !/404|not_found|no longer available|does not exist|model_not_found|503|529|high demand|UNAVAILABLE|overloaded/i.test(String(e.message))) break;
+          if (first || !/404|not_found|no longer available|does not exist|model_not_found|503|529|high demand|UNAVAILABLE|overloaded|empty answer/i.test(String(e.message))) break;
         }
       }
       send(panel, 'arena', { model, error: claude.friendlyError(last) });

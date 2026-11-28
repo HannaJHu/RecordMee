@@ -100,12 +100,45 @@ test('an AI that never answers times out with a clear message', async () => {
   f.server.closeAllConnections?.(); f.server.close();
 });
 
-test('Gemini 3 uses its fastest thinking level, not a zero budget', async () => {
+test('Gemini 3 uses a low thinking level, not a zero budget', async () => {
   const f = await fakeServer((req, res) => sse(res, [{ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }]));
   process.env.GEMINI_BASE_URL = f.url;
   const { stream } = require('../src/main/providers');
   await stream({ model: 'gemini-3.8-flash', keys: { gemini: 'g' }, system: 'S', user: 'U', maxTokens: 100 });
-  assert.deepEqual(f.seen[0].body.generationConfig.thinkingConfig, { thinkingLevel: 'minimal' });
-  assert.equal(f.seen[0].body.generationConfig.maxOutputTokens, 1600);
+  assert.deepEqual(f.seen[0].body.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
+  assert.equal(f.seen[0].body.generationConfig.maxOutputTokens, 2100);
   f.server.close();
+});
+
+test('Gemini says a thinking setting is not supported: retry without it (her 0.5.1 error)', async () => {
+  let n = 0;
+  const f = await fakeServer((req, res) => {
+    n++;
+    if (n === 1) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { code: 400, message: 'Thinking level MINIMAL is not supported for this model. Please retry with other thinking level.', status: 'INVALID_ARGUMENT' } })); return; }
+    sse(res, [{ candidates: [{ content: { parts: [{ text: 'It worked.' }] } }] }]);
+  });
+  process.env.GEMINI_BASE_URL = f.url;
+  const { stream } = require('../src/main/providers');
+  const r = await stream({ model: 'gemini-3.8-flash', keys: { gemini: 'g' }, system: 'S', user: 'U' });
+  assert.equal(r.text, 'It worked.');
+  assert.equal(f.seen.length, 2);
+  assert.equal(f.seen[1].body.generationConfig.thinkingConfig, undefined);
+  f.server.close();
+});
+
+test('GPT-OSS on Groq: short reasoning, room for the answer, and a blank answer is an error (her 0.5.1 bug)', async () => {
+  const f = await fakeServer((req, res) => sse(res, [{ choices: [{ delta: { reasoning: 'thinking...' } }] }]));
+  process.env.GROQ_BASE_URL = f.url;
+  const { stream } = require('../src/main/providers');
+  await assert.rejects(stream({ model: 'openai/gpt-oss-120b', keys: { groq: 'q' }, system: 'S', user: 'U', maxTokens: 450 }), /empty answer/);
+  assert.equal(f.seen[0].body.reasoning_effort, 'low');
+  assert.equal(f.seen[0].body.max_tokens, 2950);
+  f.server.close();
+});
+
+test('error messages show the real reason, not raw code', () => {
+  const { friendlyError } = require('../src/main/claude');
+  const m = friendlyError(new Error('Gemini error 400: { "error": { "code": 400, "message": "Request contains an invalid argument.", "status": "INVALID_ARGUMENT" } }'));
+  assert.match(m, /Gemini couldn't handle that request/);
+  assert.doesNotMatch(m, /[{}]/);
 });

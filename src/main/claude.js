@@ -48,7 +48,10 @@ const text = (msg) => msg.content.filter((b) => b.type === 'text').map((b) => b.
 // Plain-language error for the screen. Out of credit is the one she is most likely to hit.
 // Names the right AI. Errors from providers.js start with "Gemini error", "OpenAI error" or "Groq error".
 function friendlyError(e) {
-  const m = String(e?.message || e);
+  let m = String(e?.message || e);
+  // Errors often hold JSON like {"error":{"message":"..."}}. Keep just the message.
+  const inner = m.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+  if (inner) m = `${m.split(/[:{]/)[0].trim()}: ${inner[1].replace(/\\n/g, ' ').replace(/\\"/g, '"')}`;
   const who = /^Gemini/.test(m) ? 'Gemini' : /^OpenAI/.test(m) ? 'ChatGPT (OpenAI)' : /^Groq/.test(m) ? 'Groq' : 'Claude';
   if (/^No .* key yet/.test(m)) return m;
   if (/404|not_found|no longer available|does not exist|model_not_found/i.test(m)) return `That ${who} model was retired or isn't open to you. Click "Test my keys" in Settings to switch to a current one.`;
@@ -56,6 +59,8 @@ function friendlyError(e) {
   if (/api.key|authentication|unauthori[sz]ed|permission|invalid.*key|401|403/i.test(m)) return `Your ${who} key was rejected. Use "Test my keys" in Settings.`;
   if (/overloaded|high demand|UNAVAILABLE|503|529|rate|429|RESOURCE_EXHAUSTED/i.test(m)) return `${who} is busy right now (not your key). It usually clears in a few minutes.`;
   if (/fetch failed|ENOTFOUND|ECONNRESET|network|timed? ?out/i.test(m)) return `No internet connection to ${who}.`;
+  if (/empty answer/i.test(m)) return `${who} returned an empty answer. Try again, or pick another AI.`;
+  if (/\b400\b/.test(m)) return `${who} couldn't handle that request. Try another AI. (${m.replace(/^[^:]*:\s*/, '').slice(0, 140)})`;
   return m;
 }
 

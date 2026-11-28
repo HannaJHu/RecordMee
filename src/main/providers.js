@@ -162,36 +162,62 @@ function geminiUrl(model, kind) {
     ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:streamGenerateContent?alt=sse`
     : `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
 }
+// Thinking settings to try, fastest first. Models differ in what they accept, so if Gemini says a setting
+// is not supported, the next one is tried. The last one sends no thinking setting at all.
+function geminiThinking(model) {
+  if (/^gemini-([3-9]|\d{2})/.test(model)) return [{ thinkingLevel: 'low' }, null];
+  if (/^gemini-2\.5-flash/.test(model)) return [{ thinkingBudget: 0 }, null];
+  return [null];
+}
 async function streamGemini({ key, kind = 'studio', model, system, user, maxTokens, onText, signal }) {
-  // Gemini 3 models can't turn thinking off; "minimal" is their fastest setting and needs more room.
-  // Gemini 2.5 Flash turns thinking off with a budget of 0.
-  const gen3 = /^gemini-([3-9]|\d{2})/.test(model);
-  const generationConfig = { maxOutputTokens: gen3 ? maxTokens + 1500 : maxTokens };
-  if (gen3) generationConfig.thinkingConfig = { thinkingLevel: /flash/.test(model) ? 'minimal' : 'low' };
-  else if (/flash/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
-  const res = await fetch(geminiUrl(model, kind), {
-    method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig }),
-  });
+  let res = null;
+  for (const thinking of geminiThinking(model)) {
+    // Thinking uses up output room, so give room for it on top of the answer.
+    const generationConfig = { maxOutputTokens: maxTokens + 2000 };
+    if (thinking) generationConfig.thinkingConfig = thinking;
+    res = await fetch(geminiUrl(model, kind), {
+      method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig }),
+    });
+    if (res.status === 400 && thinking) {
+      const body = await res.text();
+      if (/thinking/i.test(body)) continue; // this model wants a different thinking setting
+      throw new Error(`Gemini error 400: ${body.slice(0, 300)}`);
+    }
+    break;
+  }
   await checkOk(res, 'Gemini');
   let text = ''; let usage = {};
   await readSSE(res, (d) => {
     for (const p of d.candidates?.[0]?.content?.parts || []) if (p.text && !p.thought) { text += p.text; onText(p.text); }
     if (d.usageMetadata) usage = d.usageMetadata;
   });
+  if (!text.trim()) throw new Error('Gemini error 204: returned an empty answer');
   // Express mode and the AI Studio credit are free to you, but show the list price so you can compare.
   return { text, usd: cost(model, usage.promptTokenCount, usage.candidatesTokenCount, usage.cachedContentTokenCount) };
 }
 
 // ---------- Groq (OpenAI-compatible chat completions) ----------
 async function streamGroq({ key, model, system, user, maxTokens, onText, signal, base = process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1' }) {
-  const res = await fetch(`${base}/chat/completions`, {
-    method: 'POST', signal, headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model, stream: true, max_tokens: maxTokens + 300, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
-  });
+  // GPT-OSS models reason before they answer. Keep that short and give it room, or nothing is left for the answer.
+  const reasoner = /gpt-oss|qwen3|deepseek-r1|reason/i.test(model);
+  const body = { model, stream: true, max_tokens: maxTokens + (reasoner ? 2500 : 300), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+  if (/gpt-oss/i.test(model)) body.reasoning_effort = 'low';
+  let res = await fetch(`${base}/chat/completions`, { method: 'POST', signal, headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(body) });
+  if (res.status === 400 && body.reasoning_effort) { // this model doesn't take that setting: try once without it
+    delete body.reasoning_effort;
+    res = await fetch(`${base}/chat/completions`, { method: 'POST', signal, headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(body) });
+  }
   await checkOk(res, 'Groq');
-  let text = '';
-  await readSSE(res, (d) => { const t = d.choices?.[0]?.delta?.content; if (t) { text += t; onText(t); } });
+  let text = ''; let inThink = false;
+  await readSSE(res, (d) => {
+    let t = d.choices?.[0]?.delta?.content; if (!t) return;
+    // Some models write their thinking inside <think> tags. Don't show that.
+    if (t.includes('<think>')) { inThink = true; t = t.split('<think>')[0]; }
+    if (inThink) { if (!t.includes('</think>')) return; inThink = false; t = t.split('</think>').pop(); }
+    if (t) { text += t; onText(t); }
+  });
+  if (!text.trim()) throw new Error('Groq error 204: returned an empty answer');
   return { text, usd: 0 }; // free plan
 }
 
