@@ -11,7 +11,7 @@ const { WordCounter } = require('./words');
 const { isQuestion } = require('./question');
 const { Library } = require('./library');
 const providers = require('./providers');
-const { startUpdater } = require('./updater');
+const updater = require('./updater');
 const localstt = require('./localstt');
 const modelsRoot = () => path.join(app.getPath('userData'), 'models');
 let library = null;
@@ -384,6 +384,9 @@ function setupIPC() {
   });
 
   // ---------- AIs and the practice arena ----------
+  ipcMain.handle('update:check', () => updater.check());
+  ipcMain.handle('update:state', () => updater.getState());
+  ipcMain.handle('update:install', () => updater.installNow());
   ipcMain.handle('ai:catalog', () => ({ catalog: liveCatalog(), version: require('../../package.json').version }));
   ipcMain.handle('ai:refreshModels', async () => { await refreshModels(); return liveCatalog(); });
   ipcMain.handle('arena:run', async (_e, question, models) => {
@@ -524,7 +527,7 @@ app.whenReady().then(() => {
   settings = store.getSettings();
   library = new Library(path.join(app.getPath('userData'), 'library'));
   setupLoopback();
-  startUpdater((msg) => send(panel, 'status', { update: msg })); setupIPC(); createWindows(); setupTriggers();
+  updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use
 });
 app.on('will-quit', () => triggers.stop());

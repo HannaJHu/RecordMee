@@ -210,7 +210,7 @@ api.onStatus((st) => {
   if (st.model) $('modelState').textContent = st.model.stage === 'download' ? `Downloading ${st.model.pct}%` : st.model.stage === 'unpack' ? 'Unpacking...' : 'Checking...';
   if (st.catalog) buildModelMenus(st.catalog);
   if (st.modelChanges && st.modelChanges.length) warn(`Some AI models were retired, so RecordMee switched to current ones: ${st.modelChanges.join(', ')}.`);
-  if (st.update !== undefined) $('updateState').textContent = st.update || 'You have the latest version.';
+  if (st.update) showUpdate(st.update);
   if (st.stt && st.stt.status.startsWith('error')) warn(`Speech-to-text (${st.stt.speaker}) ${st.stt.status}`);
 });
 
@@ -462,3 +462,13 @@ $('testKeys').addEventListener('click', async () => {
     return `<div class="row" style="margin-top:6px"><b style="min-width:130px">${n}</b><span style="color:${x.ok ? 'var(--good)' : x.msg === 'No key saved.' ? 'var(--muted)' : 'var(--warn)'}">${x.ok ? '✓ ' : ''}${esc(x.msg)}</span></div>${x.detail && x.detail !== x.msg ? `<div class="muted small">${esc(x.detail)}</div>` : ''}`;
   }).join('');
 });
+
+// ---------- updates ----------
+function showUpdate(u) {
+  $('updateState').textContent = u.message || `You have version ${u.current}.`;
+  $('updateInstall').hidden = u.status !== 'ready';
+  $('version').textContent = `Version ${u.current}${u.status === 'ready' ? ` (${u.latest} ready)` : ''}`;
+}
+$('updateCheck').addEventListener('click', async () => { $('updateState').textContent = 'Checking for updates...'; showUpdate(await api.updateCheck()); });
+$('updateInstall').addEventListener('click', async () => { $('updateState').textContent = 'Restarting to update...'; await api.updateInstall(); });
+api.updateState().then(showUpdate);
