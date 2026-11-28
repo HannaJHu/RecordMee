@@ -2,35 +2,76 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src blob:; script-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src blob:; script-src 'self' blob:">
 <title>RecordMee</title>
-<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<header>
-  <h1>RecordMee</h1>
-  <span id="callState" class="pill">Not in a call</span>
-  <span class="meter"><i>Me</i><b id="lvMe"></b></span>
-  <span class="meter"><i>Them</i><b id="lvThem"></b></span>
-  <label class="inline">Pack <select id="activePack"><option value="">Everything</option></select></label>
-  <span id="spend" class="muted"></span>
-  <button id="askBtn" class="ghost">Answer now</button>
-  <button id="callBtn" class="primary">Start call</button>
-</header>
-<div id="warn" class="warn" hidden></div>
+<aside>
+  <div class="brand"><img src="../../build/icon.png" alt=""><b>RecordMee</b></div>
+  <nav id="sidenav">
+    <button data-tab="home" class="on">Home</button>
+    <button data-tab="live">Live call</button>
+    <button data-tab="arena">Practice arena</button>
+    <button data-tab="facts">My facts <i class="dot" id="dotFacts"></i></button>
+    <button data-tab="voice">My voice <i class="dot" id="dotVoice"></i></button>
+    <button data-tab="library">Library <i class="dot" id="dotLib"></i></button>
+    <button data-tab="background">Notes and files</button>
+    <button data-tab="settings">Settings <i class="dot" id="dotKeys"></i></button>
+    <button data-tab="report">Last report</button>
+  </nav>
+  <div class="spacer"></div>
+  <button id="openGuide" class="ghost small">Setup guide</button>
+  <div class="version" id="version"></div>
+</aside>
 
-<nav>
-  <button data-tab="live" class="on">Live call</button>
-  <button data-tab="facts">My facts</button>
-  <button data-tab="voice">My voice</button>
-  <button data-tab="library">Library</button>
-  <button data-tab="background">My background</button>
-  <button data-tab="settings">Settings</button>
-  <button data-tab="report">Last report</button>
-</nav>
+<div class="content">
+  <div class="topbar">
+    <h1 id="pageTitle">Home</h1>
+    <span class="grow"></span>
+    <span id="callState" class="pill">Not in a call</span>
+    <span class="meter"><i>Me</i><b id="lvMe"></b></span>
+    <span class="meter"><i>Them</i><b id="lvThem"></b></span>
+    <label class="inline">Pack <select id="activePack"><option value="">Everything</option></select></label>
+    <span id="spend" class="muted small"></span>
+    <button id="askBtn" class="ghost">Answer now</button>
+    <button id="callBtn" class="primary">Start call</button>
+  </div>
+  <div id="warn" class="warn" hidden></div>
 
-<main>
-  <section id="tab-live" class="tab on">
+  <section id="tab-home" class="tab on">
+    <div class="card hero">
+      <div class="grow">
+        <h2>Ready for your next call?</h2>
+        <p class="muted" style="margin:0">Pick a prep pack at the top, put on headphones, then start. Tap Right Ctrl or the AI button when they ask something.</p>
+      </div>
+      <button id="homeStart" class="primary big">Start call</button>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h2>Your setup</h2>
+        <div id="readiness" class="steps"></div>
+      </div>
+      <div class="col">
+        <div class="card"><h2>Updates</h2><div id="updateState" class="muted">You have the latest version.</div></div>
+        <div class="card"><h2>Tip</h2><p class="muted" style="margin:0">Practice with the arena first. Ask the questions you expect and see which AI answers most like you.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-arena" class="tab">
+    <div class="card">
+      <h2>Ask every AI the same question</h2>
+      <p class="muted">Compare answers side by side: speed, cost, and how much they sound like you. Pick the best one. Your picks decide which AI writes live answers.</p>
+      <label>Question<input id="arenaQ" placeholder="What was the hardest technical problem you solved?"></label>
+      <div class="row" id="arenaModels"></div>
+      <div class="row"><button id="arenaRun" class="primary">Ask them all</button><span id="arenaState" class="muted"></span></div>
+    </div>
+    <div id="arenaOut" class="arena"></div>
+    <div class="card"><h2>Your favorites so far</h2><div id="arenaBoard" class="muted">Pick a winner to start keeping score.</div></div>
+  </section>
+
+<section id="tab-live" class="tab on">
     <div class="grid">
       <div class="card tall">
         <h2>Live transcript</h2>
@@ -118,7 +159,7 @@
     </div>
     <div class="card">
       <h2>My files</h2>
-      <p class="muted">Add your resume, spec docs and price sheets (PDF, TXT, MD, CSV). Claude reads them on every answer. They are cached, so after the first answer they add very little time or cost.</p>
+      <p class="muted">Add your resume, spec docs and price sheets (PDF, TXT, MD, CSV). The "Draft it from my library" button on My facts reads them and pulls out your real numbers. Live answers use your fact sheet, which keeps answers fast.</p>
       <div id="kFiles" class="muted">No files yet</div>
       <div class="row"><button id="addFiles" class="primary">Add files</button><span id="kNote" class="muted"></span></div>
     </div>
@@ -142,6 +183,10 @@
         <p class="muted">Keys are encrypted on this laptop. They are never shown again after you save.</p>
         <label>Claude API key <span id="kA" class="muted"></span><input id="keyAnthropic" type="password" placeholder="sk-ant-..."></label>
         <label>Deepgram key <span id="kD" class="muted"></span><input id="keyDeepgram" type="password" placeholder="Deepgram API key"></label>
+        <label>Gemini key <span id="kG" class="muted"></span><input id="keyGemini" type="password" placeholder="Gemini API key"></label>
+        <label>This Gemini key is from<select id="geminiKind"><option value="studio">Google AI Studio (your Google AI Pro credit)</option><option value="vertex">Google Cloud express mode (free 90 days)</option></select></label>
+        <label>ChatGPT (OpenAI) API key <span id="kO" class="muted"></span><input id="keyOpenai" type="password" placeholder="sk-..."></label>
+        <label>Groq key (free) <span id="kQ" class="muted"></span><input id="keyGroq" type="password" placeholder="gsk_..."></label>
         <button id="saveKeys" class="primary">Save keys</button>
       </div>
       <div class="card">
@@ -150,8 +195,9 @@
         <label class="check"><input type="checkbox" id="alwaysAnswer"> Always answer (auto-answer when they ask a question)</label>
         <label class="check"><input type="checkbox" id="coachLive"> Live coach nudges (at most 1 every 2 minutes)</label>
         <label class="check"><input type="checkbox" id="coachReport"> After-call report</label>
-        <label>Headline model (shows first)<select id="fastModel"><option value="claude-haiku-5-5">Haiku 5.5 (fastest)</option><option value="claude-sonnet-5-5">Sonnet 5.5</option></select></label>
-        <label>Script model (the sentences you say)<select id="smartModel"><option value="claude-sonnet-5-5">Sonnet 5.5 (smart, about 1 cent)</option><option value="claude-opus-5-5">Opus 5.5 (smartest, about 2 to 4 cents)</option><option value="claude-haiku-5-5">Haiku 5.5 (cheapest)</option></select></label>
+        <label>Headline AI (shows first)<select id="fastModel" class="modelpick"></select></label>
+        <label>Script AI (the sentences you say)<select id="smartModel" class="modelpick"></select></label>
+        <label>Backup AI (when the others fail or run out of credit)<select id="backupModel" class="modelpick"><option value="">None</option></select></label>
         <label>Extra words speech-to-text should expect (comma separated)<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
         <label>Speech-to-text<select id="sttEngine"><option value="deepgram">Deepgram (cloud, $200 free credit)</option><option value="local">On my laptop (free, offline)</option></select></label>
         <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
@@ -213,7 +259,12 @@
   <div class="row"><button id="consentCancel" class="ghost">Cancel</button><button id="consentGo" class="primary" disabled>Start</button></div>
 </dialog>
 
+<dialog id="guide" class="guide"><div id="guideBody"></div>
+  <div class="foot"><button id="gBack" class="ghost">Back</button><span id="gStep" class="muted small"></span><span class="grow"></span><button id="gSkip" class="ghost">Skip for now</button><button id="gNext" class="primary">Next</button></div>
+</dialog>
+
 <script src="capture.js"></script>
 <script src="panel.js"></script>
+<script src="guide.js"></script>
 </body>
 </html>

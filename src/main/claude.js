@@ -7,6 +7,7 @@
 //   Both share one cached prefix: rules, your voice, your fact sheet and your recorded sample answers.
 //   Every number in the answer is checked against your sources. Unknown numbers are flagged "check".
 const Anthropic = require('@anthropic-ai/sdk');
+const providers = require('./providers');
 
 const PRICES = { // USD per million tokens: [input, output, cache read]
   'claude-haiku-5-5': [0.10, 0.50, 0.01],
@@ -38,6 +39,9 @@ function fast(model) {
   if (model.startsWith('claude-sonnet')) return { thinking: { type: 'between_tools' }, output_config: { effort: 'low' } };
   return { output_config: { effort: 'low' } }; // Opus 5.5: thinking can't be turned off, low effort keeps it quick
 }
+
+// Coaching, reports and fact-sheet drafts use Claude. If you picked another AI for answers, use a Claude model here.
+const claudeOnly = (model, fallback) => (/^claude-/.test(model || '') ? model : fallback);
 
 const text = (msg) => msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 
@@ -117,21 +121,34 @@ const SCRIPT_TASK = `Write what ME says out loud right after a one-line headline
 2 to 4 sentences, about 40 to 80 words, in ME's voice. Add the how, the why, a concrete detail or result.
 Do not repeat the headline word for word. No label, no quotes, no markdown.`;
 
-async function streamText({ apiKey, model, maxTokens, system, messages, onText, signal }) {
-  const stream = getClient(apiKey).messages.stream({ model, max_tokens: maxTokens, ...fast(model), system, messages }, { signal });
-  for await (const ev of stream) if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') onText(ev.delta.text);
-  const final = await stream.finalMessage();
-  track(model, final.usage);
-  if (final.stop_reason === 'refusal') throw new Error('Claude declined this one.');
-  return text(final);
+// Streams from any AI (Claude, ChatGPT, Gemini, Groq) with the same prompt. Adds the cost to the running total.
+// Opus 5.5 always thinks a little first, so it gets more room.
+async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost }) {
+  const room = /opus/.test(model) ? maxTokens + 1200 : maxTokens;
+  const r = await providers.stream({
+    model, keys, geminiKind: settings.geminiKind, maxTokens: room, onText, signal,
+    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task)[0].content,
+  });
+  usage.usd += r.usd || 0; usage.calls++;
+  onCost?.(r.usd || 0);
+  return r.text;
 }
 
 // Starts the headline and the script together. Each streams into its own callback.
-function answer({ apiKey, settings, transcript, notes = [], onHead, onBody, signal }) {
-  const system = systemBlocks(settings);
-  const head = streamText({ apiKey, model: settings.fastModel, maxTokens: 60, system, messages: userTurn(notes, transcript, HEADLINE_TASK), onText: onHead, signal });
-  const body = streamText({ apiKey, model: settings.smartModel, maxTokens: 400, system, messages: userTurn(notes, transcript, SCRIPT_TASK), onText: onBody, signal });
+// keys: { claude, openai, gemini, groq }
+function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal }) {
+  const head = streamAny({ keys, settings, model: settings.fastModel, maxTokens: 60, notes, transcript, task: HEADLINE_TASK, onText: onHead, signal });
+  const body = streamAny({ keys, settings, model: settings.smartModel, maxTokens: 400, notes, transcript, task: SCRIPT_TASK, onText: onBody, signal });
   return { head, body };
+}
+
+// Backup: one AI writes the whole answer (used when the main AIs fail, and in the practice arena).
+const FULL_TASK = `Write ME's answer in two parts.
+Line 1: the HEADLINE, at most 12 words, the direct answer or key fact.
+Then a blank line, then 2 to 4 spoken sentences (about 40 to 80 words) with the how, the why and a concrete detail.
+All in ME's voice. No labels, no quotes, no markdown.`;
+function answerWith({ keys, settings, model, transcript, notes = [], onText, signal, onCost }) {
+  return streamAny({ keys, settings, model, maxTokens: 450, notes, transcript, task: FULL_TASK, onText, signal, onCost });
 }
 
 // ---------- number guard ----------
@@ -167,7 +184,7 @@ function fallbackLine(question, factSheet, notes = []) {
 
 // ---------- fact sheet draft ----------
 async function draftFactSheet({ apiKey, settings, sources, docs = [] }) {
-  const model = settings.smartModel;
+  const model = claudeOnly(settings.smartModel, 'claude-sonnet-5-5');
   const content = [...docs, { type: 'text', text: `SOURCES FROM ME'S LIBRARY:\n\n${sources.map((s) => `=== ${s.title} ===\n${s.text}`).join('\n\n')}
 
 Write ME's one-page FACT SHEET from the sources above and the attached files. It is used live in interviews and sales calls.
@@ -200,7 +217,7 @@ function keyTermsFrom(factSheet) {
 
 // ---------- small helpers that stay on the fast model ----------
 async function jsonCall({ apiKey, settings, system, prompt, schema, maxTokens = 300 }) {
-  const model = settings.fastModel;
+  const model = claudeOnly(settings.fastModel, 'claude-haiku-5-5');
   const res = await getClient(apiKey).messages.create({
     model, max_tokens: maxTokens, ...fast(model), system,
     output_config: { ...fast(model).output_config, format: { type: 'json_schema', schema } },
@@ -250,7 +267,7 @@ The text comes from speech-to-text, so ignore small misheard words.` }]),
 
 // After-call report in plain text.
 async function report({ apiKey, settings, transcript, stats }) {
-  const model = settings.smartModel;
+  const model = claudeOnly(settings.smartModel, 'claude-sonnet-5-5');
   const res = await getClient(apiKey).messages.create({
     model, max_tokens: 1500, ...fast(model), system: systemBlocks(settings),
     messages: [{ role: 'user', content: `The call is over. Write a short after-call report for ME with these headings:
@@ -268,6 +285,6 @@ ${transcript}` }],
 }
 
 module.exports = {
-  answer, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom,
+  answer, answerWith, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage,
 };

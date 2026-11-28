@@ -7,8 +7,11 @@ let factsDirty = false; // the fact sheet box has changes that are not saved yet
 // ---------- tabs ----------
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(name) {
-  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
+  let title = '';
+  document.querySelectorAll('nav button').forEach((x) => { x.classList.toggle('on', x.dataset.tab === name); if (x.dataset.tab === name) title = x.childNodes[0].textContent.trim(); });
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${name}`));
+  $('pageTitle').textContent = title;
+  if (name === 'home') refreshHome();
 }
 
 function warn(msg) { $('warn').hidden = !msg; $('warn').textContent = msg || ''; }
@@ -16,7 +19,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // ---------- settings ----------
 const CHECKS = ['alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare'];
-const SELECTS = ['mode', 'fastModel', 'smartModel', 'sttEngine'];
+const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine'];
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
 
@@ -71,15 +74,18 @@ for (const id of ['triggerAccelerator', 'panicAccelerator']) {
 }
 
 // ---------- keys ----------
+let KEYS = {};
 async function refreshKeys() {
-  const k = await api.keyStatus();
-  $('kA').textContent = k.anthropic ? '(saved)' : '(missing)';
-  $('kD').textContent = k.deepgram ? '(saved)' : '(missing)';
+  const k = await api.keyStatus(); KEYS = k;
+  const tag = (x) => (x ? '(saved)' : '(missing)');
+  $('kA').textContent = tag(k.anthropic); $('kD').textContent = tag(k.deepgram);
+  $('kG').textContent = tag(k.gemini); $('kO').textContent = tag(k.openai); $('kQ').textContent = tag(k.groq);
+  refreshHome();
   const needDg = S && S.sttEngine === 'deepgram' && !k.deepgram;
   warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On my laptop".' : '');
 }
 $('saveKeys').addEventListener('click', async () => {
-  for (const [name, id] of [['anthropic', 'keyAnthropic'], ['deepgram', 'keyDeepgram']]) {
+  for (const [name, id] of [['anthropic', 'keyAnthropic'], ['deepgram', 'keyDeepgram'], ['gemini', 'keyGemini'], ['openai', 'keyOpenai'], ['groq', 'keyGroq']]) {
     const v = $(id).value.trim(); if (!v) continue;
     const r = await api.setKey(name, v);
     if (!r.ok) warn(r.error || 'Could not save key.');
@@ -201,6 +207,7 @@ api.onNudge((n) => {
 api.onStatus((st) => {
   if (st.triggers) $('trigNotes').textContent = st.triggers.length ? st.triggers.join('. ') : (st.hasHook ? 'All triggers ready.' : '');
   if (st.model) $('modelState').textContent = st.model.stage === 'download' ? `Downloading ${st.model.pct}%` : st.model.stage === 'unpack' ? 'Unpacking...' : 'Checking...';
+  if (st.update !== undefined) $('updateState').textContent = st.update || 'You have the latest version.';
   if (st.stt && st.stt.status.startsWith('error')) warn(`Speech-to-text (${st.stt.speaker}) ${st.stt.status}`);
 });
 
@@ -210,8 +217,17 @@ api.onReport((r) => {
   showTab('report');
 });
 
-api.onSettings(fill);
-api.getSettings().then((s) => { fill(s); refreshKeys(); });
+api.onSettings((s) => { fill(s); refreshHome(); });
+// Load the list of AIs first, so the model menus have their options before settings fill them in.
+let CATALOG = {};
+api.aiCatalog().then(({ catalog, version }) => {
+  CATALOG = catalog; $('version').textContent = `Version ${version}`;
+  for (const sel of document.querySelectorAll('.modelpick')) {
+    const keep = sel.id === 'backupModel' ? '<option value="">None</option>' : '';
+    sel.innerHTML = keep + Object.entries(catalog).map(([, c]) => `<optgroup label="${esc(c.name)}">${c.models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('')}</optgroup>`).join('');
+  }
+  return api.getSettings();
+}).then((s) => { fill(s); refreshKeys(); renderArenaPicks(); renderBoard(); if (!s.setupDone && window.Guide) window.Guide.open(0); });
 
 // ---------- library and prep packs ----------
 let CAT = { chats: [], notes: [], folders: [], packs: [], activePack: '' };
@@ -345,3 +361,83 @@ $('vSave').addEventListener('click', () => {
   save({ voiceSamples: [...(S.voiceSamples || []), { q, a }] });
   $('vText').value = ''; $('vqCustom').value = ''; $('vState').textContent = 'Saved.';
 });
+
+// ---------- home: what's ready and what's left ----------
+const providerOf = (m) => { for (const [p, c] of Object.entries(CATALOG)) if (c.models.includes(m)) return p; return 'claude'; };
+const keyName = { claude: 'anthropic', openai: 'openai', gemini: 'gemini', groq: 'groq' };
+function readiness() {
+  if (!S) return [];
+  const aiOk = [S.fastModel, S.smartModel].every((m) => KEYS[keyName[providerOf(m)]]);
+  const sttOk = S.sttEngine === 'deepgram' ? KEYS.deepgram : true;
+  return [
+    { ok: aiOk, title: 'AI key', text: aiOk ? 'Your answer AIs are ready.' : 'Add the key for the AI that writes answers.', tab: 'settings' },
+    { ok: sttOk, title: 'Speech-to-text', text: S.sttEngine !== 'deepgram' ? 'Free speech-to-text on this laptop.' : sttOk ? 'Deepgram hears the call.' : 'Add a Deepgram key, or switch to free speech-to-text in Settings.', tab: 'settings' },
+    { ok: (S.factSheet || '').trim().length >= 200, title: 'Fact sheet', text: 'Your projects, numbers and products. The most important step.', tab: 'facts' },
+    { ok: (S.voiceSamples || []).length >= 3, title: 'Your voice', text: `${(S.voiceSamples || []).length} of 3 sample answers recorded.`, tab: 'voice' },
+    { ok: (CAT.chats || []).length > 0, title: 'Your Claude chats', text: (CAT.chats || []).length ? `${CAT.chats.length} chats imported.` : 'Import the export .zip when the email arrives.', tab: 'library', optional: true },
+    { ok: Object.keys(S.arenaWins || {}).length > 0, title: 'Practice', text: 'Try a few questions in the practice arena.', tab: 'arena', optional: true },
+  ];
+}
+function refreshHome() {
+  const items = readiness(); if (!items.length) return;
+  $('readiness').innerHTML = items.map((x, i) => `<div class="step ${x.ok ? 'ok' : x.optional ? '' : 'todo'}"><span class="icon">${x.ok ? '✓' : i + 1}</span>
+    <span class="grow"><b>${esc(x.title)}${x.optional ? ' <span class="muted small">(optional)</span>' : ''}</b><span class="muted small">${esc(x.text)}</span></span>
+    ${x.ok ? '' : `<button class="ghost" data-go="${x.tab}">Set up</button>`}</div>`).join('');
+  $('readiness').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
+  const dot = (id, ok) => { $(id).className = `dot ${ok ? 'ok' : 'todo'}`; };
+  dot('dotKeys', items[0].ok && items[1].ok); dot('dotFacts', items[2].ok); dot('dotVoice', items[3].ok); dot('dotLib', items[4].ok);
+}
+$('homeStart').addEventListener('click', () => $('callBtn').click());
+$('openGuide').addEventListener('click', () => window.Guide && window.Guide.open(0));
+
+// ---------- practice arena ----------
+function renderArenaPicks() {
+  const chosen = new Set(S.arenaModels || []);
+  $('arenaModels').innerHTML = Object.entries(CATALOG).map(([, c]) => c.models.map((m) =>
+    `<label class="check" style="margin:0 12px 0 0"><input type="checkbox" value="${esc(m)}" ${chosen.has(m) ? 'checked' : ''}> ${esc(m)}</label>`).join('')).join('');
+  $('arenaModels').querySelectorAll('input').forEach((c) => c.addEventListener('change', () => {
+    save({ arenaModels: [...$('arenaModels').querySelectorAll('input:checked')].map((x) => x.value) });
+  }));
+}
+function renderBoard() {
+  const wins = Object.entries((S && S.arenaWins) || {}).sort((a, b) => b[1] - a[1]);
+  $('arenaBoard').innerHTML = wins.length ? `<table class="board"><tr><th>AI</th><th>Times picked</th><th></th></tr>${wins.map(([m, n]) =>
+    `<tr><td>${esc(m)}</td><td>${n}</td><td><button class="ghost" data-use="${esc(m)}">${S.smartModel === m ? 'Writing live answers' : 'Use for live answers'}</button></td></tr>`).join('')}</table>` : 'Pick a winner to start keeping score.';
+  $('arenaBoard').querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', () => save({ smartModel: b.dataset.use }).then(renderBoard)));
+}
+const arenaCards = {};
+$('arenaRun').addEventListener('click', async () => {
+  const q = $('arenaQ').value.trim(); if (!q) { $('arenaQ').focus(); return; }
+  const models = [...$('arenaModels').querySelectorAll('input:checked')].map((x) => x.value);
+  if (!models.length) { $('arenaState').textContent = 'Check at least one AI.'; return; }
+  $('arenaOut').innerHTML = '';
+  for (const m of models) {
+    const card = document.createElement('div'); card.className = 'ans';
+    card.innerHTML = `<div class="who"><span>${esc(m)}</span><span class="muted small">thinking...</span></div><div class="txt"></div><div class="stats"></div><button class="ghost">This one sounds most like me</button>`;
+    const pick = card.querySelector('button');
+    pick.disabled = true;
+    pick.addEventListener('click', async () => {
+      document.querySelectorAll('.ans').forEach((c) => c.classList.toggle('win', c === card));
+      fill(await api.arenaPick(m)); renderBoard(); refreshHome();
+    });
+    $('arenaOut').appendChild(card); arenaCards[m] = card;
+  }
+  $('arenaState').textContent = 'Asking...';
+  await api.arenaRun(q, models);
+  $('arenaState').textContent = 'Done. Pick the one that sounds most like you.';
+});
+api.onArena((a) => {
+  const card = arenaCards[a.model]; if (!card) return;
+  const txt = card.querySelector('.txt');
+  if (a.text) txt.textContent += a.text;
+  if (a.error) { card.querySelector('.who span:last-child').textContent = ''; txt.innerHTML = `<span class="err">${esc(a.error)}</span>`; }
+  if (a.done) {
+    card.querySelector('.who span:last-child').textContent = '';
+    card.querySelector('button').disabled = false;
+    const flags = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';
+    card.querySelector('.stats').textContent = `First word ${(a.firstMs / 1000).toFixed(1)} s · done in ${(a.totalMs / 1000).toFixed(1)} s · about $${a.usd.toFixed(4)}${flags}`;
+  }
+});
+
+// Shared with the setup guide (guide.js).
+window.RM = { save, showTab, refreshKeys, refreshHome, warn, get S() { return S; }, get KEYS() { return KEYS; } };

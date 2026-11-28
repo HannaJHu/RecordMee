@@ -10,6 +10,8 @@ const { Turns } = require('./turns');
 const { WordCounter } = require('./words');
 const { isQuestion } = require('./question');
 const { Library } = require('./library');
+const providers = require('./providers');
+const { startUpdater } = require('./updater');
 const localstt = require('./localstt');
 const modelsRoot = () => path.join(app.getPath('userData'), 'models');
 let library = null;
@@ -181,11 +183,22 @@ function keyterms() {
   return [...new Set([...claude.keyTermsFrom(settings.factSheet), ...typed])].slice(0, 80);
 }
 
+// All your AI keys, by provider.
+function aiKeys() {
+  return { claude: store.getKey('anthropic'), openai: store.getKey('openai'), gemini: store.getKey('gemini'), groq: store.getKey('groq') };
+}
+// Everything a number is allowed to come from.
+function sourcesFor(notes, transcript) {
+  return [settings.factSheet, settings.background, ...(settings.voiceSamples || []).map((x) => x.a),
+    ...notes.map((n) => n.text), transcript].join('\n');
+}
+
 async function askAnswer(source) {
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
-  const apiKey = store.getKey('anthropic');
-  if (!apiKey) { both('answer', { state: 'error', text: 'Add your Claude API key in Settings.' }); return; }
+  const keys = aiKeys();
+  const needed = [settings.fastModel, settings.smartModel].map(providers.providerOf).filter((p) => !keys[p]);
+  if (needed.length) { both('answer', { state: 'error', text: `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
   if (source !== 'auto') { call.flushing = true; try { call.turns.flush('them'); } finally { call.flushing = false; } }
@@ -199,7 +212,7 @@ async function askAnswer(source) {
   const mark = () => { if (!first) first = Date.now() - t0; };
   both('answer', { state: 'start', source, heard });
   const { head, body } = claude.answer({
-    apiKey, settings, transcript, notes, signal: ctrl.signal,
+    keys, settings, transcript, notes, signal: ctrl.signal,
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
   });
@@ -209,15 +222,35 @@ async function askAnswer(source) {
   if (call && call.answering === ctrl) call.answering = null;
 
   if (h.status === 'rejected' && b.status === 'rejected') {
-    // Claude can't be reached. Show the closest line from your own notes instead.
+    const reason = claude.friendlyError(h.reason);
+    // 1. Try the backup AI (for example free Gemini) for the whole answer.
+    const bm = settings.backupModel;
+    if (bm && keys[providers.providerOf(bm)] && ![settings.fastModel, settings.smartModel].includes(bm)) {
+      both('answer', { state: 'backup', model: bm, reason });
+      let all = '';
+      try {
+        await claude.answerWith({ keys, settings, model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
+          mark(); const before = all; all += t;
+          // Line 1 is the headline, the rest is the script.
+          const cut = all.indexOf('\n'); const was = before.indexOf('\n');
+          if (cut < 0) { headText += t; both('answer', { state: 'head', text: t }); }
+          else if (was >= 0) { bodyText += t; both('answer', { state: 'body', text: t }); }
+          else { const h1 = all.slice(before.length, cut); const b1 = all.slice(cut).trimStart();
+            if (h1) { headText += h1; both('answer', { state: 'head', text: h1 }); }
+            if (b1) { bodyText += b1; both('answer', { state: 'body', text: b1 }); } }
+        } });
+        const unchecked = claude.uncheckedNumbers(all, sourcesFor(notes, transcript));
+        both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked, partial: `backup: ${providers.CATALOG[providers.providerOf(bm)].name}` });
+        pushStats(); return;
+      } catch (e) { if (ctrl.signal.aborted) return; }
+    }
+    // 2. No AI can be reached. Show the closest line from your own notes instead.
     const line = claude.fallbackLine(heard, settings.factSheet, notes);
-    both('answer', { state: 'fallback', text: line, reason: claude.friendlyError(h.reason) });
+    both('answer', { state: 'fallback', text: line, reason });
     pushStats(); return;
   }
   // Flag numbers that are not in your fact sheet, notes, samples or the call itself.
-  const sources = [settings.factSheet, settings.background, ...(settings.voiceSamples || []).map((x) => x.a),
-    ...notes.map((n) => n.text), transcript].join('\n');
-  const unchecked = claude.uncheckedNumbers(`${headText} ${bodyText}`, sources);
+  const unchecked = claude.uncheckedNumbers(`${headText} ${bodyText}`, sourcesFor(notes, transcript));
   both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked,
     partial: h.status === 'rejected' || b.status === 'rejected' ? claude.friendlyError((h.reason || b.reason)) : '' });
   pushStats();
@@ -257,10 +290,33 @@ function setupIPC() {
     return settings;
   });
   ipcMain.handle('key:set', (_e, name, value) => {
-    if (!['anthropic', 'deepgram'].includes(name)) return { ok: false };
+    if (!['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].includes(name)) return { ok: false };
     try { store.setKey(name, (value || '').trim()); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   });
-  ipcMain.handle('key:status', () => ({ anthropic: store.hasKey('anthropic'), deepgram: store.hasKey('deepgram') }));
+  ipcMain.handle('key:status', () => Object.fromEntries(['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].map((k) => [k, store.hasKey(k)])));
+
+  // ---------- AIs and the practice arena ----------
+  ipcMain.handle('ai:catalog', () => ({ catalog: providers.CATALOG, version: require('../../package.json').version }));
+  ipcMain.handle('arena:run', async (_e, question, models) => {
+    const keys = aiKeys(); const notes = library.search(question);
+    const transcript = `THEM: ${question}`; const sources = sourcesFor(notes, transcript);
+    await Promise.all(models.map(async (model) => {
+      const p = providers.providerOf(model);
+      if (!keys[p]) { send(panel, 'arena', { model, error: `No ${providers.CATALOG[p].name} key yet. Add it in Settings.` }); return; }
+      const t0 = Date.now(); let first = 0; let usd = 0;
+      try {
+        const out = await claude.answerWith({ keys, settings, model, transcript, notes, onCost: (c) => { usd = c; },
+          onText: (t) => { if (!first) first = Date.now() - t0; send(panel, 'arena', { model, text: t }); } });
+        send(panel, 'arena', { model, done: true, firstMs: first, totalMs: Date.now() - t0, usd, unchecked: claude.uncheckedNumbers(out, sources) });
+      } catch (e) { send(panel, 'arena', { model, error: claude.friendlyError(e) }); }
+    }));
+    return { ok: true };
+  });
+  // You picked a winner. Keep score, and offer it for live answers.
+  ipcMain.handle('arena:pick', (_e, model) => {
+    const wins = { ...(settings.arenaWins || {}) }; wins[model] = (wins[model] || 0) + 1;
+    settings = store.saveSettings({ arenaWins: wins }); both('settings', settings); return settings;
+  });
   ipcMain.handle('knowledge:list', () => store.listKnowledge());
   ipcMain.handle('knowledge:add', async () => {
     const r = await dialog.showOpenDialog(panel, { properties: ['openFile', 'multiSelections'],
@@ -370,6 +426,7 @@ app.whenReady().then(() => {
   if (!firstCopy) return;
   settings = store.getSettings();
   library = new Library(path.join(app.getPath('userData'), 'library'));
-  setupLoopback(); setupIPC(); createWindows(); setupTriggers();
+  setupLoopback();
+  startUpdater((msg) => send(panel, 'status', { update: msg })); setupIPC(); createWindows(); setupTriggers();
 });
 app.on('will-quit', () => triggers.stop());

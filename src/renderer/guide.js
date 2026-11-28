@@ -1,0 +1,130 @@
+// First-run setup guide. One small step at a time, in plain words.
+// It opens by itself until you finish it, and again from "Setup guide" in the sidebar.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const api = window.rm;
+  const dlg = $('guide'); const body = $('guideBody');
+  let step = 0;
+
+  const keyField = (id, label, placeholder) => `<label>${label}<input id="${id}" type="password" placeholder="${placeholder}"></label>`;
+  async function saveKey(name, inputId, msgId) {
+    const v = $(inputId).value.trim(); if (!v) return false;
+    const r = await api.setKey(name, v);
+    $(msgId).textContent = r.ok ? 'Saved.' : (r.error || 'Could not save.');
+    $(msgId).className = r.ok ? 'ok-msg' : 'muted';
+    $(inputId).value = ''; await window.RM.refreshKeys();
+    return r.ok;
+  }
+
+  const STEPS = [
+    {
+      title: 'Welcome to RecordMee',
+      html: () => `<p class="lead">RecordMee listens to your calls and shows you what to say, in your own voice. Let's set it up together. It takes about 10 minutes.</p>
+        <p><b>What will you use it for?</b></p>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="gmode" value="interview-practice"> Job and internship interviews</label>
+          <label class="choice"><input type="radio" name="gmode" value="sales"> Sales and customer calls</label>
+        </div><p class="muted small">You can switch any time in Settings.</p>`,
+      after: () => { const m = window.RM.S?.mode || 'interview-practice'; const r = document.querySelector(`input[name=gmode][value="${m}"]`); if (r) r.checked = true; },
+      next: async () => { const r = document.querySelector('input[name=gmode]:checked'); if (r) await window.RM.save({ mode: r.value }); return true; },
+    },
+    {
+      title: 'Connect Claude',
+      html: () => `<p class="lead">Claude writes your answers. It needs an API key, which is like a password for apps. Your Claude Pro plan doesn't include one.</p>
+        <ol><li>Go to <b>console.anthropic.com</b> and sign in.</li><li>Open <b>Billing</b> and add $5. That lasts about 18 hours of practice.</li>
+        <li>Open <b>API Keys</b>, click <b>Create Key</b>, and copy it.</li><li>Paste it here.</li></ol>
+        ${keyField('gKeyA', 'Claude API key', 'sk-ant-...')}<span id="gMsgA" class="muted">${window.RM.KEYS.anthropic ? 'Already saved.' : ''}</span>`,
+      next: async () => { await saveKey('anthropic', 'gKeyA', 'gMsgA'); return true; },
+    },
+    {
+      title: 'Add more AIs (optional)',
+      html: () => `<p class="lead">Add these to compare AIs in the practice arena, and to have a free backup if Claude runs out of credit.</p>
+        <p><b>Gemini.</b> Your Google AI Pro plan gives you API credit in Google AI Studio. Go to <b>aistudio.google.com/apikey</b>, create a key, and paste it. Your Google Cloud express mode key also works.</p>
+        ${keyField('gKeyG', 'Gemini key', 'Paste your Gemini key')}
+        <label>This key is from<select id="gKind"><option value="studio">Google AI Studio</option><option value="vertex">Google Cloud express mode</option></select></label>
+        <p><b>ChatGPT.</b> A ChatGPT plan is not an API key. To check if you have API credit, go to <b>platform.openai.com</b>, then Settings, then Billing. If you see a balance, create a key under <b>API keys</b>.</p>
+        ${keyField('gKeyO', 'OpenAI API key', 'sk-...')}
+        <p><b>Groq.</b> Free and very fast. Make a key at <b>console.groq.com/keys</b>.</p>
+        ${keyField('gKeyQ', 'Groq key', 'gsk_...')}<span id="gMsgM" class="muted"></span>`,
+      after: () => { $('gKind').value = window.RM.S?.geminiKind || 'studio'; },
+      next: async () => {
+        await window.RM.save({ geminiKind: $('gKind').value });
+        for (const [n, id] of [['gemini', 'gKeyG'], ['openai', 'gKeyO'], ['groq', 'gKeyQ']]) await saveKey(n, id, 'gMsgM');
+        return true;
+      },
+    },
+    {
+      title: 'Let it hear the call',
+      html: () => `<p class="lead">Speech-to-text turns voices into words. For interviews, use Deepgram. It hears technical words best, and new accounts get $200 of free credit.</p>
+        <ol><li>Go to <b>console.deepgram.com</b> and sign up.</li><li>Click <b>API Keys</b>, create one, and copy it.</li><li>Paste it here.</li></ol>
+        ${keyField('gKeyD', 'Deepgram key', 'Paste your Deepgram key')}<span id="gMsgD" class="muted">${window.RM.KEYS.deepgram ? 'Already saved.' : ''}</span>
+        <p class="muted small">No Deepgram? You can use free speech-to-text on this laptop instead. Download it in Settings (310 MB, one time).</p>`,
+      next: async () => { if (await saveKey('deepgram', 'gKeyD', 'gMsgD')) await window.RM.save({ sttEngine: 'deepgram' }); return true; },
+    },
+    {
+      title: 'Bring in your Claude chats',
+      html: () => `<p class="lead">This is how RecordMee learns about you, like your SpaceX prep and your projects.</p>
+        <ol><li>On claude.ai in a web browser, open <b>Settings</b>, then <b>Privacy</b>, then <b>Export data</b>.</li>
+        <li>You get an email with a download link. Download the .zip file. <b>Don't open or unzip it.</b></li>
+        <li>Click the button below and pick that .zip file.</li></ol>
+        <div class="row"><button id="gImport" class="primary">Import my Claude chats (.zip)</button><span id="gMsgI" class="muted"></span></div>
+        <p class="muted small">Email not here yet? Click "Skip for now". Home will remind you.</p>`,
+      after: () => {
+        $('gImport').addEventListener('click', async () => {
+          $('gMsgI').textContent = 'Reading...';
+          const r = await api.lib.importExport();
+          $('gMsgI').textContent = r.canceled ? '' : r.ok ? `Imported ${r.chats} chats.` : r.error;
+          $('gMsgI').className = r.ok ? 'ok-msg' : 'muted';
+        });
+      },
+      next: async () => true,
+    },
+    {
+      title: 'Your fact sheet',
+      html: () => `<p class="lead">This is the most important step. It holds your projects, exact numbers and products. The AI never guesses a number that isn't here.</p>
+        <ol><li>Open <b>My facts</b>.</li><li>Click <b>Draft it from my library</b>. It reads your chats and files (a few cents).</li>
+        <li>Fix any wrong numbers, then click <b>Save fact sheet</b>.</li></ol>`,
+      next: async () => true,
+    },
+    {
+      title: 'Teach it your voice',
+      html: () => `<p class="lead">So answers sound like you, not a robot.</p>
+        <ol><li>Open <b>My voice</b>.</li><li>Pick a question and click <b>Start recording</b>.</li>
+        <li>Answer out loud like in a real interview. Then save it. Do 3 of these.</li></ol>`,
+      next: async () => true,
+    },
+    {
+      title: "You're ready",
+      html: () => `<p class="lead">Here's how to use it on a call.</p>
+        <ol><li>Put on <b>headphones</b>.</li><li>Pick a prep pack at the top, then click <b>Start call</b>.</li>
+        <li>When they ask something, tap <b>Right Ctrl</b> or click the round <b>AI</b> button. It makes no sound.</li>
+        <li>A bold line shows first. Your full answer follows below it. Yellow wavy numbers mean "double check".</li>
+        <li>Before a real call, share your screen in a test Zoom. Make sure the captions don't show. Share a <b>window</b>, not your whole screen.</li></ol>
+        <p class="muted small">Home shows what's still left to set up.</p>`,
+      next: async () => { await window.RM.save({ setupDone: true }); return true; },
+    },
+  ];
+
+  function render() {
+    const s = STEPS[step];
+    body.innerHTML = `<h2>${s.title}</h2>${s.html()}`;
+    s.after?.();
+    $('gBack').style.visibility = step ? 'visible' : 'hidden';
+    $('gStep').textContent = step < STEPS.length - 1 ? `Step ${step + 1} of ${STEPS.length}` : '';
+    $('gNext').textContent = step === STEPS.length - 1 ? 'Finish' : step === 0 ? "Let's start" : 'Next';
+    $('gSkip').style.display = step === 0 || step === STEPS.length - 1 ? 'none' : '';
+  }
+  async function go(delta, runNext) {
+    if (runNext) { $('gNext').disabled = true; try { await STEPS[step].next(); } finally { $('gNext').disabled = false; } }
+    step += delta;
+    if (step >= STEPS.length) { dlg.close(); window.RM.refreshHome(); return; }
+    render();
+  }
+  $('gNext').addEventListener('click', () => go(1, true));
+  $('gSkip').addEventListener('click', () => go(1, false));
+  $('gBack').addEventListener('click', () => { if (step > 0) go(-1, false); });
+  // Closing with Esc counts as "later": it opens again next time until finished.
+  dlg.addEventListener('close', () => window.RM.refreshHome());
+
+  window.Guide = { open(at = 0) { step = at; render(); if (!dlg.open) dlg.showModal(); } };
+})();

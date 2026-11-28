@@ -39,67 +39,43 @@ Google Drive / Documents ──┘                                   │
 | Claude Haiku 5.5 answers | About $0.0005 per answer. $5 lasts about 10,000 answers. |
 | Deepgram cloud speech-to-text (optional) | $200 free credit, then about $0.58 per hour |
 
-## Step-by-step setup
+## Step-by-step setup (no terminal needed)
 
-### Step 1. Install the tools (10 minutes, free)
-1. Install **Node.js LTS** from nodejs.org. It runs JavaScript apps.
-2. Install **Git** from git-scm.com. It downloads code.
-3. Optional. Install **Google Drive for desktop** from google.com/drive/download. Your Drive then shows up as a folder like `G:\My Drive`.
+### Step 1. Install RecordMee
+1. Go to the **Releases** page of this repo: https://github.com/HannaJHu/RecordMee/releases
+2. Under the newest version, click **RecordMee-Setup-x.y.z.exe** to download it.
+3. Double-click the file. Windows may say **"Windows protected your PC"**, because the app isn't signed yet. Click **More info**, then **Run anyway**.
+4. RecordMee opens. From now on, type **RecordMee** in the Windows search bar (next to the Windows key) to open it. There's also a desktop shortcut.
 
-### Step 2. Ask Claude for your data (2 minutes, then wait for an email)
-1. On claude.ai in a web browser, go to **Settings**, then **Privacy**, then **Export data**.
-2. You get an email with a download link. The link expires after 24 hours, so download the .zip soon.
-3. The export has your chats and memory. It does **not** have files you uploaded to projects. Keep your own copies of those, like your resume PDF.
+### Step 2. Follow the setup guide
+The app opens a setup guide the first time. It walks you through each step:
+1. What you use it for (interviews or sales).
+2. Your **Claude API key** (console.anthropic.com, $5 lasts about 18 hours of practice).
+3. Optional: **Gemini**, **ChatGPT (OpenAI)** and **Groq** keys, to compare AIs and as a free backup.
+4. Your **Deepgram** key for speech-to-text ($200 free credit).
+5. Your **Claude chats**: import the export .zip from claude.ai (Settings, Privacy, Export data). Don't unzip it.
+6. Your **fact sheet** on My facts. The most important step.
+7. Your **voice**: record 3 sample answers on My voice.
 
-### Step 3. Get a Claude API key ($5 once)
-1. Go to console.anthropic.com and sign up.
-2. Go to **Billing** and add $5 of credit.
-3. Go to **API Keys** and create a key. Copy it.
-4. Never paste the key in a chat. You only paste it into the app.
+Home shows what's still left. You can reopen the guide any time from **Setup guide** at the bottom left.
 
-### Step 4. Download and start the app
-Open **PowerShell** and run these one at a time.
+### Step 3. Practice
+1. Open **Practice arena**. Type a question you expect. Check the AIs to compare, then click **Ask them all**.
+2. Click **This one sounds most like me** on the best answer. Then click **Use for live answers**.
+3. Put on headphones, pick a prep pack, and click **Start call**.
+4. Share your screen in a test Zoom and check that the captions don't show. Share a **window**, not your whole screen.
 
-```bash
-git clone https://github.com/HannaJHu/RecordMee.git
-```
+### Which AI keys do you have?
+| You have | Is it an API key? | What to do |
+|---|---|---|
+| Claude Pro | No | Make a key at console.anthropic.com and add $5 |
+| Google AI Pro (Gemini Pro) | It includes monthly API credit | Make a key at aistudio.google.com/apikey |
+| Google Cloud express mode email | Yes, free for 90 days | Use that key, and pick "Google Cloud express mode" in Settings |
+| ChatGPT Plus | No | Check platform.openai.com, Settings, Billing for API credit |
+| Groq | Free | Make a key at console.groq.com/keys |
 
-```bash
-cd RecordMee
-```
-
-```bash
-git checkout claude/brave-archimedes-8ayg0p
-```
-
-```bash
-npm install
-```
-
-```bash
-npm start
-```
-
-### Step 5. Set it up in the app
-1. **Settings.** Paste your Claude API key and click **Save keys**.
-2. **Settings.** Click **Download free speech model**. This is a one-time 310 MB download.
-3. **Library.** Click **Import my Claude chats (.zip)** and pick the export from Step 2.
-4. **Library.** Click **Add my Claude Code notes**. Then click **Add a folder** for your Google Drive or Documents folders.
-5. **Library, Prep packs.** Type "spacex" in the filter, check the chats you want, name it "SpaceX interview" and save. Make another pack for internship prep and one for sales.
-6. **Library, Test your library.** Type a question an interviewer might ask. Check that the right chat shows up.
-7. **My background.** Click **Add files** for your resume and project spec PDFs.
-
-### Step 5b. Fill in My facts and My voice (the most important step)
-1. **My facts.** Click **Draft it from my library**. Read the draft. Fix every wrong number. Click **Save fact sheet**. Without this, answers are generic.
-2. **My voice.** Pick a question, click **Start recording**, and answer out loud like a real interview. Fix any misheard words, then **Save this sample**. Do 3 to 5.
-3. **Settings.** Pick **Deepgram** for speech-to-text in interviews. It hears technical words better, and the Key terms line of your fact sheet tells it which words to expect.
-
-### Step 6. Practice before a real call
-1. Put on headphones.
-2. Pick a pack at the top, like "SpaceX interview".
-3. Open a YouTube interview video or a test Zoom with a friend. Click **Start call**.
-4. When a question is asked, tap **Right Ctrl** or click the **AI** button.
-5. Share your screen in a test Zoom and check that the captions don't show. Share a **window**, not your whole screen.
+### For developers
+Run from source with `npm install` then `npm start`. New installers are built by GitHub Actions when a version tag like `v0.3.0` is pushed.
 
 ## Build plan
 
@@ -116,8 +92,8 @@ npm start
 | 9 | 0.2: headline + script answers, number check, heard line, offline backup, fact sheet, voice samples, Deepgram key terms | Built, tested here with a fake Claude server |
 | 9b | 0.2: silent clicker on iPhone or iPad | Next |
 | 9c | Move free speech-to-text off the main thread | Next |
-| 9d | Groq as a free backup when Claude is down | Not started |
-| 10 | Windows installer (`npm run dist`) | Set up, not tested |
+| 10 | 0.3: Claude, Gemini, ChatGPT and Groq; practice arena; backup AI; setup guide; light warm redesign; Windows installer with auto-update | Built, tested here with fake AI servers |
+| 11 | 0.3: silent clicker on iPhone or iPad | Next |
 
 See [docs/PLAN.md](docs/PLAN.md) for the research and test results.
 
