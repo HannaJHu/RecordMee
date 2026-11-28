@@ -1,14 +1,12 @@
 # Builds the Windows installer (RecordMee-Setup-x.y.z.exe) on GitHub's Windows computers
-# and attaches it to a GitHub Release named after the version in package.json.
-# It runs when package.json changes (a new version) on a pushed branch, when a version tag is pushed,
-# or when started by hand from the Actions tab.
+# and attaches it to a GitHub Release named after the version in package.json (for example v0.3.0).
+# It runs when package.json or this file changes on a pushed branch, or when started by hand from the Actions tab.
 name: Build Windows installer
 
 on:
   push:
     branches: ['main', 'claude/**']
-    paths: ['package.json']
-    tags: ['v*']
+    paths: ['package.json', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -17,6 +15,9 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +26,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Build and publish the installer
-        run: npx electron-builder --win --publish always
+      - name: Build the installer
+        run: npx electron-builder --win --publish never
+      - name: Make the release and upload the installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --target "$GITHUB_SHA" --title "RecordMee ${V#v}" --notes "Download RecordMee-Setup-${V#v}.exe below and double-click it."
+          gh release upload "$V" dist/RecordMee-Setup-*.exe dist/RecordMee-Setup-*.exe.blockmap dist/latest.yml --clobber
