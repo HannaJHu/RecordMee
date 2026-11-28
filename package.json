@@ -45,7 +45,8 @@
       {
         "provider": "github",
         "owner": "HannaJHu",
-        "repo": "RecordMee"
+        "repo": "RecordMee",
+        "releaseType": "release"
       }
     ],
     "nsis": {

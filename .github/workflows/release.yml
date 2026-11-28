@@ -1,9 +1,13 @@
 # Builds the Windows installer (RecordMee-Setup-x.y.z.exe) on GitHub's Windows computers
-# and attaches it to a GitHub Release. It runs when a version tag like v0.3.0 is pushed.
+# and attaches it to a GitHub Release named after the version in package.json.
+# It runs when package.json changes (a new version) on a pushed branch, when a version tag is pushed,
+# or when started by hand from the Actions tab.
 name: Build Windows installer
 
 on:
   push:
+    branches: ['main', 'claude/**']
+    paths: ['package.json']
     tags: ['v*']
   workflow_dispatch:
 
