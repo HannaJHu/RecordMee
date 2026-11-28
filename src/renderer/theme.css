@@ -191,3 +191,40 @@ a { color: var(--sky); }
 .badge.ai { background: var(--lilac); color: #1f6fae; }
 
 .pagetabs[hidden] { display: none; }
+
+/* ---------- 0.5.1: Home like Wispr Flow, icons, dark mode ---------- */
+aside nav button { gap: 10px; }
+aside nav button .ico { width: 18px; height: 18px; flex: none; opacity: .85; }
+aside nav button span { flex: none; }
+.homegrid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 14px; align-items: start; }
+.homemain .card:first-child, .homeside .card:first-child { margin-top: 0; }
+@media (max-width: 1050px) { .homegrid { grid-template-columns: 1fr; } }
+.hero { position: relative; }
+.iconbtn { position: absolute; top: 8px; right: 10px; border: none; background: transparent; font-size: 20px; color: var(--muted); padding: 2px 8px; }
+.cardhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.uplist .up { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--line); }
+.uplist .up:first-child { border-top: none; }
+.uplist .bar2 { width: 4px; align-self: stretch; border-radius: 4px; background: var(--sky); }
+.uplist .ava { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font: 600 15px var(--serif); flex: none; }
+.uplist .grow { flex: 1; min-width: 0; }
+.uplist .t { font-weight: 600; } .uplist .s { color: var(--muted); font-size: 12px; }
+.recent .item { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); color: var(--text); }
+.recent .item:first-child { border-top: none; }
+.recent .when { color: var(--muted); font-size: 12px; }
+.recent .what b { display: block; font-weight: 600; }
+.recent .what span { color: var(--muted); font-size: 13px; }
+.stats { display: grid; gap: 14px; }
+.stat b { font: 500 30px/1.1 var(--serif); display: block; }
+.stat span { color: var(--muted); }
+.statline { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); font-size: 13px; }
+.statline b { color: var(--text); }
+
+/* Dark mode: same purple and sky blue, on deep navy */
+:root[data-theme="dark"] {
+  --bg: #12151f; --side: #171b28; --card: #1c2131; --line: #2b3247; --text: #e8ebf3; --muted: #9aa3bb;
+  --accent: #8b77ee; --accent-soft: #2a2550; --lilac: #1d2c3d; --sky: #6cb8f2; --mark: #23405a;
+  --good: #5cc48d; --good-soft: #193526; --warn: #e5b45c; --warn-soft: #3a2f17;
+  --shadow: 0 1px 2px rgba(0,0,0,.3);
+}
+:root[data-theme="dark"] input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+:root[data-theme="dark"] select, :root[data-theme="dark"] textarea { background: #151927; color: var(--text); }

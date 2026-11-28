@@ -1,0 +1,61 @@
+// Your speaking stats for the Home screen, from practice tries (interviews.json) and real calls (calls/*.json).
+// Everything is read from files on this laptop. Nothing is sent anywhere.
+const fs = require('fs');
+const path = require('path');
+
+const day = (iso) => String(iso || '').slice(0, 10);
+const words = (t) => (String(t || '').match(/\b[\w']+\b/g) || []).length;
+
+function readCalls(dir) {
+  const out = [];
+  let files = []; try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return out; }
+  for (const f of files) {
+    try { out.push(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))); } catch { /* skip a broken file */ }
+  }
+  return out;
+}
+
+// Days in a row with any practice or call, counting back from today (or yesterday, if nothing yet today).
+function streak(days, today = new Date()) {
+  const set = new Set(days);
+  const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  if (!set.has(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() - 1);
+  let n = 0;
+  while (set.has(d.toISOString().slice(0, 10))) { n++; d.setUTCDate(d.getUTCDate() - 1); }
+  return n;
+}
+
+function summary({ interviews, callsDir, fillerWords = [], today }) {
+  const activity = []; let totalWords = 0; let speakSeconds = 0; let fillers = 0; const days = [];
+  const fillerRe = fillerWords.length ? new RegExp(`\\b(${fillerWords.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'gi') : null;
+
+  for (const iv of interviews.interviews || []) {
+    for (const q of iv.questions || []) {
+      for (const a of q.attempts || []) {
+        const w = words(a.transcript);
+        totalWords += w; speakSeconds += a.seconds || 0; days.push(day(a.at));
+        if (fillerRe) fillers += (String(a.transcript).match(fillerRe) || []).length;
+        activity.push({ kind: 'practice', at: a.at, title: q.text, detail: `${iv.company} · ${Math.round(a.seconds || 0)} s${a.fix ? ` · Fix: ${a.fix}` : ''}` });
+      }
+    }
+  }
+  for (const c of readCalls(callsDir)) {
+    const s = c.stats || {};
+    totalWords += s.totalWords || 0; speakSeconds += (s.talkMs?.me || 0) / 1000; days.push(day(c.startedAt));
+    fillers += s.fillerTotal || 0;
+    activity.push({ kind: 'call', at: c.startedAt, title: c.mode === 'interview-practice' ? 'Interview call' : 'Call', detail: `${s.totalWords || 0} words you said${s.fillerTotal ? ` · ${s.fillerTotal} filler words` : ''}` });
+  }
+  activity.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const kept = (interviews.interviews || []).reduce((n, iv) => n + iv.questions.filter((q) => q.answer?.approved).length, 0);
+  return {
+    totalWords,
+    wpm: speakSeconds > 20 ? Math.round(totalWords / (speakSeconds / 60)) : 0,
+    fillersPer100: totalWords ? Math.round((fillers / totalWords) * 1000) / 10 : 0,
+    streak: streak(days.filter(Boolean), today),
+    practiceTries: activity.filter((a) => a.kind === 'practice').length,
+    answersKept: kept,
+    recent: activity.slice(0, 8),
+  };
+}
+
+module.exports = { summary, streak };

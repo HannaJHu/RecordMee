@@ -163,8 +163,12 @@ function geminiUrl(model, kind) {
     : `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
 }
 async function streamGemini({ key, kind = 'studio', model, system, user, maxTokens, onText, signal }) {
-  const generationConfig = { maxOutputTokens: maxTokens };
-  if (/flash/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 }; // no thinking = fastest on Flash
+  // Gemini 3 models can't turn thinking off; "minimal" is their fastest setting and needs more room.
+  // Gemini 2.5 Flash turns thinking off with a budget of 0.
+  const gen3 = /^gemini-([3-9]|\d{2})/.test(model);
+  const generationConfig = { maxOutputTokens: gen3 ? maxTokens + 1500 : maxTokens };
+  if (gen3) generationConfig.thinkingConfig = { thinkingLevel: /flash/.test(model) ? 'minimal' : 'low' };
+  else if (/flash/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
   const res = await fetch(geminiUrl(model, kind), {
     method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig }),
@@ -192,15 +196,27 @@ async function streamGroq({ key, model, system, user, maxTokens, onText, signal,
 }
 
 // Streams from whichever provider owns the model. keys: { claude, openai, gemini, groq }, geminiKind: 'vertex' | 'studio'.
-async function stream({ model, keys, geminiKind, system, user, maxTokens = 400, onText = () => {}, signal }) {
+async function stream({ model, keys, geminiKind, system, user, maxTokens = 400, onText = () => {}, signal, timeoutMs = 25000 }) {
   const p = providerOf(model);
   const key = keys[p];
   if (!key) throw new Error(`No ${CATALOG[p].name} key yet. Add it in Settings.`);
-  const args = { key, model, system, user, maxTokens, onText, signal };
-  if (p === 'claude') return streamClaude(args);
-  if (p === 'openai') return streamOpenAI(args);
-  if (p === 'gemini') return streamGemini({ ...args, kind: geminiKind });
-  return streamGroq(args);
+  // Never wait forever: if no text arrives in time, stop and say the AI is busy.
+  const ctrl = new AbortController();
+  const stopAll = () => ctrl.abort();
+  if (signal) { if (signal.aborted) stopAll(); else signal.addEventListener('abort', stopAll, { once: true }); }
+  let timedOut = false; let gotText = false;
+  const timer = setTimeout(() => { if (!gotText) { timedOut = true; ctrl.abort(); } }, timeoutMs);
+  const args = { key, model, system, user, maxTokens, signal: ctrl.signal, onText: (t) => { gotText = true; onText(t); } };
+  const name = { claude: 'Claude', openai: 'OpenAI', gemini: 'Gemini', groq: 'Groq' }[p];
+  try {
+    if (p === 'claude') return await streamClaude(args);
+    if (p === 'openai') return await streamOpenAI(args);
+    if (p === 'gemini') return await streamGemini({ ...args, kind: geminiKind });
+    return await streamGroq(args);
+  } catch (e) {
+    if (timedOut) throw new Error(`${name} error 503: no answer after ${Math.round(timeoutMs / 1000)} seconds (busy)`);
+    throw e;
+  } finally { clearTimeout(timer); if (signal) signal.removeEventListener('abort', stopAll); }
 }
 
 // Plain names for the screen, with free or paid, so nobody has to read model codes.

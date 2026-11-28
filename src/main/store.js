@@ -26,6 +26,7 @@ const DEFAULTS = {
   liveModels: {},                  // { provider: [models your key can use] }, checked with each service
   retiredModels: [],               // models a service said are gone; never offered again
   arenaWins: {},                   // { model: number of times you picked it }
+  theme: 'light',                 // 'light' | 'dark'
   setupDone: false,                // the setup guide was finished or skipped
   triggerRightCtrl: true,     // tap Right Ctrl alone (needs uiohook-napi)
   triggerMouseButton: 0,      // 0 = off, 4 or 5 = mouse side button, 3 = middle

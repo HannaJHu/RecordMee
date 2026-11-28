@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('rm', {
   modelStatus: () => ipcRenderer.invoke('model:status'),
   downloadModel: () => ipcRenderer.invoke('model:download'),
   aiCatalog: () => ipcRenderer.invoke('ai:catalog'),
+  statsSummary: () => ipcRenderer.invoke('stats:summary'),
   iv: {
     state: () => ipcRenderer.invoke('iv:state'),
     save: (iv) => ipcRenderer.invoke('iv:save', iv),

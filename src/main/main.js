@@ -14,6 +14,7 @@ const providers = require('./providers');
 const updater = require('./updater');
 const { Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
+const stats = require('./stats');
 let interviews = null;
 const localstt = require('./localstt');
 const modelsRoot = () => path.join(app.getPath('userData'), 'models');
@@ -440,6 +441,7 @@ function setupIPC() {
     progress: Object.fromEntries(interviews.data.interviews.map((iv) => [iv.id, interviews.progress(iv.id)])) });
   const wrap = (fn) => async (...a) => { try { return { ok: true, ...(await fn(...a)) }; } catch (e) { return { ok: false, error: claude.friendlyError(e) }; } };
   ipcMain.handle('iv:state', () => ivState());
+  ipcMain.handle('stats:summary', () => stats.summary({ interviews: interviews.data, callsDir: path.join(app.getPath('userData'), 'calls'), fillerWords: settings.fillerWords }));
   ipcMain.handle('iv:save', (_e, iv) => { interviews.upsertInterview(iv); return ivState(); });
   ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });

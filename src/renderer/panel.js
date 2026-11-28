@@ -7,7 +7,7 @@ let factsDirty = false; // the fact sheet box has changes that are not saved yet
 // ---------- tabs ----------
 // Five pages in the sidebar. Some pages have a few parts, shown as tabs under the title.
 const GROUPS = {
-  home: { title: 'Home', tabs: [['home', 'Home']] },
+  home: { title: 'Welcome back!', tabs: [['home', 'Home']] },
   interview: { title: 'Interview prep', tabs: [['interview', 'Interview prep']] },
   live: { title: 'Live call', tabs: [['live', 'Live call'], ['report', 'Last call report']] },
   about: { title: 'About me', tabs: [['facts', 'Fact sheet'], ['voice', 'My voice'], ['library', 'My Claude chats'], ['background', 'Files and notes']] },
@@ -45,6 +45,8 @@ function fill(s) {
   $('triggerAccelerator').value = s.triggerAccelerator || '';
   $('panicAccelerator').value = s.panicAccelerator || '';
   $('dailyCapUSD').value = s.dailyCapUSD;
+  document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
+  $('themeBtn').textContent = s.theme === 'dark' ? '☀ Light mode' : '☾ Dark mode';
   $('liveAuto').checked = Boolean(s.alwaysAnswer); $('liveExpand').checked = Boolean(s.expandPoints); $('liveEcho').checked = s.echoFilter !== false;
   if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
   if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';
@@ -409,6 +411,7 @@ function readiness() {
   ];
 }
 function refreshHome() {
+  refreshHomeExtras();
   const items = readiness(); if (!items.length) return;
   $('readiness').innerHTML = items.map((x, i) => `<div class="step ${x.ok ? 'ok' : x.optional ? '' : 'todo'}"><span class="icon">${x.ok ? '✓' : i + 1}</span>
     <span class="grow"><b>${esc(x.title)}${x.optional ? ' <span class="muted small">(optional)</span>' : ''}</b><span class="muted small">${esc(x.text)}</span></span>
@@ -501,3 +504,35 @@ function showUpdate(u) {
 $('updateCheck').addEventListener('click', async () => { $('updateState').textContent = 'Checking for updates...'; showUpdate(await api.updateCheck()); });
 $('updateInstall').addEventListener('click', async () => { $('updateState').textContent = 'Restarting to update...'; await api.updateInstall(); });
 api.updateState().then(showUpdate);
+
+// ---------- Home: upcoming interviews, recent activity, stats (like Wispr Flow's home) ----------
+let upMode = 'upcoming';
+const ago = (iso) => {
+  const d = new Date(iso); if (Number.isNaN(+d)) return '';
+  const days = Math.floor((Date.now() - d) / 86400000);
+  return days <= 0 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : days === 1 ? 'Yesterday' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+};
+async function refreshHomeExtras() {
+  const [st, iv] = await Promise.all([api.statsSummary(), api.iv.state()]);
+  $('stWords').textContent = st.totalWords.toLocaleString(); $('stWpm').textContent = st.wpm || '-';
+  $('stStreak').textContent = st.streak; $('stFillers').textContent = st.fillersPer100; $('stKept').textContent = st.answersKept; $('stKeptWord').textContent = st.answersKept === 1 ? 'answer' : 'answers';
+  // Upcoming = interviews you're still preparing. Past = ones where every question has a kept answer.
+  const done = (x) => x.questions.length && x.questions.every((q) => q.answer?.approved);
+  const list = iv.interviews.filter((x) => (upMode === 'past' ? done(x) : !done(x)));
+  $('upList').innerHTML = list.length ? list.map((x) => {
+    const p = iv.progress[x.id] || {};
+    return `<div class="up"><span class="bar2"></span><span class="ava">${esc(x.company[0] || '?')}</span>
+      <span class="grow"><div class="t">${esc(x.company)}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${esc(iv.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready · ${p.tries || 0} practice tries</div></span>
+      <button class="ghost" data-open="${x.id}">${upMode === 'past' ? 'Review' : 'Practice'}</button></div>`;
+  }).join('') : `<p class="muted">${upMode === 'past' ? 'No finished interviews yet.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
+  $('upList').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.open); showTab('interview'); window.IV && window.IV.reload(); }));
+  $('recentList').innerHTML = st.recent.length ? st.recent.map((r) => `<div class="item"><span class="when">${esc(ago(r.at))}</span><span class="what"><b>${r.kind === 'practice' ? 'Practiced: ' : ''}${esc(r.title)}</b><span>${esc(r.detail)}</span></span></div>`).join('')
+    : 'Nothing yet. Practice a question or start a call.';
+}
+document.querySelectorAll('#upSeg button').forEach((b) => b.addEventListener('click', () => {
+  upMode = b.dataset.up; document.querySelectorAll('#upSeg button').forEach((x) => x.classList.toggle('on', x === b)); refreshHomeExtras();
+}));
+$('homeNewIv').addEventListener('click', () => { showTab('interview'); window.IV && window.IV.startNew(); });
+try { if (localStorage.getItem('rmTipHidden') === '1') $('homeTip').hidden = true; } catch { /* ignore */ }
+$('tipClose').addEventListener('click', () => { $('homeTip').hidden = true; try { localStorage.setItem('rmTipHidden', '1'); } catch { /* ignore */ } });
+$('themeBtn').addEventListener('click', () => save({ theme: (S && S.theme === 'dark') ? 'light' : 'dark' }));

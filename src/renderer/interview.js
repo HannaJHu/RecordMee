@@ -244,5 +244,10 @@
     $('ivCreate').textContent = 'Save details'; render();
   });
 
+  // Used by the Home screen: open an interview, or start a new one.
+  window.IV = {
+    reload: () => api.iv.state().then(render),
+    startNew: () => { ST.activeInterview = ''; editing = false; $('ivCreate').textContent = 'Start practicing'; render(); $('ivCompany').focus(); },
+  };
   api.iv.state().then(render);
 })();

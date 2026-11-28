@@ -91,3 +91,21 @@ test('a retired model gets a clear message', () => {
   const { friendlyError } = require('../src/main/claude');
   assert.match(friendlyError(new Error('Gemini error 404: This model models/gemini-2.5-flash is no longer available to new users.')), /That Gemini model was retired/);
 });
+
+test('an AI that never answers times out with a clear message', async () => {
+  const f = await fakeServer(() => { /* never responds */ });
+  process.env.GROQ_BASE_URL = f.url;
+  const { stream } = require('../src/main/providers');
+  await assert.rejects(stream({ model: 'openai/gpt-oss-20b', keys: { groq: 'q' }, system: 'S', user: 'U', timeoutMs: 300 }), /Groq error 503: no answer after 0 seconds/);
+  f.server.closeAllConnections?.(); f.server.close();
+});
+
+test('Gemini 3 uses its fastest thinking level, not a zero budget', async () => {
+  const f = await fakeServer((req, res) => sse(res, [{ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }]));
+  process.env.GEMINI_BASE_URL = f.url;
+  const { stream } = require('../src/main/providers');
+  await stream({ model: 'gemini-3.8-flash', keys: { gemini: 'g' }, system: 'S', user: 'U', maxTokens: 100 });
+  assert.deepEqual(f.seen[0].body.generationConfig.thinkingConfig, { thinkingLevel: 'minimal' });
+  assert.equal(f.seen[0].body.generationConfig.maxOutputTokens, 1600);
+  f.server.close();
+});
