@@ -54,7 +54,10 @@ function applyShareHiding() {
 // System audio ("them") without a screen picker: pick the screen in code, return loopback audio.
 function setupLoopback() {
   session.defaultSession.setDisplayMediaRequestHandler((_req, callback) => {
-    desktopCapturer.getSources({ types: ['screen'] }).then((sources) => callback({ video: sources[0], audio: 'loopback' }));
+    // If no screen is found, say no (an empty answer) instead of leaving the request hanging.
+    desktopCapturer.getSources({ types: ['screen'] })
+      .then((sources) => callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}))
+      .catch(() => callback({}));
   });
 }
 
@@ -76,6 +79,7 @@ const overCap = () => settings.dailyCapUSD > 0 && spend() >= settings.dailyCapUS
 
 function startCall() {
   if (call) return { ok: true };
+  if (voice) return { ok: false, error: 'Stop the sample recording on the "My voice" tab first.' };
   const local = settings.sttEngine === 'local';
   if (local && !localstt.modelReady(modelsRoot())) return { ok: false, error: 'Download the free speech model in Settings first (one time, about 310 MB).' };
   const dgKey = local ? '' : store.getKey('deepgram');
@@ -103,7 +107,10 @@ function startCall() {
         ? new localstt.LocalStream({ root: modelsRoot(), speaker, onSegment, onStatus })
         : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus, keyterms: keyterms() });
     }
-  } catch (e) { call = null; return { ok: false, error: `Speech-to-text could not start: ${e.message}` }; }
+  } catch (e) {
+    for (const s of Object.values(call.streams)) s.close(); // don't leave the first one open
+    call = null; return { ok: false, error: `Speech-to-text could not start: ${e.message}` };
+  }
   send(panel, 'capture', { start: true });
   // Answers without a fact sheet are generic. Say so up front.
   const warning = (settings.factSheet || '').trim().length < 200
@@ -121,6 +128,11 @@ async function stopCall() {
   if (!transcript) return;
   const stats = ended.counter.snapshot(15);
   const record = { startedAt: new Date(ended.startedAt).toISOString(), mode: settings.mode, transcript, stats, coachLog: ended.coachLog };
+  const dir = path.join(app.getPath('userData'), 'calls');
+  const file = path.join(dir, `${record.startedAt.replace(/[:.]/g, '-')}.json`);
+  // Save the transcript right away, so closing the app while the report is written doesn't lose the call.
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(record, null, 2));
   let text = '';
   if (settings.coachReport && store.hasKey('anthropic')) {
     send(panel, 'report', { loading: true });
@@ -128,9 +140,6 @@ async function stopCall() {
     catch (e) { text = `Could not make the report: ${e.message}`; }
   }
   record.report = text;
-  const dir = path.join(app.getPath('userData'), 'calls');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${record.startedAt.replace(/[:.]/g, '-')}.json`);
   fs.writeFileSync(file, JSON.stringify(record, null, 2));
   send(panel, 'report', { text, stats, file });
 }
@@ -154,7 +163,7 @@ async function onTurn(turn) {
     if (q === 'maybe' && store.hasKey('anthropic')) {
       try { q = (await claude.isQuestionLLM({ apiKey: store.getKey('anthropic'), settings, text: turn.text })) ? 'yes' : 'no'; } catch { q = 'no'; }
     }
-    if (q === 'yes') askAnswer('auto');
+    if (q === 'yes' && call) askAnswer('auto'); // the call may have ended while Claude was deciding
   }
 }
 
@@ -195,7 +204,8 @@ async function askAnswer(source) {
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
   });
   const [h, b] = await Promise.allSettled([head, body]);
-  if (ctrl.signal.aborted) return;
+  // Stopped. If the call ended (not a newer answer), clear the "thinking..." state on screen.
+  if (ctrl.signal.aborted) { if (!call) both('answer', { state: 'clear' }); return; }
   if (call && call.answering === ctrl) call.answering = null;
 
   if (h.status === 'rejected' && b.status === 'rejected') {
@@ -299,6 +309,7 @@ function setupIPC() {
   // ---------- My voice: record a sample answer out loud ----------
   ipcMain.handle('voice:start', () => {
     if (call) return { ok: false, error: 'End the call before recording a sample.' };
+    if (voice) { voice.stream.close(); voice = null; } // a second click before the first finished
     const dgKey = store.getKey('deepgram');
     const useLocal = !dgKey;
     if (useLocal && !localstt.modelReady(modelsRoot())) return { ok: false, error: 'Add a Deepgram key or download the free speech model first.' };
@@ -316,8 +327,8 @@ function setupIPC() {
   ipcMain.handle('voice:stop', async () => {
     if (!voice) return { text: '' };
     const v = voice; voice = null;
+    v.stream.close(); // asks Deepgram to send its last words now
     await new Promise((r) => setTimeout(r, 900)); // let the last words arrive
-    v.stream.close();
     return { text: v.text() };
   });
 
@@ -338,13 +349,25 @@ function setupIPC() {
   });
   ipcMain.on('trigger', () => askAnswer('button'));
   ipcMain.on('overlay:mouse', (_e, inside) => overlay?.setIgnoreMouseEvents(!inside, { forward: true }));
-  ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); send(panel, 'settings', settings); });
+  ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); });
   ipcMain.on('overlay:dismiss', () => both('answer', { state: 'clear' }));
 }
 
 if (process.platform === 'win32') app.setAppUserModelId('com.recordmee.app'); // taskbar shows the RecordMee icon
 
+// Only one copy of the app. A second double-click shows the first window instead of a second overlay.
+const firstCopy = app.requestSingleInstanceLock();
+if (!firstCopy) app.quit();
+app.on('second-instance', () => { if (panel && !panel.isDestroyed()) { if (panel.isMinimized()) panel.restore(); panel.focus(); } });
+
+// The windows only show our own pages. A dropped file or a link can't load another page or open a window.
+app.on('web-contents-created', (_e, wc) => {
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e) => e.preventDefault());
+});
+
 app.whenReady().then(() => {
+  if (!firstCopy) return;
   settings = store.getSettings();
   library = new Library(path.join(app.getPath('userData'), 'library'));
   setupLoopback(); setupIPC(); createWindows(); setupTriggers();

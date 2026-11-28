@@ -28,23 +28,42 @@ function modelReady(root) {
 // Downloads the model once (about 310 MB), unpacks it with the tar tool built into Windows 10+, checks fingerprints.
 async function downloadModel(root, onProgress) {
   fs.mkdirSync(root, { recursive: true });
-  const archive = path.join(root, `${MODEL.name}.tar.bz2`);
-  const res = await fetch(MODEL.url);
-  if (!res.ok) throw new Error(`Download failed (${res.status})`);
-  const total = Number(res.headers.get('content-length')) || MODEL.sizeMB * 1e6;
-  const out = fs.createWriteStream(archive); let got = 0;
-  for await (const chunk of res.body) {
-    got += chunk.length; out.write(chunk);
-    onProgress?.({ stage: 'download', pct: Math.round((got / total) * 100) });
-  }
-  await new Promise((r) => out.end(r));
-  onProgress?.({ stage: 'unpack', pct: 100 });
-  const wanted = Object.keys(MODEL.files).map((f) => `${MODEL.name}/${f}`);
-  await new Promise((resolve, reject) => execFile('tar', ['-xjf', archive, '-C', root, ...wanted], (err) => (err ? reject(err) : resolve())));
-  fs.unlinkSync(archive);
-  for (const [f, hash] of Object.entries(MODEL.files)) {
-    const p = path.join(modelDir(root), f);
-    if (!fs.existsSync(p) || sha256(p) !== hash) { if (fs.existsSync(p)) fs.unlinkSync(p); throw new Error(`Model file ${f} did not match its fingerprint.`); }
+  const archiveName = `${MODEL.name}.tar.bz2`;
+  const archive = path.join(root, archiveName);
+  let out = null;
+  try {
+    const res = await fetch(MODEL.url);
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const total = Number(res.headers.get('content-length')) || MODEL.sizeMB * 1e6;
+    out = fs.createWriteStream(archive); let got = 0;
+    let writeError = null; out.on('error', (e) => { writeError = e; }); // e.g. disk full. Without this the app would crash.
+    for await (const chunk of res.body) {
+      if (writeError) throw writeError;
+      got += chunk.length;
+      // Wait when the disk is slower than the download, so 310 MB doesn't pile up in memory.
+      if (!out.write(chunk)) await new Promise((r) => { out.once('drain', r); out.once('error', r); });
+      onProgress?.({ stage: 'download', pct: Math.round((got / total) * 100) });
+    }
+    await new Promise((r) => { out.once('error', r); out.end(r); });
+    if (writeError) throw writeError;
+    onProgress?.({ stage: 'unpack', pct: 100 });
+    const wanted = Object.keys(MODEL.files).map((f) => `${MODEL.name}/${f}`);
+    // On Windows use the tar built into Windows, not one from Git that reads "C:" as a network address.
+    // Running inside the folder with a short file name avoids drive letters altogether.
+    const sysTar = process.platform === 'win32' && path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    const tar = sysTar && fs.existsSync(sysTar) ? sysTar : 'tar';
+    await new Promise((resolve, reject) => execFile(tar, ['-xjf', archiveName, ...wanted], { cwd: root }, (err) => (err ? reject(err) : resolve())));
+    for (const [f, hash] of Object.entries(MODEL.files)) {
+      const p = path.join(modelDir(root), f);
+      if (!fs.existsSync(p) || sha256(p) !== hash) throw new Error(`Model file ${f} did not match its fingerprint.`);
+    }
+  } catch (e) {
+    out?.destroy(); // close the file so Windows lets us delete it
+    // Remove half-done files, so the app never thinks a broken model is ready.
+    fs.rmSync(modelDir(root), { recursive: true, force: true });
+    throw e;
+  } finally {
+    try { fs.rmSync(archive, { force: true }); } catch { /* still in use; it is replaced next time */ }
   }
   onProgress?.({ stage: 'done', pct: 100 });
 }

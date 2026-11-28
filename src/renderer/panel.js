@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const api = window.rm;
 let S = null; let inCall = false;
+let factsDirty = false; // the fact sheet box has changes that are not saved yet
 
 // ---------- tabs ----------
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -41,7 +42,7 @@ function fill(s) {
 const save = (patch) => api.saveSettings(patch).then(fill);
 
 CHECKS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).checked })));
-SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value })));
+SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value }).then(() => { if (k === 'sttEngine') refreshKeys(); })));
 $('triggerMouseButton').addEventListener('change', () => save({ triggerMouseButton: Number($('triggerMouseButton').value) }));
 $('keyterms').addEventListener('change', () => save({ keyterms: $('keyterms').value }));
 $('dailyCapUSD').addEventListener('change', () => save({ dailyCapUSD: Number($('dailyCapUSD').value) || 0 }));
@@ -128,6 +129,7 @@ $('consentGo').addEventListener('click', async () => {
   const r = await api.startCall();
   if (!r.ok) { warn(r.error); showTab('settings'); return; }
   warn(r.warning || '');
+  interim.me = null; interim.them = null; // lines from the last call are gone
   $('transcript').innerHTML = '';
   $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
 });
@@ -144,7 +146,7 @@ api.onCapture(async (c) => {
     try {
       await Capture.start((sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`));
       setLive(true);
-    } catch (e) { warn(`Could not capture audio: ${e.message}`); await api.stopCall(); setLive(false); }
+    } catch (e) { Capture.stop(); warn(`Could not capture audio: ${e.message}`); await api.stopCall(); setLive(false); }
   }
   if (c.stop) { Capture.stop(); setLive(false); }
 });
@@ -174,11 +176,18 @@ api.onStats((s) => {
   $('spend').textContent = `This call about $${s.spendUSD.toFixed(3)}`;
 });
 
-let answerText = '';
+// The answer comes in two parts: a headline (fast model) and the script below it (smart model).
+let headText = ''; let bodyText = '';
+const showAnswer = (extra = '') => { $('answer').textContent = `${headText}${bodyText ? `\n\n${bodyText}` : ''}${extra}` || '...'; };
 api.onAnswer((a) => {
-  if (a.state === 'start') { answerText = ''; $('answer').textContent = '...'; }
-  if (a.state === 'delta') { answerText += a.text; $('answer').textContent = answerText; }
-  if (a.state === 'done') $('answer').textContent = `${a.text}\n\n(first word in ${(a.firstMs / 1000).toFixed(1)}s)`;
+  if (a.state === 'start') { headText = ''; bodyText = ''; $('answer').textContent = a.heard ? `Heard: ${a.heard}\n\n...` : '...'; }
+  if (a.state === 'head') { headText += a.text; showAnswer(); }
+  if (a.state === 'body') { bodyText += a.text; showAnswer(); }
+  if (a.state === 'done') {
+    const check = a.unchecked && a.unchecked.length ? `\nCheck these numbers: ${a.unchecked.join(', ')}` : '';
+    showAnswer(`\n\n(first word in ${(a.firstMs / 1000).toFixed(1)}s)${check}${a.partial ? `\n${a.partial}` : ''}`);
+  }
+  if (a.state === 'fallback') $('answer').textContent = `${a.text ? `From your notes: ${a.text}` : 'Nothing in your notes matches.'}\n\n(${a.reason || 'offline'})`;
   if (a.state === 'error') $('answer').textContent = a.text;
 });
 
@@ -293,7 +302,6 @@ $('dlModel').addEventListener('click', async () => {
 modelState();
 
 // ---------- my facts ----------
-let factsDirty = false;
 $('factSheet').addEventListener('input', () => { factsDirty = true; $('factsSaved').textContent = 'Not saved yet'; });
 $('saveFacts').addEventListener('click', async () => {
   factsDirty = false; await save({ factSheet: $('factSheet').value });
@@ -322,7 +330,7 @@ $('vRec').addEventListener('click', async () => {
     const r = await api.voiceStart();
     if (!r.ok) { warn(r.error); return; }
     try { await Capture.start((sp, lv) => $('lvMe').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`), { micOnly: true }); }
-    catch (e) { warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
+    catch (e) { Capture.stop(); warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
     recording = true; $('vText').value = ''; $('vRec').textContent = 'Stop recording'; $('vState').textContent = 'Listening. Answer like you would in a real interview.';
   } else {
     Capture.stop(); recording = false; $('vRec').textContent = 'Start recording'; $('vState').textContent = 'Finishing...';

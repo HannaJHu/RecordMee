@@ -20,6 +20,7 @@ const Capture = {
 
   // micOnly: for recording a sample answer (no system audio needed).
   async start(onLevel, { micOnly = false } = {}) {
+    if (this.ctx) this.stop(); // never leave an old mic or audio context running
     this.ctx = new AudioContext({ sampleRate: 16000 });
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
     await this.ctx.audioWorklet.addModule(url);

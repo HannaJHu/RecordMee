@@ -27,10 +27,14 @@ class DeepgramStream {
       this.keepAlive = setInterval(() => this.safeSend(JSON.stringify({ type: 'KeepAlive' })), 8000);
     });
     this.ws.on('message', (raw) => this.handle(raw));
-    this.ws.on('error', (e) => this.onStatus?.(this.speaker, `error: ${e.message}`));
+    this.ws.on('error', (e) => {
+      // A rejected key will never work, so stop trying instead of reconnecting every second.
+      if (/\b(401|403)\b/.test(e.message)) { this.fatal = true; this.onStatus?.(this.speaker, 'error: Deepgram rejected the key. Check it in Settings.'); return; }
+      this.onStatus?.(this.speaker, `error: ${e.message}`);
+    });
     this.ws.on('close', (code) => {
       clearInterval(this.keepAlive);
-      if (!this.closed) { this.onStatus?.(this.speaker, `reconnecting (${code})`); setTimeout(() => !this.closed && this.open(), 1000); }
+      if (!this.closed && !this.fatal) { this.onStatus?.(this.speaker, `reconnecting (${code})`); setTimeout(() => !this.closed && this.open(), 1000); }
     });
   }
 
