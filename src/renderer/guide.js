@@ -65,17 +65,21 @@
       title: 'Bring in your Claude chats',
       html: () => `<p class="lead">This is how RecordMee learns about you, like your SpaceX prep and your projects.</p>
         <ol><li>On claude.ai in a web browser, open <b>Settings</b>, then <b>Privacy</b>, then <b>Export data</b>.</li>
-        <li>You get an email with a download link. Download the .zip file. <b>Don't open or unzip it.</b></li>
-        <li>Click the button below and pick that .zip file.</li></ol>
-        <div class="row"><button id="gImport" class="primary">Import my Claude chats (.zip)</button><span id="gMsgI" class="muted"></span></div>
+        <li>You get an email with a download link. Download the .zip file. If there are several (000, 001 ...), download them all.</li>
+        <li>Click the first button and pick the .zip file. If there are several, hold <b>Ctrl</b> and click each one.</li>
+        <li>Already unzipped it? Click the second button and pick that folder instead.</li></ol>
+        <div class="row"><button id="gImport" class="primary">Import .zip files</button><button id="gImportFolder" class="ghost">Import an unzipped folder</button></div>
+        <p id="gMsgI" class="muted"></p>
         <p class="muted small">Email not here yet? Click "Skip for now". Home will remind you.</p>`,
       after: () => {
-        $('gImport').addEventListener('click', async () => {
-          $('gMsgI').textContent = 'Reading...';
-          const r = await api.lib.importExport();
-          $('gMsgI').textContent = r.canceled ? '' : r.ok ? `Imported ${r.chats} chats.` : r.error;
+        const run = async (kind) => {
+          $('gMsgI').textContent = 'Reading. Big exports can take a minute...'; $('gMsgI').className = 'muted';
+          const r = await api.lib.importExport(kind);
+          $('gMsgI').textContent = r.canceled ? '' : r.ok ? `Done. You now have ${r.chats} chats in your library.` : r.error;
           $('gMsgI').className = r.ok ? 'ok-msg' : 'muted';
-        });
+        };
+        $('gImport').addEventListener('click', () => run('files'));
+        $('gImportFolder').addEventListener('click', () => run('folder'));
       },
       next: async () => true,
     },

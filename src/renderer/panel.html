@@ -126,8 +126,9 @@
       <div class="card">
         <h2>Sources</h2>
         <p class="muted">Everything stays on this laptop. During a call, only the few pieces that match the question are sent to the AI.</p>
-        <div class="row"><button id="importExport" class="primary">Import my Claude chats (.zip)</button></div>
-        <p class="muted small">Get the .zip from claude.ai, Settings, Privacy, Export data. It arrives by email.</p>
+        <div class="row"><button id="importExport" class="primary">Import my Claude chats (.zip)</button><button id="importFolder" class="ghost">Import an unzipped folder</button></div>
+        <p class="muted small">Get the export from claude.ai, Settings, Privacy, Export data. It arrives by email. If it came as several .zip files, pick them all at once (hold Ctrl and click each one). Already unzipped it? Use "Import an unzipped folder" and pick that folder.</p>
+        <div id="importMsg" class="muted small"></div>
         <div class="row"><button id="addClaudeCode" class="ghost">Add my Claude Code notes</button><button id="addFolder" class="ghost">Add a folder</button></div>
         <p class="muted small">"Add a folder" works for Google Drive for desktop (G:), Documents, or any folder of .md, .txt, .csv or .json files.</p>
         <div id="libSummary" class="muted"></div>

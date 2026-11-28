@@ -26,28 +26,59 @@ class Library {
 
   // ---------- import the claude.ai export ----------
   // Accepts the downloaded .zip or the unzipped conversations.json.
-  importClaudeExport(file) {
-    let files = {};
-    if (file.toLowerCase().endsWith('.zip')) {
+  // Accepts what Claude sends you, however it is packed: one or more .zip files (conversations-000.zip,
+  // conversations-001.zip ...), .json files, or an unzipped folder. It looks inside every JSON file it finds
+  // and keeps anything that looks like chats, projects or memory. New imports add to what is already there.
+  importClaudeExport(paths) {
+    const list = Array.isArray(paths) ? paths : [paths];
+    const found = { files: 0, json: 0, names: [] };
+    const texts = [];
+    const take = (name, readText) => {
+      found.files++; if (found.names.length < 12) found.names.push(name);
+      if (/\.json$/i.test(name)) { found.json++; try { texts.push(readText()); } catch { /* unreadable */ } }
+    };
+    const fromZip = (zipPath, buffer) => {
       const AdmZip = require('adm-zip');
-      for (const e of new AdmZip(file).getEntries()) {
-        const name = path.basename(e.entryName);
-        if (['conversations.json', 'projects.json', 'memories.json'].includes(name)) files[name] = e.getData().toString('utf8');
+      for (const e of new AdmZip(buffer || zipPath).getEntries()) {
+        if (e.isDirectory) continue;
+        if (/\.zip$/i.test(e.entryName)) { fromZip(e.entryName, e.getData()); continue; } // a zip inside the zip
+        take(e.entryName, () => e.getData().toString('utf8'));
       }
-    } else {
-      const dir = path.dirname(file);
-      for (const name of ['conversations.json', 'projects.json', 'memories.json']) {
-        const p = path.join(dir, name); if (fs.existsSync(p)) files[name] = fs.readFileSync(p, 'utf8');
+    };
+    const fromFolder = (dir, depth = 0) => {
+      if (depth > 8) return;
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, ent.name);
+        if (ent.isDirectory()) fromFolder(p, depth + 1);
+        else if (/\.zip$/i.test(ent.name)) fromZip(p);
+        else take(path.relative(dir, p) || ent.name, () => fs.readFileSync(p, 'utf8'));
       }
+    };
+    for (const p of list) {
+      if (fs.statSync(p).isDirectory()) fromFolder(p);
+      else if (/\.zip$/i.test(p)) fromZip(p);
+      else take(path.basename(p), () => fs.readFileSync(p, 'utf8'));
     }
-    if (!files['conversations.json']) throw new Error('No conversations.json found. Pick the export .zip from Claude.');
 
-    const chats = parseConversations(JSON.parse(files['conversations.json']));
-    const notes = this.data.notes.filter((n) => n.source !== 'claude-export');
-    if (files['projects.json']) notes.push(...parseProjects(JSON.parse(files['projects.json'])));
-    if (files['memories.json']) notes.push(...parseMemories(JSON.parse(files['memories.json'])));
-    this.data.chats = chats; this.data.notes = notes; this.save();
-    return { chats: chats.length, notes: notes.filter((n) => n.source === 'claude-export').length };
+    const convs = []; const projects = []; const memories = [];
+    for (const t of texts) {
+      let j; try { j = JSON.parse(t.replace(/^﻿/, '')); } catch { continue; }
+      sortExportJson(j, convs, projects, memories);
+    }
+    if (!convs.length && !projects.length && !memories.length) {
+      throw new Error(found.json
+        ? `Looked in ${found.json} JSON files but found no chats. Files seen: ${found.names.join(', ')}`
+        : `No JSON files found. Files seen: ${found.names.join(', ') || 'none'}. Pick the .zip files Claude emailed you.`);
+    }
+
+    // Add to what is already imported. Same chat twice = keep the newest copy.
+    const byId = new Map(this.data.chats.map((c) => [c.uuid, c]));
+    for (const c of parseConversations(convs)) byId.set(c.uuid, c);
+    const chats = [...byId.values()].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const newNotes = [...parseProjects(projects), ...parseMemories(memories)];
+    const keep = this.data.notes.filter((n) => !newNotes.some((x) => x.id === n.id));
+    this.data.chats = chats; this.data.notes = [...keep, ...newNotes]; this.save();
+    return { chats: chats.length, added: convs.length, notes: this.data.notes.filter((n) => n.source === 'claude-export').length, files: found.files };
   }
 
   // ---------- folders ----------
@@ -137,6 +168,21 @@ class Library {
 }
 
 // ---------- parsing helpers ----------
+const isConversation = (o) => o && typeof o === 'object' && Array.isArray(o.chat_messages);
+const isProject = (o) => o && typeof o === 'object' && ('prompt_template' in o || Array.isArray(o.docs)) && !isConversation(o);
+const isMemory = (o) => o && typeof o === 'object' && ('conversations_memory' in o || 'project_memories' in o);
+
+// Puts one parsed JSON file into the right pile, whatever its file name.
+function sortExportJson(j, convs, projects, memories) {
+  const items = Array.isArray(j) ? j : [j];
+  for (const o of items) {
+    if (isConversation(o)) convs.push(o);
+    else if (isMemory(o)) memories.push(o);
+    else if (isProject(o)) projects.push(o);
+    else if (o && typeof o === 'object' && Array.isArray(o.conversations)) sortExportJson(o.conversations, convs, projects, memories);
+  }
+}
+
 function messageText(m) {
   if (Array.isArray(m.content) && m.content.length) {
     return m.content.filter((b) => b.type === 'text' && b.text).map((b) => b.text).join('\n');
@@ -186,4 +232,4 @@ function chunk(text) {
   return out;
 }
 
-module.exports = { Library, parseConversations, parseProjects, parseMemories, chunk };
+module.exports = { Library, parseConversations, parseProjects, parseMemories, chunk, sortExportJson };

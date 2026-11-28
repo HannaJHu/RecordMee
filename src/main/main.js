@@ -333,11 +333,14 @@ function setupIPC() {
   });
   // Library and prep packs
   ipcMain.handle('lib:catalog', () => library.catalog());
-  ipcMain.handle('lib:importExport', async () => {
-    const r = await dialog.showOpenDialog(panel, { title: 'Pick your Claude data export (.zip)', properties: ['openFile'],
-      filters: [{ name: 'Claude export', extensions: ['zip', 'json'] }] });
+  // kind 'files': pick one or more .zip or .json files. kind 'folder': pick an unzipped export folder.
+  ipcMain.handle('lib:importExport', async (_e, kind = 'files') => {
+    const r = kind === 'folder'
+      ? await dialog.showOpenDialog(panel, { title: 'Pick the folder you unzipped', properties: ['openDirectory'] })
+      : await dialog.showOpenDialog(panel, { title: 'Pick your Claude export files (you can pick several)', properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Claude export', extensions: ['zip', 'json'] }] });
     if (r.canceled) return { canceled: true };
-    try { return { ok: true, ...library.importClaudeExport(r.filePaths[0]) }; } catch (e) { return { ok: false, error: e.message }; }
+    try { return { ok: true, ...library.importClaudeExport(r.filePaths) }; } catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('lib:addFolder', async (_e, kind) => {
     if (kind === 'claude-code') {

@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('rm', {
   onVoice: on('voice'),
   lib: {
     catalog: () => ipcRenderer.invoke('lib:catalog'),
-    importExport: () => ipcRenderer.invoke('lib:importExport'),
+    importExport: (kind) => ipcRenderer.invoke('lib:importExport', kind),
     addFolder: (kind) => ipcRenderer.invoke('lib:addFolder', kind),
     removeFolder: (p) => ipcRenderer.invoke('lib:removeFolder', p),
     savePack: (pack) => ipcRenderer.invoke('lib:savePack', pack),

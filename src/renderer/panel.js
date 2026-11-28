@@ -280,12 +280,15 @@ $('savePack').addEventListener('click', async () => {
 $('deletePack').addEventListener('click', async () => { if ($('packPick').value) { showCatalog(await api.lib.deletePack($('packPick').value)); checked = new Set(); $('packName').value = ''; renderItems(); } });
 $('activePack').addEventListener('change', async () => showCatalog(await api.lib.setActive($('activePack').value)));
 
-$('importExport').addEventListener('click', async () => {
-  $('libSummary').textContent = 'Reading your export...';
-  const r = await api.lib.importExport();
+async function importChats(kind) {
+  $('importMsg').textContent = 'Reading your export. Big exports can take a minute...';
+  const r = await api.lib.importExport(kind);
+  $('importMsg').textContent = r.canceled ? '' : r.ok ? `Done. You now have ${r.chats} chats in your library.` : '';
   if (r.ok === false) warn(r.error);
-  showCatalog(await api.lib.catalog());
-});
+  showCatalog(await api.lib.catalog()); refreshHome();
+}
+$('importExport').addEventListener('click', () => importChats('files'));
+$('importFolder').addEventListener('click', () => importChats('folder'));
 $('addClaudeCode').addEventListener('click', async () => { const r = await api.lib.addFolder('claude-code'); if (r.ok === false) warn(r.error); showCatalog(await api.lib.catalog()); });
 $('addFolder').addEventListener('click', async () => { await api.lib.addFolder('folder'); showCatalog(await api.lib.catalog()); });
 
