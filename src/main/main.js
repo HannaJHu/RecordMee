@@ -261,9 +261,12 @@ async function askAnswer(source) {
 
   if (h.status === 'rejected' && b.status === 'rejected') {
     const reason = claude.friendlyError(h.reason);
-    // 1. Try the backup AI (for example free Gemini) for the whole answer.
-    const bm = settings.backupModel;
-    if (bm && keys[providers.providerOf(bm)] && ![settings.fastModel, settings.smartModel].includes(bm)) {
+    // 1. Try backups for the whole answer: your backup AI first, then any other AI you have a key for.
+    //    If one is busy or out of credit, the next one gets a turn.
+    const cat = liveCatalog();
+    const backups = [...new Set([settings.backupModel, ...Object.keys(cat).map((p) => cat[p].models[0])])]
+      .filter((m) => m && keys[providers.providerOf(m)] && ![settings.fastModel, settings.smartModel].includes(m));
+    for (const bm of backups) {
       both('answer', { state: 'backup', model: bm, reason });
       let all = '';
       try {
@@ -280,7 +283,10 @@ async function askAnswer(source) {
         const unchecked = claude.uncheckedNumbers(all, sourcesFor(notes, transcript));
         both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked, partial: `backup: ${providers.CATALOG[providers.providerOf(bm)].name}` });
         pushStats(); return;
-      } catch (e) { if (ctrl.signal.aborted) return; }
+      } catch (e) {
+        if (ctrl.signal.aborted) return;
+        if (all) break; // it already showed part of an answer; don't mix two answers on screen
+      }
     }
     // 2. No AI can be reached. Show the closest line from your own notes instead.
     const line = claude.fallbackLine(heard, settings.factSheet, notes);
@@ -352,6 +358,7 @@ function setupIPC() {
         } catch (e) {
           last = e;
           if (/404|not_found|no longer available|does not exist|model_not_found/i.test(String(e.message))) { retired.add(model); continue; }
+          if (/503|529|high demand|UNAVAILABLE|overloaded/i.test(String(e.message))) continue; // busy: try the next model
           break; // a key or billing problem: trying other models won't help
         }
       }
