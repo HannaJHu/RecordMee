@@ -131,4 +131,13 @@
   dlg.addEventListener('close', () => window.RM.refreshHome());
 
   window.Guide = { open(at = 0) { step = at; render(); if (!dlg.open) dlg.showModal(); } };
+
+  // First launch: open by itself until the guide is finished. Waits until the main screen has loaded its settings.
+  const autoOpen = async (tries = 0) => {
+    const s = await api.getSettings();
+    if (s.setupDone) return;
+    if (!window.RM || !window.RM.S) { if (tries < 40) setTimeout(() => autoOpen(tries + 1), 250); return; }
+    window.Guide.open(0);
+  };
+  autoOpen();
 })();

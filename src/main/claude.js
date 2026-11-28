@@ -51,6 +51,7 @@ function friendlyError(e) {
   const m = String(e?.message || e);
   const who = /^Gemini/.test(m) ? 'Gemini' : /^OpenAI/.test(m) ? 'ChatGPT (OpenAI)' : /^Groq/.test(m) ? 'Groq' : 'Claude';
   if (/^No .* key yet/.test(m)) return m;
+  if (/404|not_found|no longer available|does not exist|model_not_found/i.test(m)) return `That ${who} model was retired or isn't open to you. Click "Test my keys" in Settings to switch to a current one.`;
   if (/credit balance|insufficient_quota|exceeded your current quota|billing/i.test(m)) return `Out of ${who} credit, or billing is not set up.`;
   if (/api.key|authentication|unauthori[sz]ed|permission|invalid.*key|401|403/i.test(m)) return `Your ${who} key was rejected. Use "Test my keys" in Settings.`;
   if (/overloaded|529|rate|429|RESOURCE_EXHAUSTED/i.test(m)) return `${who} is busy or over its free limit right now.`;

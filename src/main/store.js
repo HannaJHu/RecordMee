@@ -18,9 +18,11 @@ const DEFAULTS = {
   factSheet: '',                   // your one-page facts: projects, numbers, product info
   voiceSamples: [],                // [{ q, a }] answers you recorded out loud
   keyterms: '',                    // extra words for speech-to-text, comma separated
-  backupModel: 'gemini-2.5-flash', // takes over when the main AIs fail or run out of credit
+  backupModel: 'gemini-3.8-flash', // takes over when the main AIs fail or run out of credit
   geminiKind: 'studio',            // 'studio' (Google AI Studio key) | 'vertex' (Google Cloud express mode key)
-  arenaModels: ['claude-sonnet-5-5', 'gemini-2.5-flash', 'gpt-5-mini', 'openai/gpt-oss-120b'],
+  arenaModels: ['claude-sonnet-5-5', 'gemini-3.8-flash', 'gpt-5-mini', 'openai/gpt-oss-120b'],
+  liveModels: {},                  // { provider: [models your key can use] }, checked with each service
+  retiredModels: [],               // models a service said are gone; never offered again
   arenaWins: {},                   // { model: number of times you picked it }
   setupDone: false,                // the setup guide was finished or skipped
   triggerRightCtrl: true,     // tap Right Ctrl alone (needs uiohook-napi)

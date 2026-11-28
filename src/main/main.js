@@ -183,6 +183,44 @@ function keyterms() {
   return [...new Set([...claude.keyTermsFrom(settings.factSheet), ...typed])].slice(0, 80);
 }
 
+// The model lists, using what each service says your key can use (saved in settings.liveModels).
+function liveCatalog() {
+  const live = settings.liveModels || {};
+  const out = {};
+  const gone = new Set(settings.retiredModels || []);
+  for (const [p, c] of Object.entries(providers.CATALOG)) {
+    const list = (live[p] && live[p].length ? live[p] : c.models).filter((m) => !gone.has(m));
+    out[p] = { ...c, models: (list.length ? list : c.models).slice(0, 12) };
+  }
+  return out;
+}
+
+// Asks each service with a saved key which models it offers. If a model you were using was retired,
+// it switches to the best one that still exists and tells you. Everything else you chose stays the same.
+async function refreshModels() {
+  const keys = aiKeys(); const live = { ...(settings.liveModels || {}) };
+  await Promise.all(Object.keys(providers.CATALOG).map(async (p) => {
+    if (!keys[p]) return;
+    const list = await providers.listModels(p, keys[p], { kind: settings.geminiKind });
+    if (list && list.length) live[p] = list;
+  }));
+  const cat = { ...liveCatalog(), ...Object.fromEntries(Object.entries(live).map(([p, l]) => [p, { models: l }])) };
+  const fix = (m) => {
+    if (!m) return m;
+    const p = providers.providerOf(m);
+    const gone = (settings.retiredModels || []).includes(m);
+    return gone || (live[p] && !live[p].includes(m)) ? (liveCatalog()[p].models.find((x) => x !== m) || m) : m;
+  };
+  const patch = { liveModels: live };
+  const changed = [];
+  for (const k of ['fastModel', 'smartModel', 'backupModel']) { const n = fix(settings[k]); if (n !== settings[k]) { patch[k] = n; changed.push(`${settings[k]} → ${n}`); } }
+  const arena = [...new Set((settings.arenaModels || []).map(fix))];
+  if (arena.join() !== (settings.arenaModels || []).join()) patch.arenaModels = arena;
+  settings = store.saveSettings(patch);
+  both('settings', settings);
+  send(panel, 'status', { catalog: liveCatalog(), modelChanges: changed });
+}
+
 // All your AI keys, by provider.
 function aiKeys() {
   return { claude: store.getKey('anthropic'), openai: store.getKey('openai'), gemini: store.getKey('gemini'), groq: store.getKey('groq') };
@@ -298,12 +336,22 @@ function setupIPC() {
   // ---------- Test my keys: a tiny request to each service ----------
   ipcMain.handle('keys:test', async () => {
     const keys = aiKeys(); const out = {};
-    const tryAi = async (p, model) => {
+    const retired = new Set(settings.retiredModels || []);
+    // Tries the best model first. If the service says that model is retired, notes it and tries the next one.
+    const tryAi = async (p, candidates) => {
       if (!keys[p]) { out[p] = { ok: false, msg: 'No key saved.' }; return; }
-      try {
-        await providers.stream({ model, keys, geminiKind: settings.geminiKind, system: 'Reply with OK.', user: 'Say OK.', maxTokens: 20 });
-        out[p] = { ok: true, msg: 'Works.' };
-      } catch (e) { out[p] = { ok: false, msg: claude.friendlyError(e), detail: String(e.message || e).slice(0, 300) }; }
+      let last = null;
+      for (const model of candidates.slice(0, 4)) {
+        try {
+          await providers.stream({ model, keys, geminiKind: settings.geminiKind, system: 'Reply with OK.', user: 'Say OK.', maxTokens: 20 });
+          out[p] = { ok: true, msg: `Works (using ${model}).` }; return;
+        } catch (e) {
+          last = e;
+          if (/404|not_found|no longer available|does not exist|model_not_found/i.test(String(e.message))) { retired.add(model); continue; }
+          break; // a key or billing problem: trying other models won't help
+        }
+      }
+      out[p] = { ok: false, msg: claude.friendlyError(last), detail: String(last?.message || last).slice(0, 300) };
     };
     const dg = async () => {
       const k = store.getKey('deepgram');
@@ -313,13 +361,20 @@ function setupIPC() {
         out.deepgram = r.ok ? { ok: true, msg: 'Works.' } : { ok: false, msg: `Deepgram rejected the key (${r.status}).` };
       } catch (e) { out.deepgram = { ok: false, msg: `No internet connection to Deepgram. ${e.message}` }; }
     };
-    await Promise.all([tryAi('claude', 'claude-haiku-5-5'), tryAi('gemini', 'gemini-2.5-flash'),
-      tryAi('openai', 'gpt-5-nano'), tryAi('groq', 'llama-3.1-8b-instant'), dg()]);
+    await refreshModels();
+    const cat = liveCatalog();
+    await Promise.all([tryAi('claude', cat.claude.models), tryAi('gemini', cat.gemini.models),
+      tryAi('openai', cat.openai.models), tryAi('groq', cat.groq.models), dg()]);
+    if (retired.size !== (settings.retiredModels || []).length) {
+      settings = store.saveSettings({ retiredModels: [...retired] });
+      await refreshModels(); // moves anything you had picked off a retired model
+    }
     return out;
   });
 
   // ---------- AIs and the practice arena ----------
-  ipcMain.handle('ai:catalog', () => ({ catalog: providers.CATALOG, version: require('../../package.json').version }));
+  ipcMain.handle('ai:catalog', () => ({ catalog: liveCatalog(), version: require('../../package.json').version }));
+  ipcMain.handle('ai:refreshModels', async () => { await refreshModels(); return liveCatalog(); });
   ipcMain.handle('arena:run', async (_e, question, models) => {
     const keys = aiKeys(); const notes = library.search(question);
     const transcript = `THEM: ${question}`; const sources = sourcesFor(notes, transcript);
@@ -459,5 +514,6 @@ app.whenReady().then(() => {
   library = new Library(path.join(app.getPath('userData'), 'library'));
   setupLoopback();
   startUpdater((msg) => send(panel, 'status', { update: msg })); setupIPC(); createWindows(); setupTriggers();
+  setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use
 });
 app.on('will-quit', () => triggers.stop());

@@ -63,3 +63,31 @@ test('clear errors for a missing key and a failed request', async () => {
   await assert.rejects(stream({ model: 'openai/gpt-oss-20b', keys: { groq: 'x' }, system: 'S', user: 'U' }), /Groq error 401/);
   f.server.close();
 });
+
+test('asks Gemini and Groq which models the key can use, best first', async () => {
+  const g = await fakeServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ models: [
+    { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-flash-lite', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-flash-image', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] }] })); });
+  process.env.GEMINI_BASE_URL = g.url;
+  const { listModels } = require('../src/main/providers');
+  const gl = await listModels('gemini', 'g');
+  assert.equal(gl[0], 'gemini-3.8-flash');
+  assert.ok(!gl.includes('gemini-3.8-flash-image') && !gl.includes('text-embedding-004'));
+  g.server.close();
+
+  const q = await fakeServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data: [
+    { id: 'whisper-large-v3' }, { id: 'openai/gpt-oss-20b' }, { id: 'openai/gpt-oss-120b' }, { id: 'llama-4-scout' }] })); });
+  process.env.GROQ_BASE_URL = q.url;
+  const ql = await listModels('groq', 'q');
+  assert.equal(ql[0], 'openai/gpt-oss-120b');
+  assert.ok(!ql.includes('whisper-large-v3'));
+  q.server.close();
+});
+
+test('a retired model gets a clear message', () => {
+  const { friendlyError } = require('../src/main/claude');
+  assert.match(friendlyError(new Error('Gemini error 404: This model models/gemini-2.5-flash is no longer available to new users.')), /That Gemini model was retired/);
+});

@@ -21,12 +21,63 @@ const PRICES = {
 const CATALOG = {
   claude: { name: 'Claude', models: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'], keyUrl: 'https://console.anthropic.com' },
   openai: { name: 'ChatGPT (OpenAI)', models: ['gpt-5-mini', 'gpt-5-nano', 'gpt-6-luna'], keyUrl: 'https://platform.openai.com/api-keys' },
-  gemini: { name: 'Gemini', models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'], keyUrl: 'https://aistudio.google.com/apikey' },
-  groq: { name: 'Groq (free)', models: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant'], keyUrl: 'https://console.groq.com/keys' },
+  gemini: { name: 'Gemini', models: ['gemini-3.8-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash'], keyUrl: 'https://aistudio.google.com/apikey' },
+  groq: { name: 'Groq (free)', models: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], keyUrl: 'https://console.groq.com/keys' },
 };
+// The lists above are only a starting point. AI companies rename and retire models often,
+// so listModels() asks each service which models your key can use right now.
+
+// Puts the best models for live answers first: fast, current, text chat models.
+function rankModels(provider, ids) {
+  const ver = (id) => { const m = id.match(/(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
+  const keep = ids.filter((id) => {
+    if (provider === 'gemini') return /^gemini-/.test(id) && !/(image|tts|audio|embedding|live|vision|robotics|computer|native|thinking-exp|aqa)/.test(id);
+    if (provider === 'groq') return !/(whisper|tts|guard|prompt-guard|playai|orpheus|distil|compound)/i.test(id);
+    if (provider === 'openai') return /^(gpt-|o\d)/.test(id) && !/(audio|realtime|transcribe|tts|image|search|instruct|codex|-\d{4}-\d{2}-\d{2}$)/.test(id);
+    return /^claude-/.test(id);
+  });
+  const score = (id) => {
+    let s = ver(id) * 10;
+    if (provider === 'gemini') s += /flash(?!-lite)/.test(id) ? 50 : /flash-lite/.test(id) ? 20 : /pro/.test(id) ? 10 : 0;
+    if (provider === 'groq') s += /gpt-oss-120b/.test(id) ? 60 : /gpt-oss-20b/.test(id) ? 50 : /llama/.test(id) ? 20 : 0;
+    if (provider === 'openai') s += /mini/.test(id) ? 30 : /nano/.test(id) ? 20 : 0;
+    if (/preview|exp/.test(id)) s -= 3;
+    return s;
+  };
+  return [...new Set(keep)].sort((a, b) => score(b) - score(a));
+}
+
+// Asks a service which models this key can use. Returns null if it can't tell (then the starting list is used).
+async function listModels(provider, key, { kind = 'studio' } = {}) {
+  const get = async (url, headers) => { const r = await fetch(url, { headers }); if (!r.ok) throw new Error(`${r.status}`); return r.json(); };
+  try {
+    if (provider === 'gemini') {
+      if (kind === 'vertex') return null; // express mode has no simple list, so keep the starting list
+      const base = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
+      const j = await get(`${base}/models?pageSize=200`, { 'x-goog-api-key': key });
+      const ids = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, ''));
+      return rankModels('gemini', ids);
+    }
+    if (provider === 'groq') {
+      const j = await get(`${process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1'}/models`, { authorization: `Bearer ${key}` });
+      return rankModels('groq', (j.data || []).filter((m) => m.active !== false).map((m) => m.id));
+    }
+    if (provider === 'openai') {
+      const j = await get(`${process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'}/models`, { authorization: `Bearer ${key}` });
+      return rankModels('openai', (j.data || []).map((m) => m.id));
+    }
+    if (provider === 'claude') {
+      const list = []; for await (const m of claudeClient(key).models.list()) list.push(m.id);
+      const known = CATALOG.claude.models.filter((m) => list.includes(m));
+      return known.length ? known : rankModels('claude', list);
+    }
+  } catch { return null; }
+  return null;
+}
 
 const providerOf = (model) => {
   for (const [p, c] of Object.entries(CATALOG)) if (c.models.includes(model)) return p;
+  if (/^(openai|meta-llama|qwen|moonshotai|deepseek|llama)\b|\//.test(model)) return 'groq';
   if (/^claude-/.test(model)) return 'claude';
   if (/^gpt-|^o\d/.test(model)) return 'openai';
   if (/^gemini-/.test(model)) return 'gemini';
@@ -152,4 +203,4 @@ async function stream({ model, keys, geminiKind, system, user, maxTokens = 400, 
   return streamGroq(args);
 }
 
-module.exports = { stream, providerOf, CATALOG, PRICES, cost, readSSE };
+module.exports = { stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels };

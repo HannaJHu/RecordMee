@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('rm', {
   downloadModel: () => ipcRenderer.invoke('model:download'),
   aiCatalog: () => ipcRenderer.invoke('ai:catalog'),
   testKeys: () => ipcRenderer.invoke('keys:test'),
+  refreshModels: () => ipcRenderer.invoke('ai:refreshModels'),
   arenaRun: (q, models) => ipcRenderer.invoke('arena:run', q, models),
   arenaPick: (model) => ipcRenderer.invoke('arena:pick', model),
   onArena: on('arena'),

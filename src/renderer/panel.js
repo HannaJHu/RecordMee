@@ -207,6 +207,8 @@ api.onNudge((n) => {
 api.onStatus((st) => {
   if (st.triggers) $('trigNotes').textContent = st.triggers.length ? st.triggers.join('. ') : (st.hasHook ? 'All triggers ready.' : '');
   if (st.model) $('modelState').textContent = st.model.stage === 'download' ? `Downloading ${st.model.pct}%` : st.model.stage === 'unpack' ? 'Unpacking...' : 'Checking...';
+  if (st.catalog) buildModelMenus(st.catalog);
+  if (st.modelChanges && st.modelChanges.length) warn(`Some AI models were retired, so RecordMee switched to current ones: ${st.modelChanges.join(', ')}.`);
   if (st.update !== undefined) $('updateState').textContent = st.update || 'You have the latest version.';
   if (st.stt && st.stt.status.startsWith('error')) warn(`Speech-to-text (${st.stt.speaker}) ${st.stt.status}`);
 });
@@ -220,14 +222,18 @@ api.onReport((r) => {
 api.onSettings((s) => { fill(s); refreshHome(); });
 // Load the list of AIs first, so the model menus have their options before settings fill them in.
 let CATALOG = {};
-api.aiCatalog().then(({ catalog, version }) => {
-  CATALOG = catalog; $('version').textContent = `Version ${version}`;
+function buildModelMenus(catalog) {
+  CATALOG = catalog;
   for (const sel of document.querySelectorAll('.modelpick')) {
     const keep = sel.id === 'backupModel' ? '<option value="">None</option>' : '';
     sel.innerHTML = keep + Object.entries(catalog).map(([, c]) => `<optgroup label="${esc(c.name)}">${c.models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('')}</optgroup>`).join('');
   }
+  if (S) { fill(S); renderArenaPicks(); }
+}
+api.aiCatalog().then(({ catalog, version }) => {
+  buildModelMenus(catalog); $('version').textContent = `Version ${version}`;
   return api.getSettings();
-}).then((s) => { fill(s); refreshKeys(); renderArenaPicks(); renderBoard(); if (!s.setupDone && window.Guide) window.Guide.open(0); });
+}).then((s) => { fill(s); refreshKeys(); renderArenaPicks(); renderBoard(); });
 
 // ---------- library and prep packs ----------
 let CAT = { chats: [], notes: [], folders: [], packs: [], activePack: '' };
@@ -452,6 +458,6 @@ $('testKeys').addEventListener('click', async () => {
   const names = { claude: 'Claude', gemini: 'Gemini', openai: 'ChatGPT (OpenAI)', groq: 'Groq', deepgram: 'Deepgram' };
   $('keyTest').innerHTML = Object.entries(names).map(([k, n]) => {
     const x = r[k] || { ok: false, msg: '' };
-    return `<div class="row" style="margin-top:6px"><b style="min-width:130px">${n}</b><span style="color:${x.ok ? 'var(--good)' : x.msg === 'No key saved.' ? 'var(--muted)' : 'var(--warn)'}">${x.ok ? '✓ ' : ''}${esc(x.msg)}</span></div>${x.detail ? `<div class="muted small">${esc(x.detail)}</div>` : ''}`;
+    return `<div class="row" style="margin-top:6px"><b style="min-width:130px">${n}</b><span style="color:${x.ok ? 'var(--good)' : x.msg === 'No key saved.' ? 'var(--muted)' : 'var(--warn)'}">${x.ok ? '✓ ' : ''}${esc(x.msg)}</span></div>${x.detail && x.detail !== x.msg ? `<div class="muted small">${esc(x.detail)}</div>` : ''}`;
   }).join('');
 });
