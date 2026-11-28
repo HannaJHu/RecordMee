@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src blob:; script-src 'self' blob:">
+<title>RecordMee</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<aside>
+  <div class="brand"><img src="../../build/icon.png" alt=""><b>RecordMee</b></div>
+  <nav id="sidenav">
+    <button data-tab="home" class="on">Home</button>
+    <button data-tab="live">Live call</button>
+    <button data-tab="arena">Practice arena</button>
+    <button data-tab="facts">My facts <i class="dot" id="dotFacts"></i></button>
+    <button data-tab="voice">My voice <i class="dot" id="dotVoice"></i></button>
+    <button data-tab="library">Library <i class="dot" id="dotLib"></i></button>
+    <button data-tab="background">Notes and files</button>
+    <button data-tab="settings">Settings <i class="dot" id="dotKeys"></i></button>
+    <button data-tab="report">Last report</button>
+  </nav>
+  <div class="spacer"></div>
+  <button id="openGuide" class="ghost small">Setup guide</button>
+  <div class="version" id="version"></div>
+</aside>
+
+<div class="content">
+  <div class="topbar">
+    <h1 id="pageTitle">Home</h1>
+    <span class="grow"></span>
+    <span id="callState" class="pill">Not in a call</span>
+    <span class="meter"><i>Me</i><b id="lvMe"></b></span>
+    <span class="meter"><i>Them</i><b id="lvThem"></b></span>
+    <label class="inline">Pack <select id="activePack"><option value="">Everything</option></select></label>
+    <span id="spend" class="muted small"></span>
+    <button id="askBtn" class="ghost">Answer now</button>
+    <button id="callBtn" class="primary">Start call</button>
+  </div>
+  <div id="warn" class="warn" hidden></div>
+
+  <section id="tab-home" class="tab on">
+    <div class="card hero">
+      <div class="grow">
+        <h2>Ready for your next call?</h2>
+        <p class="muted" style="margin:0">Pick a prep pack at the top, put on headphones, then start. Tap Right Ctrl or the AI button when they ask something.</p>
+      </div>
+      <button id="homeStart" class="primary big">Start call</button>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h2>Your setup</h2>
+        <div id="readiness" class="steps"></div>
+      </div>
+      <div class="col">
+        <div class="card"><h2>Updates</h2><div id="updateState" class="muted">You have the latest version.</div></div>
+        <div class="card"><h2>Tip</h2><p class="muted" style="margin:0">Practice with the arena first. Ask the questions you expect and see which AI answers most like you.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-arena" class="tab">
+    <div class="card">
+      <h2>Ask every AI the same question</h2>
+      <p class="muted">Compare answers side by side: speed, cost, and how much they sound like you. Pick the best one. Your picks decide which AI writes live answers.</p>
+      <label>Question<input id="arenaQ" placeholder="What was the hardest technical problem you solved?"></label>
+      <div class="row" id="arenaModels"></div>
+      <div class="row"><button id="arenaRun" class="primary">Ask them all</button><span id="arenaState" class="muted"></span></div>
+    </div>
+    <div id="arenaOut" class="arena"></div>
+    <div class="card"><h2>Your favorites so far</h2><div id="arenaBoard" class="muted">Pick a winner to start keeping score.</div></div>
+  </section>
+
+<section id="tab-live" class="tab on">
+    <div class="grid">
+      <div class="card tall">
+        <h2>Live transcript</h2>
+        <div id="transcript"></div>
+      </div>
+      <div class="col">
+        <div class="card"><h2>Latest answer</h2><div id="answer" class="muted">Tap Right Ctrl or click the AI button on screen.</div></div>
+        <div class="card"><h2>Filler words</h2><div id="fillers" class="chips muted">None yet</div></div>
+        <div class="card"><h2>Words you repeat</h2><div id="repeats" class="chips muted">None yet</div></div>
+        <div class="card"><h2>Talk time</h2><div class="bar"><span id="talkMe"></span></div><div id="talkText" class="muted">You 0% · Them 0%</div></div>
+        <div class="card"><h2>Coach tips</h2><div id="tips" class="muted">Tips show here after you answer a question.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-facts" class="tab">
+    <div class="card">
+      <h2>My fact sheet</h2>
+      <p class="muted">This is the most important page. The AI uses only these facts for your projects, numbers and products. Without it, answers are generic.</p>
+      <div class="row"><button id="draftFacts" class="primary">Draft it from my library</button><span id="factsState" class="muted"></span></div>
+      <p class="muted small">Reads the chats and folders in your active pack, plus your files. Costs a few cents. Read it carefully and fix anything wrong. Anything marked [check] needs your eyes.</p>
+      <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..."></textarea>
+      <div class="row"><button id="saveFacts" class="primary">Save fact sheet</button><span id="factsSaved" class="muted"></span></div>
+    </div>
+  </section>
+
+  <section id="tab-voice" class="tab">
+    <div class="card">
+      <h2>My voice</h2>
+      <p class="muted">Answer a few questions out loud. The app writes down exactly what you say, and answers will copy how you talk. Three to five answers is enough.</p>
+      <label>Question<select id="vq">
+        <option>Tell me about yourself.</option>
+        <option>Walk me through a project you are proud of.</option>
+        <option>What was the hardest technical problem you solved?</option>
+        <option>Tell me about a time something failed. What did you do?</option>
+        <option>Why do you want to work here?</option>
+        <option>Can you tell me about your product and what it costs?</option>
+      </select></label>
+      <label>Or type your own question<input id="vqCustom" placeholder="Optional"></label>
+      <div class="row"><button id="vRec" class="primary">Start recording</button><span id="vState" class="muted"></span></div>
+      <label>What you said (fix any misheard words)<textarea id="vText" rows="5"></textarea></label>
+      <button id="vSave" class="primary">Save this sample</button>
+    </div>
+    <div class="card">
+      <h2>Saved samples</h2>
+      <div id="vList" class="muted">None yet.</div>
+    </div>
+  </section>
+
+  <section id="tab-library" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <h2>Sources</h2>
+        <p class="muted">Everything stays on this laptop. During a call, only the few pieces that match the question are sent to the AI.</p>
+        <div class="row"><button id="importExport" class="primary">Import my Claude chats (.zip)</button></div>
+        <p class="muted small">Get the .zip from claude.ai, Settings, Privacy, Export data. It arrives by email.</p>
+        <div class="row"><button id="addClaudeCode" class="ghost">Add my Claude Code notes</button><button id="addFolder" class="ghost">Add a folder</button></div>
+        <p class="muted small">"Add a folder" works for Google Drive for desktop (G:), Documents, or any folder of .md, .txt, .csv or .json files.</p>
+        <div id="libSummary" class="muted"></div>
+        <div id="libFolders"></div>
+      </div>
+      <div class="card">
+        <h2>Test your library</h2>
+        <p class="muted">Type a question an interviewer might ask. See what the app would find.</p>
+        <input id="libQuery" placeholder="What was the error rate on your test stand?">
+        <div id="libHits" class="muted"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Prep packs</h2>
+      <p class="muted">A pack is a set of chats and folders for one kind of call, like "SpaceX interview" or "Sales calls". Pick the active pack at the top before a call.</p>
+      <div class="row"><select id="packPick"><option value="">New pack</option></select><input id="packName" placeholder="Pack name, e.g. SpaceX interview"><button id="savePack" class="primary">Save pack</button><button id="deletePack" class="ghost">Delete</button></div>
+      <input id="packFilter" placeholder="Filter, e.g. spacex, internship, resume">
+      <div class="row small"><button id="checkShown" class="ghost">Check all shown</button><button id="uncheckAll" class="ghost">Uncheck all</button><span id="packCount" class="muted"></span></div>
+      <div id="packItems" class="items"></div>
+    </div>
+  </section>
+
+  <section id="tab-background" class="tab">
+    <div class="card">
+      <h2>What the AI knows about you</h2>
+      <p class="muted">Paste your product info, prices, FAQs, resume and stories. The AI only uses facts from here, so it won't make up prices.</p>
+      <textarea id="background" rows="20" placeholder="Product: ...&#10;Price: ...&#10;Warranty: ...&#10;Common questions: ..."></textarea>
+      <div class="row"><label class="file">Load a .txt or .md file<input type="file" id="bgFile" accept=".txt,.md"></label><button id="saveBg" class="primary">Save background</button><span id="bgSaved" class="muted"></span></div>
+    </div>
+    <div class="card">
+      <h2>My files</h2>
+      <p class="muted">Add your resume, spec docs and price sheets (PDF, TXT, MD, CSV). The "Draft it from my library" button on My facts reads them and pulls out your real numbers. Live answers use your fact sheet, which keeps answers fast.</p>
+      <div id="kFiles" class="muted">No files yet</div>
+      <div class="row"><button id="addFiles" class="primary">Add files</button><span id="kNote" class="muted"></span></div>
+    </div>
+    <div class="card">
+      <h2>Bring in what Claude already knows about you</h2>
+      <p class="muted">This app uses the Claude API. It can't see your claude.ai chats, projects or memory. The quickest way to copy that context over:</p>
+      <ol class="muted">
+        <li>In a claude.ai chat (inside your project if you use one), paste the prompt below.</li>
+        <li>Copy Claude's reply into the box above and click Save background.</li>
+        <li>Add your original files (resume PDF, spec docs) under My files.</li>
+      </ol>
+      <textarea id="exportPrompt" rows="5" readonly>Write a fact sheet about me for an AI assistant that helps me live on sales calls and interviews. Include my background, school, experience, projects, skills, the products I sell with exact prices, specs and FAQs, my best stories, and anything else you know about me and my work. Use short bullet points. Only include facts, no guesses.</textarea>
+      <div class="row"><button id="copyPrompt" class="ghost">Copy prompt</button><span id="copied" class="muted"></span></div>
+    </div>
+  </section>
+
+  <section id="tab-settings" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <h2>Keys</h2>
+        <p class="muted">Keys are encrypted on this laptop. They are never shown again after you save.</p>
+        <label>Claude API key <span id="kA" class="muted"></span><input id="keyAnthropic" type="password" placeholder="sk-ant-..."></label>
+        <label>Deepgram key <span id="kD" class="muted"></span><input id="keyDeepgram" type="password" placeholder="Deepgram API key"></label>
+        <label>Gemini key <span id="kG" class="muted"></span><input id="keyGemini" type="password" placeholder="Gemini API key"></label>
+        <label>This Gemini key is from<select id="geminiKind"><option value="studio">Google AI Studio (your Google AI Pro credit)</option><option value="vertex">Google Cloud express mode (free 90 days)</option></select></label>
+        <label>ChatGPT (OpenAI) API key <span id="kO" class="muted"></span><input id="keyOpenai" type="password" placeholder="sk-..."></label>
+        <label>Groq key (free) <span id="kQ" class="muted"></span><input id="keyGroq" type="password" placeholder="gsk_..."></label>
+        <button id="saveKeys" class="primary">Save keys</button>
+      </div>
+      <div class="card">
+        <h2>Call mode</h2>
+        <label>Mode<select id="mode"><option value="sales">Sales or customer call</option><option value="interview-practice">Interview practice</option></select></label>
+        <label class="check"><input type="checkbox" id="alwaysAnswer"> Always answer (auto-answer when they ask a question)</label>
+        <label class="check"><input type="checkbox" id="coachLive"> Live coach nudges (at most 1 every 2 minutes)</label>
+        <label class="check"><input type="checkbox" id="coachReport"> After-call report</label>
+        <label>Headline AI (shows first)<select id="fastModel" class="modelpick"></select></label>
+        <label>Script AI (the sentences you say)<select id="smartModel" class="modelpick"></select></label>
+        <label>Backup AI (when the others fail or run out of credit)<select id="backupModel" class="modelpick"><option value="">None</option></select></label>
+        <label>Extra words speech-to-text should expect (comma separated)<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
+        <label>Speech-to-text<select id="sttEngine"><option value="deepgram">Deepgram (cloud, $200 free credit)</option><option value="local">On my laptop (free, offline)</option></select></label>
+        <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
+        <label>Spend limit per call (USD)<input id="dailyCapUSD" type="number" min="0" step="0.5"></label>
+      </div>
+      <div class="card">
+        <h2>Answer trigger</h2>
+        <label class="check"><input type="checkbox" id="triggerRightCtrl"> Tap Right Ctrl by itself</label>
+        <label>Mouse button<select id="triggerMouseButton"><option value="0">Off</option><option value="4">Mouse 4 (back side button)</option><option value="5">Mouse 5 (forward side button)</option><option value="3">Middle click</option></select></label>
+        <label>Extra key (optional)<input id="triggerAccelerator" placeholder="Click, then press a key"></label>
+        <label>Hide overlay key<input id="panicAccelerator" placeholder="Click, then press keys"></label>
+        <label class="check"><input type="checkbox" id="showButton"> Show the silent AI button on screen</label>
+        <label class="check"><input type="checkbox" id="hideFromShare"> Hide RecordMee from screen share</label>
+        <div id="trigNotes" class="muted"></div>
+      </div>
+      <div class="card">
+        <h2>Caption look</h2>
+        <label>Text color<input id="color" type="color"></label>
+        <label>Text size <span id="fontSizeV"></span><input id="fontSize" type="range" min="12" max="48"></label>
+        <label>Box width <span id="widthV"></span><input id="width" type="range" min="200" max="1400"></label>
+        <label>Lines showing at once <span id="linesV"></span><input id="lines" type="range" min="1" max="10"></label>
+        <label>Background darkness (0 = no box) <span id="opacityV"></span><input id="opacity" type="range" min="0" max="0.9" step="0.05"></label>
+        <label class="check"><input type="checkbox" id="showRules"> Thin lines above and below the text</label>
+        <label>AI button size <span id="buttonSizeV"></span><input id="buttonSize" type="range" min="28" max="80"></label>
+        <label>AI button fade <span id="buttonFadeV"></span><input id="buttonFade" type="range" min="0.1" max="1" step="0.05"></label>
+        <button id="resetPos" class="ghost">Reset box position</button>
+      </div>
+      <div class="card">
+        <h2>Scrolling</h2>
+        <label>How the text moves<select id="scrollMode">
+          <option value="voice">Follow my voice (moves as I say the words)</option>
+          <option value="auto">Steady pace I set</option>
+          <option value="manual">Only when I scroll</option></select></label>
+        <label>Pace for steady mode, words per minute <span id="wpmV"></span><input id="wpm" type="range" min="60" max="260" step="10"></label>
+        <label>After I scroll, follow again in seconds (0 = stay paused) <span id="resumeAfterV"></span><input id="resumeAfter" type="range" min="0" max="15"></label>
+        <label>Slide smoothness, seconds <span id="glideV"></span><input id="glide" type="range" min="0" max="1.5" step="0.05"></label>
+        <p class="muted">Scroll the mouse wheel over the text any time to go back or ahead. Click "Paused" to follow again.</p>
+      </div>
+      <div class="card">
+        <h2>Words to count</h2>
+        <p class="muted">One per line. These are counted on your voice only.</p>
+        <textarea id="fillerWords" rows="8"></textarea>
+        <button id="saveFillers" class="primary">Save words</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-report" class="tab">
+    <div class="card"><h2>After-call report</h2><div id="report" class="muted">Your report shows here when a call ends.</div></div>
+  </section>
+</main>
+
+<dialog id="consent">
+  <h2>Before you start</h2>
+  <p>California law says everyone on a call must agree before it is recorded or transcribed.</p>
+  <p id="interviewNote" class="muted" hidden>Interview practice mode is for practice. Many real interviews do not allow AI help.</p>
+  <p class="muted">For the best results, wear headphones so your mic does not pick up the other person.</p>
+  <label class="check"><input type="checkbox" id="consentOk"> Everyone on this call knows I'm using an AI note-taker</label>
+  <div class="row"><button id="consentCancel" class="ghost">Cancel</button><button id="consentGo" class="primary" disabled>Start</button></div>
+</dialog>
+
+<dialog id="guide" class="guide"><div id="guideBody"></div>
+  <div class="foot"><button id="gBack" class="ghost">Back</button><span id="gStep" class="muted small"></span><span class="grow"></span><button id="gSkip" class="ghost">Skip for now</button><button id="gNext" class="primary">Next</button></div>
+</dialog>
+
+<script src="capture.js"></script>
+<script src="panel.js"></script>
+<script src="guide.js"></script>
+</body>
+</html>

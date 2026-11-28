@@ -1,0 +1,50 @@
+:root { --text: #ffffff; --size: 26px; --lh: 1.35; --lines: 3; --bg: rgba(0,0,0,0); --rule: rgba(255,255,255,.9);
+  --btn: 44px; --fade: .3; --glide: .45s; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; user-select: none; }
+
+/* No box: just text between two thin lines, like a TV lower third. */
+#prompter { position: absolute; min-width: 220px; padding: 10px 6px 4px; background: var(--bg); border-radius: 6px;
+  color: var(--text); transition: opacity .25s; }
+#prompter.rules { border-top: 2px solid var(--rule); }
+#prompter.rules #meta { border-top: 2px solid var(--rule); padding-top: 4px; }
+#prompter.empty { opacity: 0; }
+#prompter.empty:hover, #prompter.editing { opacity: 1; outline: 1px dashed rgba(255,255,255,.45); }
+#grip { position: absolute; inset: -8px 0 auto 0; height: 16px; cursor: move; }
+#resize { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.55) 50%); }
+
+/* The scrolling window. Soft fade at the top and bottom edges. */
+#view { position: relative; overflow: hidden; height: calc(var(--size) * var(--lh) * var(--lines) + 8px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 88%, transparent 100%); }
+#track { font-size: var(--size); line-height: var(--lh); font-weight: 700; letter-spacing: .01em;
+  text-shadow: 0 2px 4px rgba(0,0,0,.95), 0 0 12px rgba(0,0,0,.7); transition: transform var(--glide) ease-out; padding: 4px 0; }
+#track.instant { transition: none; }
+#track span { transition: opacity .2s; }
+#track span.read { opacity: .4; }
+#track span.now { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+#track .hint { font-size: .65em; font-weight: 500; opacity: .85; }
+
+#meta { display: flex; justify-content: space-between; font-size: 11px; font-weight: 500; opacity: .7; margin-top: 4px;
+  text-shadow: 0 1px 2px #000; min-height: 14px; }
+#state.paused { color: #ffd166; opacity: 1; cursor: pointer; }
+
+#ask { position: absolute; width: var(--btn); height: var(--btn); border-radius: 50%; border: 1px solid rgba(255,255,255,.4);
+  background: rgba(30,30,40,.8); color: #fff; font-weight: 700; cursor: pointer; opacity: var(--fade); transition: opacity .2s; }
+#ask:hover, #ask.busy { opacity: 1; }
+#ask.busy span { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#nudge { position: absolute; padding: 6px 12px; border-radius: 999px; background: rgba(255,170,0,.92); color: #111;
+  font-size: 14px; font-weight: 700; opacity: 0; transition: opacity .4s; pointer-events: none; max-width: 460px; }
+#nudge.show { opacity: 1; pointer-events: auto; }
+#nudge small { display: block; font-weight: 500; }
+
+/* 0.2: what it heard, the bold headline, the script, and numbers to double check */
+#heard { font-size: 12px; font-weight: 500; color: rgba(255,255,255,.65); text-shadow: 0 1px 2px #000; margin-bottom: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 0; }
+#heard:empty { display: none; }
+#track .head { font-weight: 800; color: var(--text); }
+#track .body { font-weight: 600; }
+#track span.check { color: #ffd166; text-decoration: underline wavy #ffd166; }
+#track .tag { display: inline-block; font-size: .55em; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(255,209,102,.9); color: #111; margin-right: 6px; vertical-align: middle; text-shadow: none; }

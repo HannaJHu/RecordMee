@@ -1,0 +1,443 @@
+// Control panel: settings, background, live transcript, stats, coach tips, report.
+const $ = (id) => document.getElementById(id);
+const api = window.rm;
+let S = null; let inCall = false;
+let factsDirty = false; // the fact sheet box has changes that are not saved yet
+
+// ---------- tabs ----------
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+function showTab(name) {
+  let title = '';
+  document.querySelectorAll('nav button').forEach((x) => { x.classList.toggle('on', x.dataset.tab === name); if (x.dataset.tab === name) title = x.childNodes[0].textContent.trim(); });
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${name}`));
+  $('pageTitle').textContent = title;
+  if (name === 'home') refreshHome();
+}
+
+function warn(msg) { $('warn').hidden = !msg; $('warn').textContent = msg || ''; }
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- settings ----------
+const CHECKS = ['alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare'];
+const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine'];
+const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
+  scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
+
+function fill(s) {
+  S = s;
+  CHECKS.forEach((k) => { $(k).checked = Boolean(s[k]); });
+  SELECTS.forEach((k) => { $(k).value = s[k]; });
+  $('triggerMouseButton').value = String(s.triggerMouseButton || 0);
+  $('triggerAccelerator').value = s.triggerAccelerator || '';
+  $('panicAccelerator').value = s.panicAccelerator || '';
+  $('dailyCapUSD').value = s.dailyCapUSD;
+  if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';
+  if (document.activeElement !== $('factSheet') && !factsDirty) $('factSheet').value = s.factSheet || '';
+  showSamples(s.voiceSamples || []);
+  if (document.activeElement !== $('background')) $('background').value = s.background || '';
+  if (document.activeElement !== $('fillerWords')) $('fillerWords').value = (s.fillerWords || []).join('\n');
+  for (const k of Object.keys(LOOK)) {
+    if (document.activeElement !== $(k)) $(k).value = s.overlay[k];
+    const v = $(`${k}V`); if (v) v.textContent = s.overlay[k];
+  }
+  $('showRules').checked = Boolean(s.overlay.showRules);
+}
+const save = (patch) => api.saveSettings(patch).then(fill);
+
+CHECKS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).checked })));
+SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value }).then(() => { if (k === 'sttEngine') refreshKeys(); })));
+$('triggerMouseButton').addEventListener('change', () => save({ triggerMouseButton: Number($('triggerMouseButton').value) }));
+$('keyterms').addEventListener('change', () => save({ keyterms: $('keyterms').value }));
+$('dailyCapUSD').addEventListener('change', () => save({ dailyCapUSD: Number($('dailyCapUSD').value) || 0 }));
+for (const [k, conv] of Object.entries(LOOK)) {
+  $(k).addEventListener('input', () => {
+    const v = $(`${k}V`); if (v) v.textContent = $(k).value;
+    save({ overlay: { [k]: conv($(k).value) } });
+  });
+}
+$('showRules').addEventListener('change', () => save({ overlay: { showRules: $('showRules').checked } }));
+$('resetPos').addEventListener('click', () => save({ overlay: { x: null, y: null, buttonX: null, buttonY: null } }));
+$('saveFillers').addEventListener('click', () => save({ fillerWords: $('fillerWords').value.split('\n').map((w) => w.trim()).filter(Boolean) }));
+
+// Key recorder: click the box, press a key. Turns it into an Electron accelerator. Backspace clears it.
+const NAMES = { ' ': 'Space', ScrollLock: 'Scrolllock', NumLock: 'Numlock', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc' };
+for (const id of ['triggerAccelerator', 'panicAccelerator']) {
+  $(id).addEventListener('keydown', (e) => {
+    e.preventDefault();
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+    if (e.key === 'Backspace' || e.key === 'Delete') { $(id).value = ''; save({ [id]: '' }); return; }
+    const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
+    const key = NAMES[e.key] || (e.key.length === 1 ? e.key.toUpperCase() : e.key);
+    const acc = [...mods, key].join('+');
+    $(id).value = acc; save({ [id]: acc });
+  });
+}
+
+// ---------- keys ----------
+let KEYS = {};
+async function refreshKeys() {
+  const k = await api.keyStatus(); KEYS = k;
+  const tag = (x) => (x ? '(saved)' : '(missing)');
+  $('kA').textContent = tag(k.anthropic); $('kD').textContent = tag(k.deepgram);
+  $('kG').textContent = tag(k.gemini); $('kO').textContent = tag(k.openai); $('kQ').textContent = tag(k.groq);
+  refreshHome();
+  const needDg = S && S.sttEngine === 'deepgram' && !k.deepgram;
+  warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On my laptop".' : '');
+}
+$('saveKeys').addEventListener('click', async () => {
+  for (const [name, id] of [['anthropic', 'keyAnthropic'], ['deepgram', 'keyDeepgram'], ['gemini', 'keyGemini'], ['openai', 'keyOpenai'], ['groq', 'keyGroq']]) {
+    const v = $(id).value.trim(); if (!v) continue;
+    const r = await api.setKey(name, v);
+    if (!r.ok) warn(r.error || 'Could not save key.');
+    $(id).value = '';
+  }
+  refreshKeys();
+});
+
+// ---------- background ----------
+$('saveBg').addEventListener('click', async () => {
+  await save({ background: $('background').value });
+  $('bgSaved').textContent = 'Saved'; setTimeout(() => { $('bgSaved').textContent = ''; }, 2000);
+});
+$('bgFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const text = await f.text();
+  $('background').value = `${$('background').value}\n\n--- ${f.name} ---\n${text}`.trim();
+});
+
+// ---------- my files ----------
+function showFiles(files) {
+  const total = files.reduce((a, f) => a + f.bytes, 0);
+  $('kFiles').innerHTML = files.length ? files.map((f) => `<div class="row"><span>${esc(f.name)}</span><span class="muted">${(f.bytes / 1024).toFixed(0)} KB</span><button class="ghost" data-rm="${esc(f.name)}">Remove</button></div>`).join('') : 'No files yet';
+  $('kFiles').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', async () => showFiles(await api.removeKnowledge(b.dataset.rm))));
+  $('kNote').textContent = total > 3 * 1024 * 1024 ? 'Large files slow the first answer. Keep only what you need for calls.' : '';
+}
+$('addFiles').addEventListener('click', async () => {
+  const r = await api.addKnowledge(); showFiles(r.files);
+  if (r.skipped.length) $('kNote').textContent = `Skipped ${r.skipped.join(', ')}. Save Word files as PDF first.`;
+});
+$('copyPrompt').addEventListener('click', () => {
+  $('exportPrompt').select(); document.execCommand('copy');
+  $('copied').textContent = 'Copied'; setTimeout(() => { $('copied').textContent = ''; }, 2000);
+});
+api.listKnowledge().then(showFiles);
+
+// ---------- call ----------
+$('callBtn').addEventListener('click', () => {
+  if (inCall) { stopCall(); return; }
+  $('interviewNote').hidden = S.mode !== 'interview-practice';
+  $('consentOk').checked = false; $('consentGo').disabled = true; $('consent').showModal();
+});
+$('consentOk').addEventListener('change', () => { $('consentGo').disabled = !$('consentOk').checked; });
+$('consentCancel').addEventListener('click', () => $('consent').close());
+$('consentGo').addEventListener('click', async () => {
+  $('consent').close();
+  const r = await api.startCall();
+  if (!r.ok) { warn(r.error); showTab('settings'); return; }
+  warn(r.warning || '');
+  interim.me = null; interim.them = null; // lines from the last call are gone
+  $('transcript').innerHTML = '';
+  $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
+});
+$('askBtn').addEventListener('click', () => api.trigger());
+
+async function stopCall() { Capture.stop(); setLive(false); await api.stopCall(); }
+function setLive(on) {
+  inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call';
+  $('callState').textContent = on ? 'Live' : 'Not in a call'; $('callState').classList.toggle('live', on);
+}
+
+api.onCapture(async (c) => {
+  if (c.start) {
+    try {
+      await Capture.start((sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`));
+      setLive(true);
+    } catch (e) { Capture.stop(); warn(`Could not capture audio: ${e.message}`); await api.stopCall(); setLive(false); }
+  }
+  if (c.stop) { Capture.stop(); setLive(false); }
+});
+
+// ---------- live data ----------
+const interim = { me: null, them: null };
+api.onTranscript((t) => {
+  const box = $('transcript'); const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  if (!interim[t.speaker]) {
+    const el = document.createElement('div'); el.className = `line ${t.speaker}`;
+    el.innerHTML = `<b>${t.speaker === 'me' ? 'You' : 'Them'}</b><span></span>`;
+    box.appendChild(el); interim[t.speaker] = el;
+  }
+  const el = interim[t.speaker];
+  el.querySelector('span').textContent = t.text; el.classList.toggle('interim', !t.final);
+  if (t.final) interim[t.speaker] = null;
+  if (atBottom) box.scrollTop = box.scrollHeight;
+});
+
+api.onStats((s) => {
+  const f = Object.entries(s.filler).sort((a, b) => b[1] - a[1]);
+  $('fillers').innerHTML = f.length ? f.map(([w, n]) => `<span class="chip ${n >= 5 ? 'hot' : ''}">${esc(w)} ${n}</span>`).join('') : 'None yet';
+  $('repeats').innerHTML = s.repeated.length ? s.repeated.map(([w, n]) => `<span class="chip">${esc(w)} ${n}</span>`).join('') : 'None yet';
+  const total = s.talkMs.me + s.talkMs.them; const me = total ? Math.round((s.talkMs.me / total) * 100) : 0;
+  $('talkMe').style.width = `${me}%`;
+  $('talkText').textContent = `You ${me}% · Them ${total ? 100 - me : 0}%${me > 65 ? ' · let them talk more' : ''}`;
+  $('spend').textContent = `This call about $${s.spendUSD.toFixed(3)}`;
+});
+
+// The answer comes in two parts: a headline (fast model) and the script below it (smart model).
+let headText = ''; let bodyText = '';
+const showAnswer = (extra = '') => { $('answer').textContent = `${headText}${bodyText ? `\n\n${bodyText}` : ''}${extra}` || '...'; };
+api.onAnswer((a) => {
+  if (a.state === 'start') { headText = ''; bodyText = ''; $('answer').textContent = a.heard ? `Heard: ${a.heard}\n\n...` : '...'; }
+  if (a.state === 'head') { headText += a.text; showAnswer(); }
+  if (a.state === 'body') { bodyText += a.text; showAnswer(); }
+  if (a.state === 'done') {
+    const check = a.unchecked && a.unchecked.length ? `\nCheck these numbers: ${a.unchecked.join(', ')}` : '';
+    showAnswer(`\n\n(first word in ${(a.firstMs / 1000).toFixed(1)}s)${check}${a.partial ? `\n${a.partial}` : ''}`);
+  }
+  if (a.state === 'fallback') $('answer').textContent = `${a.text ? `From your notes: ${a.text}` : 'Nothing in your notes matches.'}\n\n(${a.reason || 'offline'})`;
+  if (a.state === 'error') $('answer').textContent = a.text;
+});
+
+api.onNudge((n) => {
+  const el = document.createElement('div'); el.className = 'tip';
+  el.textContent = `${n.nudge}${n.line ? ` · Try: ${n.line}` : ''}`;
+  if ($('tips').querySelector('.muted')) $('tips').innerHTML = '';
+  $('tips').prepend(el);
+});
+
+api.onStatus((st) => {
+  if (st.triggers) $('trigNotes').textContent = st.triggers.length ? st.triggers.join('. ') : (st.hasHook ? 'All triggers ready.' : '');
+  if (st.model) $('modelState').textContent = st.model.stage === 'download' ? `Downloading ${st.model.pct}%` : st.model.stage === 'unpack' ? 'Unpacking...' : 'Checking...';
+  if (st.update !== undefined) $('updateState').textContent = st.update || 'You have the latest version.';
+  if (st.stt && st.stt.status.startsWith('error')) warn(`Speech-to-text (${st.stt.speaker}) ${st.stt.status}`);
+});
+
+api.onReport((r) => {
+  if (r.loading) { $('report').textContent = 'Writing your report...'; showTab('report'); return; }
+  $('report').textContent = `${r.text || 'Report is turned off.'}\n\nSaved to ${r.file}`;
+  showTab('report');
+});
+
+api.onSettings((s) => { fill(s); refreshHome(); });
+// Load the list of AIs first, so the model menus have their options before settings fill them in.
+let CATALOG = {};
+api.aiCatalog().then(({ catalog, version }) => {
+  CATALOG = catalog; $('version').textContent = `Version ${version}`;
+  for (const sel of document.querySelectorAll('.modelpick')) {
+    const keep = sel.id === 'backupModel' ? '<option value="">None</option>' : '';
+    sel.innerHTML = keep + Object.entries(catalog).map(([, c]) => `<optgroup label="${esc(c.name)}">${c.models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('')}</optgroup>`).join('');
+  }
+  return api.getSettings();
+}).then((s) => { fill(s); refreshKeys(); renderArenaPicks(); renderBoard(); if (!s.setupDone && window.Guide) window.Guide.open(0); });
+
+// ---------- library and prep packs ----------
+let CAT = { chats: [], notes: [], folders: [], packs: [], activePack: '' };
+let checked = new Set();
+
+function allItems() {
+  return [
+    ...CAT.folders.map((f) => ({ ...f, kind: f.kind === 'claude-code' ? 'Claude Code' : 'Folder' })),
+    ...CAT.notes.map((n) => ({ ...n, kind: 'Memory' })),
+    ...CAT.chats.map((c) => ({ ...c, kind: 'Chat' })),
+  ];
+}
+
+function showCatalog(cat) {
+  CAT = cat;
+  $('libSummary').textContent = `${cat.chats.length} chats, ${cat.notes.length} project and memory notes, ${cat.folders.length} folders`;
+  $('libFolders').innerHTML = cat.folders.map((f) => `<div class="row small"><span>${esc(f.title)}</span><button class="ghost" data-folder="${esc(f.title)}">Remove</button></div>`).join('');
+  $('libFolders').querySelectorAll('[data-folder]').forEach((b) => b.addEventListener('click', async () => showCatalog(await api.lib.removeFolder(b.dataset.folder))));
+  const opts = cat.packs.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  $('activePack').innerHTML = `<option value="">Everything</option>${opts}`; $('activePack').value = cat.activePack || '';
+  const pick = $('packPick').value;
+  $('packPick').innerHTML = `<option value="">New pack</option>${opts}`;
+  $('packPick').value = cat.packs.some((p) => p.id === pick) ? pick : '';
+  renderItems();
+}
+
+function renderItems() {
+  const f = $('packFilter').value.toLowerCase().trim();
+  const items = allItems().filter((i) => !f || i.title.toLowerCase().includes(f));
+  $('packItems').innerHTML = items.slice(0, 400).map((i) => `<label><input type="checkbox" data-id="${esc(i.id)}" ${checked.has(i.id) ? 'checked' : ''}><span class="kind">${i.kind}</span><span>${esc(i.title)}</span><span class="date">${i.date || ''}</span></label>`).join('')
+    || '<p class="muted">Nothing yet. Import your Claude chats or add a folder.</p>';
+  $('packItems').querySelectorAll('input').forEach((c) => c.addEventListener('change', () => { c.checked ? checked.add(c.dataset.id) : checked.delete(c.dataset.id); countChecked(); }));
+  countChecked();
+}
+function countChecked() { $('packCount').textContent = `${checked.size} selected`; }
+
+$('packFilter').addEventListener('input', renderItems);
+$('checkShown').addEventListener('click', () => { $('packItems').querySelectorAll('input').forEach((c) => checked.add(c.dataset.id)); renderItems(); });
+$('uncheckAll').addEventListener('click', () => { checked = new Set(); renderItems(); });
+$('packPick').addEventListener('change', () => {
+  const p = CAT.packs.find((x) => x.id === $('packPick').value);
+  $('packName').value = p ? p.name : ''; checked = new Set(p ? p.items : []); renderItems();
+});
+$('savePack').addEventListener('click', async () => {
+  const name = $('packName').value.trim(); if (!name) { $('packName').focus(); return; }
+  const id = $('packPick').value || `pack-${Date.now()}`;
+  const cat = await api.lib.savePack({ id, name, items: [...checked] });
+  $('packPick').value = id; showCatalog(cat);
+});
+$('deletePack').addEventListener('click', async () => { if ($('packPick').value) { showCatalog(await api.lib.deletePack($('packPick').value)); checked = new Set(); $('packName').value = ''; renderItems(); } });
+$('activePack').addEventListener('change', async () => showCatalog(await api.lib.setActive($('activePack').value)));
+
+$('importExport').addEventListener('click', async () => {
+  $('libSummary').textContent = 'Reading your export...';
+  const r = await api.lib.importExport();
+  if (r.ok === false) warn(r.error);
+  showCatalog(await api.lib.catalog());
+});
+$('addClaudeCode').addEventListener('click', async () => { const r = await api.lib.addFolder('claude-code'); if (r.ok === false) warn(r.error); showCatalog(await api.lib.catalog()); });
+$('addFolder').addEventListener('click', async () => { await api.lib.addFolder('folder'); showCatalog(await api.lib.catalog()); });
+
+let qTimer = null;
+$('libQuery').addEventListener('input', () => {
+  clearTimeout(qTimer);
+  qTimer = setTimeout(async () => {
+    const r = await api.lib.test($('libQuery').value);
+    $('libHits').innerHTML = r.hits.length
+      ? `<p class="muted small">Found in ${r.ms} ms, searching ${r.pieces} pieces in the active pack.</p>${r.hits.map((h) => `<div class="hit"><b>${esc(h.title)}</b>${esc(h.text.slice(0, 500))}${h.text.length > 500 ? '...' : ''}</div>`).join('')}`
+      : 'No matches in the active pack.';
+  }, 250);
+});
+
+api.lib.catalog().then(showCatalog);
+
+// ---------- free speech model ----------
+async function modelState() {
+  const m = await api.modelStatus();
+  $('modelState').textContent = m.ready ? 'Installed. Speech-to-text can run free on this laptop.' : `Not installed (one-time ${m.sizeMB} MB download).`;
+  $('dlModel').hidden = m.ready;
+}
+$('dlModel').addEventListener('click', async () => {
+  $('dlModel').disabled = true;
+  const r = await api.downloadModel();
+  $('dlModel').disabled = false;
+  if (!r.ok) warn(`Model download failed: ${r.error}`);
+  modelState();
+});
+modelState();
+
+// ---------- my facts ----------
+$('factSheet').addEventListener('input', () => { factsDirty = true; $('factsSaved').textContent = 'Not saved yet'; });
+$('saveFacts').addEventListener('click', async () => {
+  factsDirty = false; await save({ factSheet: $('factSheet').value });
+  $('factsSaved').textContent = 'Saved'; setTimeout(() => { $('factsSaved').textContent = ''; }, 2000);
+});
+$('draftFacts').addEventListener('click', async () => {
+  if ($('factSheet').value.trim() && !confirm('Replace what is in the box with a new draft? (It is not saved until you click Save.)')) return;
+  $('draftFacts').disabled = true; $('factsState').textContent = 'Reading your library. This takes about 30 to 60 seconds...';
+  const r = await api.draftFacts();
+  $('draftFacts').disabled = false;
+  if (!r.ok) { $('factsState').textContent = ''; warn(r.error); return; }
+  $('factSheet').value = r.text; factsDirty = true;
+  $('factsState').textContent = 'Draft ready. Check every number, then click Save.';
+});
+
+// ---------- my voice ----------
+let recording = false;
+function showSamples(list) {
+  $('vList').innerHTML = list.length ? list.map((x, i) => `<div class="tip"><b>${esc(x.q)}</b><br>${esc(x.a)}<br><button class="ghost" data-del="${i}">Delete</button></div>`).join('') : 'None yet.';
+  $('vList').querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    const next = (S.voiceSamples || []).filter((_, i) => i !== Number(b.dataset.del)); save({ voiceSamples: next });
+  }));
+}
+$('vRec').addEventListener('click', async () => {
+  if (!recording) {
+    const r = await api.voiceStart();
+    if (!r.ok) { warn(r.error); return; }
+    try { await Capture.start((sp, lv) => $('lvMe').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`), { micOnly: true }); }
+    catch (e) { Capture.stop(); warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
+    recording = true; $('vText').value = ''; $('vRec').textContent = 'Stop recording'; $('vState').textContent = 'Listening. Answer like you would in a real interview.';
+  } else {
+    Capture.stop(); recording = false; $('vRec').textContent = 'Start recording'; $('vState').textContent = 'Finishing...';
+    const r = await api.voiceStop();
+    $('vText').value = r.text || $('vText').value; $('vState').textContent = 'Fix any misheard words, then Save.';
+  }
+});
+api.onVoice((v) => { if (recording) $('vText').value = v.text; });
+$('vSave').addEventListener('click', () => {
+  const a = $('vText').value.trim(); if (!a) return;
+  const q = $('vqCustom').value.trim() || $('vq').value;
+  save({ voiceSamples: [...(S.voiceSamples || []), { q, a }] });
+  $('vText').value = ''; $('vqCustom').value = ''; $('vState').textContent = 'Saved.';
+});
+
+// ---------- home: what's ready and what's left ----------
+const providerOf = (m) => { for (const [p, c] of Object.entries(CATALOG)) if (c.models.includes(m)) return p; return 'claude'; };
+const keyName = { claude: 'anthropic', openai: 'openai', gemini: 'gemini', groq: 'groq' };
+function readiness() {
+  if (!S) return [];
+  const aiOk = [S.fastModel, S.smartModel].every((m) => KEYS[keyName[providerOf(m)]]);
+  const sttOk = S.sttEngine === 'deepgram' ? KEYS.deepgram : true;
+  return [
+    { ok: aiOk, title: 'AI key', text: aiOk ? 'Your answer AIs are ready.' : 'Add the key for the AI that writes answers.', tab: 'settings' },
+    { ok: sttOk, title: 'Speech-to-text', text: S.sttEngine !== 'deepgram' ? 'Free speech-to-text on this laptop.' : sttOk ? 'Deepgram hears the call.' : 'Add a Deepgram key, or switch to free speech-to-text in Settings.', tab: 'settings' },
+    { ok: (S.factSheet || '').trim().length >= 200, title: 'Fact sheet', text: 'Your projects, numbers and products. The most important step.', tab: 'facts' },
+    { ok: (S.voiceSamples || []).length >= 3, title: 'Your voice', text: `${(S.voiceSamples || []).length} of 3 sample answers recorded.`, tab: 'voice' },
+    { ok: (CAT.chats || []).length > 0, title: 'Your Claude chats', text: (CAT.chats || []).length ? `${CAT.chats.length} chats imported.` : 'Import the export .zip when the email arrives.', tab: 'library', optional: true },
+    { ok: Object.keys(S.arenaWins || {}).length > 0, title: 'Practice', text: 'Try a few questions in the practice arena.', tab: 'arena', optional: true },
+  ];
+}
+function refreshHome() {
+  const items = readiness(); if (!items.length) return;
+  $('readiness').innerHTML = items.map((x, i) => `<div class="step ${x.ok ? 'ok' : x.optional ? '' : 'todo'}"><span class="icon">${x.ok ? '✓' : i + 1}</span>
+    <span class="grow"><b>${esc(x.title)}${x.optional ? ' <span class="muted small">(optional)</span>' : ''}</b><span class="muted small">${esc(x.text)}</span></span>
+    ${x.ok ? '' : `<button class="ghost" data-go="${x.tab}">Set up</button>`}</div>`).join('');
+  $('readiness').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
+  const dot = (id, ok) => { $(id).className = `dot ${ok ? 'ok' : 'todo'}`; };
+  dot('dotKeys', items[0].ok && items[1].ok); dot('dotFacts', items[2].ok); dot('dotVoice', items[3].ok); dot('dotLib', items[4].ok);
+}
+$('homeStart').addEventListener('click', () => $('callBtn').click());
+$('openGuide').addEventListener('click', () => window.Guide && window.Guide.open(0));
+
+// ---------- practice arena ----------
+function renderArenaPicks() {
+  const chosen = new Set(S.arenaModels || []);
+  $('arenaModels').innerHTML = Object.entries(CATALOG).map(([, c]) => c.models.map((m) =>
+    `<label class="check" style="margin:0 12px 0 0"><input type="checkbox" value="${esc(m)}" ${chosen.has(m) ? 'checked' : ''}> ${esc(m)}</label>`).join('')).join('');
+  $('arenaModels').querySelectorAll('input').forEach((c) => c.addEventListener('change', () => {
+    save({ arenaModels: [...$('arenaModels').querySelectorAll('input:checked')].map((x) => x.value) });
+  }));
+}
+function renderBoard() {
+  const wins = Object.entries((S && S.arenaWins) || {}).sort((a, b) => b[1] - a[1]);
+  $('arenaBoard').innerHTML = wins.length ? `<table class="board"><tr><th>AI</th><th>Times picked</th><th></th></tr>${wins.map(([m, n]) =>
+    `<tr><td>${esc(m)}</td><td>${n}</td><td><button class="ghost" data-use="${esc(m)}">${S.smartModel === m ? 'Writing live answers' : 'Use for live answers'}</button></td></tr>`).join('')}</table>` : 'Pick a winner to start keeping score.';
+  $('arenaBoard').querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', () => save({ smartModel: b.dataset.use }).then(renderBoard)));
+}
+const arenaCards = {};
+$('arenaRun').addEventListener('click', async () => {
+  const q = $('arenaQ').value.trim(); if (!q) { $('arenaQ').focus(); return; }
+  const models = [...$('arenaModels').querySelectorAll('input:checked')].map((x) => x.value);
+  if (!models.length) { $('arenaState').textContent = 'Check at least one AI.'; return; }
+  $('arenaOut').innerHTML = '';
+  for (const m of models) {
+    const card = document.createElement('div'); card.className = 'ans';
+    card.innerHTML = `<div class="who"><span>${esc(m)}</span><span class="muted small">thinking...</span></div><div class="txt"></div><div class="stats"></div><button class="ghost">This one sounds most like me</button>`;
+    const pick = card.querySelector('button');
+    pick.disabled = true;
+    pick.addEventListener('click', async () => {
+      document.querySelectorAll('.ans').forEach((c) => c.classList.toggle('win', c === card));
+      fill(await api.arenaPick(m)); renderBoard(); refreshHome();
+    });
+    $('arenaOut').appendChild(card); arenaCards[m] = card;
+  }
+  $('arenaState').textContent = 'Asking...';
+  await api.arenaRun(q, models);
+  $('arenaState').textContent = 'Done. Pick the one that sounds most like you.';
+});
+api.onArena((a) => {
+  const card = arenaCards[a.model]; if (!card) return;
+  const txt = card.querySelector('.txt');
+  if (a.text) txt.textContent += a.text;
+  if (a.error) { card.querySelector('.who span:last-child').textContent = ''; txt.innerHTML = `<span class="err">${esc(a.error)}</span>`; }
+  if (a.done) {
+    card.querySelector('.who span:last-child').textContent = '';
+    card.querySelector('button').disabled = false;
+    const flags = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';
+    card.querySelector('.stats').textContent = `First word ${(a.firstMs / 1000).toFixed(1)} s · done in ${(a.totalMs / 1000).toFixed(1)} s · about $${a.usd.toFixed(4)}${flags}`;
+  }
+});
+
+// Shared with the setup guide (guide.js).
+window.RM = { save, showTab, refreshKeys, refreshHome, warn, get S() { return S; }, get KEYS() { return KEYS; } };

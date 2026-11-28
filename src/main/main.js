@@ -1,0 +1,432 @@
+// RecordMee main process: windows, call flow, speech-to-text, Claude, coach.
+const path = require('path');
+const fs = require('fs');
+const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog } = require('electron');
+const store = require('./store');
+const claude = require('./claude');
+const triggers = require('./triggers');
+const { DeepgramStream, costPerMinute } = require('./deepgram');
+const { Turns } = require('./turns');
+const { WordCounter } = require('./words');
+const { isQuestion } = require('./question');
+const { Library } = require('./library');
+const providers = require('./providers');
+const { startUpdater } = require('./updater');
+const localstt = require('./localstt');
+const modelsRoot = () => path.join(app.getPath('userData'), 'models');
+let library = null;
+let voice = null; // a sample-answer recording in progress
+
+let panel = null; let overlay = null;
+let settings = null;
+let call = null; // state of the current call
+
+const NUDGE_GAP_MS = 120000; // at most one live nudge every 2 minutes
+
+function send(win, ch, data) { if (win && !win.isDestroyed()) win.webContents.send(ch, data); }
+const both = (ch, data) => { send(panel, ch, data); send(overlay, ch, data); };
+
+function createWindows() {
+  const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
+
+  panel = new BrowserWindow({ width: 1000, height: 760, title: 'RecordMee', backgroundColor: '#0f1115',
+    icon: path.join(__dirname, '../../build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'), webPreferences });
+  panel.removeMenu();
+  panel.loadFile(path.join(__dirname, '../renderer/panel.html'));
+
+  const { bounds } = screen.getPrimaryDisplay();
+  overlay = new BrowserWindow({
+    ...bounds, transparent: true, frame: false, resizable: false, movable: false, hasShadow: false,
+    skipTaskbar: true, focusable: false, alwaysOnTop: true, show: false, webPreferences,
+  });
+  overlay.setAlwaysOnTop(true, 'screen-saver');
+  overlay.setVisibleOnAllWorkspaces(true);
+  overlay.setIgnoreMouseEvents(true, { forward: true });
+  overlay.loadFile(path.join(__dirname, '../renderer/overlay.html'));
+  overlay.once('ready-to-show', () => overlay.showInactive());
+  applyShareHiding();
+
+  panel.on('closed', () => { stopCall(); app.quit(); });
+}
+
+function applyShareHiding() {
+  for (const w of [overlay, panel]) if (w && !w.isDestroyed()) w.setContentProtection(Boolean(settings.hideFromShare));
+}
+
+// System audio ("them") without a screen picker: pick the screen in code, return loopback audio.
+function setupLoopback() {
+  session.defaultSession.setDisplayMediaRequestHandler((_req, callback) => {
+    // If no screen is found, say no (an empty answer) instead of leaving the request hanging.
+    desktopCapturer.getSources({ types: ['screen'] })
+      .then((sources) => callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}))
+      .catch(() => callback({}));
+  });
+}
+
+function setupTriggers() {
+  triggers.setup(settings, {
+    onTrigger: () => askAnswer('manual'),
+    onPanic: () => { if (!overlay) return; overlay.isVisible() ? overlay.hide() : overlay.showInactive(); },
+    onStatus: (notes) => send(panel, 'status', { triggers: notes, hasHook: triggers.hasHook() }),
+  });
+}
+
+// ---------- the call ----------
+function spend() {
+  if (!call) return claude.usage.usd;
+  const dgMin = settings.sttEngine === 'local' ? 0 : (call.streams.me?.seconds || 0) / 60 + (call.streams.them?.seconds || 0) / 60;
+  return claude.usage.usd - call.usdAtStart + dgMin * costPerMinute;
+}
+const overCap = () => settings.dailyCapUSD > 0 && spend() >= settings.dailyCapUSD;
+
+function startCall() {
+  if (call) return { ok: true };
+  if (voice) return { ok: false, error: 'Stop the sample recording on the "My voice" tab first.' };
+  const local = settings.sttEngine === 'local';
+  if (local && !localstt.modelReady(modelsRoot())) return { ok: false, error: 'Download the free speech model in Settings first (one time, about 310 MB).' };
+  const dgKey = local ? '' : store.getKey('deepgram');
+  if (!local && !dgKey) return { ok: false, error: 'Add your Deepgram key in Settings, or switch speech-to-text to "On my laptop".' };
+
+  const counter = new WordCounter(settings.fillerWords);
+  call = {
+    startedAt: Date.now(), counter, coachLog: [], lastNudge: 0, answering: null, usdAtStart: claude.usage.usd,
+    turns: new Turns(onTurn), streams: {}, meSpeakingAt: 0, flushing: false,
+  };
+  try { library.build(true); } catch (e) { send(panel, 'status', { library: `Library error: ${e.message}` }); }
+  const onSegment = (seg) => {
+    if (!call) return;
+    if (seg.speaker === 'me' && (seg.interim || seg.speechStarted)) call.meSpeakingAt = Date.now();
+    const r = call.turns.segment(seg);
+    if (!r.echo && seg.text) {
+      send(panel, 'transcript', { speaker: seg.speaker, text: seg.text, final: seg.isFinal });
+      if (seg.speaker === 'me') send(overlay, 'heard', { text: seg.text, final: seg.isFinal }); // moves the teleprompter
+    }
+  };
+  const onStatus = (speaker, status) => send(panel, 'status', { stt: { speaker, status } });
+  try {
+    for (const speaker of ['me', 'them']) {
+      call.streams[speaker] = local
+        ? new localstt.LocalStream({ root: modelsRoot(), speaker, onSegment, onStatus })
+        : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus, keyterms: keyterms() });
+    }
+  } catch (e) {
+    for (const s of Object.values(call.streams)) s.close(); // don't leave the first one open
+    call = null; return { ok: false, error: `Speech-to-text could not start: ${e.message}` };
+  }
+  send(panel, 'capture', { start: true });
+  // Answers without a fact sheet are generic. Say so up front.
+  const warning = (settings.factSheet || '').trim().length < 200
+    ? 'Your fact sheet is empty or very short, so answers will be generic. Fill it in on the "My facts" tab.' : '';
+  return { ok: true, warning };
+}
+
+async function stopCall() {
+  if (!call) return;
+  const ended = call; call = null;
+  send(panel, 'capture', { stop: true });
+  ended.answering?.abort();
+  for (const s of Object.values(ended.streams)) s.close();
+  const transcript = ended.turns.full();
+  if (!transcript) return;
+  const stats = ended.counter.snapshot(15);
+  const record = { startedAt: new Date(ended.startedAt).toISOString(), mode: settings.mode, transcript, stats, coachLog: ended.coachLog };
+  const dir = path.join(app.getPath('userData'), 'calls');
+  const file = path.join(dir, `${record.startedAt.replace(/[:.]/g, '-')}.json`);
+  // Save the transcript right away, so closing the app while the report is written doesn't lose the call.
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(record, null, 2));
+  let text = '';
+  if (settings.coachReport && store.hasKey('anthropic')) {
+    send(panel, 'report', { loading: true });
+    try { text = await claude.report({ apiKey: store.getKey('anthropic'), settings, transcript, stats }); }
+    catch (e) { text = `Could not make the report: ${e.message}`; }
+  }
+  record.report = text;
+  fs.writeFileSync(file, JSON.stringify(record, null, 2));
+  send(panel, 'report', { text, stats, file });
+}
+
+function pushStats() {
+  if (!call) return;
+  both('stats', { ...call.counter.snapshot(), spendUSD: spend() });
+}
+
+async function onTurn(turn) {
+  const ms = turn.end - turn.start;
+  call.counter.talkMs[turn.speaker] += ms;
+  if (turn.speaker === 'me') {
+    call.counter.add(turn.text);
+    pushStats();
+    maybeCoach(turn);
+  } else {
+    pushStats();
+    if (!settings.alwaysAnswer || overCap() || call.flushing) return;
+    let q = isQuestion(turn.text);
+    if (q === 'maybe' && store.hasKey('anthropic')) {
+      try { q = (await claude.isQuestionLLM({ apiKey: store.getKey('anthropic'), settings, text: turn.text })) ? 'yes' : 'no'; } catch { q = 'no'; }
+    }
+    if (q === 'yes' && call) askAnswer('auto'); // the call may have ended while Claude was deciding
+  }
+}
+
+// Search the active prep pack with their last question plus the last few lines.
+function findNotes() {
+  try {
+    const q = [call.turns.lastThem()?.text || '', call.turns.recent(30)].join(' ');
+    return library.search(q);
+  } catch { return []; }
+}
+
+// Words the speech-to-text engine should expect: your fact sheet's key terms plus any you typed in Settings.
+function keyterms() {
+  const typed = String(settings.keyterms || '').split(',').map((t) => t.trim()).filter(Boolean);
+  return [...new Set([...claude.keyTermsFrom(settings.factSheet), ...typed])].slice(0, 80);
+}
+
+// All your AI keys, by provider.
+function aiKeys() {
+  return { claude: store.getKey('anthropic'), openai: store.getKey('openai'), gemini: store.getKey('gemini'), groq: store.getKey('groq') };
+}
+// Everything a number is allowed to come from.
+function sourcesFor(notes, transcript) {
+  return [settings.factSheet, settings.background, ...(settings.voiceSamples || []).map((x) => x.a),
+    ...notes.map((n) => n.text), transcript].join('\n');
+}
+
+async function askAnswer(source) {
+  if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
+  if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
+  const keys = aiKeys();
+  const needed = [settings.fastModel, settings.smartModel].map(providers.providerOf).filter((p) => !keys[p]);
+  if (needed.length) { both('answer', { state: 'error', text: `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
+
+  // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
+  if (source !== 'auto') { call.flushing = true; try { call.turns.flush('them'); } finally { call.flushing = false; } }
+  const heard = call.turns.lastThem()?.text || '';
+  const transcript = call.turns.recent(150);
+  const notes = findNotes();
+
+  call.answering?.abort();
+  const ctrl = new AbortController(); call.answering = ctrl;
+  const t0 = Date.now(); let first = 0; let headText = ''; let bodyText = '';
+  const mark = () => { if (!first) first = Date.now() - t0; };
+  both('answer', { state: 'start', source, heard });
+  const { head, body } = claude.answer({
+    keys, settings, transcript, notes, signal: ctrl.signal,
+    onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
+    onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
+  });
+  const [h, b] = await Promise.allSettled([head, body]);
+  // Stopped. If the call ended (not a newer answer), clear the "thinking..." state on screen.
+  if (ctrl.signal.aborted) { if (!call) both('answer', { state: 'clear' }); return; }
+  if (call && call.answering === ctrl) call.answering = null;
+
+  if (h.status === 'rejected' && b.status === 'rejected') {
+    const reason = claude.friendlyError(h.reason);
+    // 1. Try the backup AI (for example free Gemini) for the whole answer.
+    const bm = settings.backupModel;
+    if (bm && keys[providers.providerOf(bm)] && ![settings.fastModel, settings.smartModel].includes(bm)) {
+      both('answer', { state: 'backup', model: bm, reason });
+      let all = '';
+      try {
+        await claude.answerWith({ keys, settings, model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
+          mark(); const before = all; all += t;
+          // Line 1 is the headline, the rest is the script.
+          const cut = all.indexOf('\n'); const was = before.indexOf('\n');
+          if (cut < 0) { headText += t; both('answer', { state: 'head', text: t }); }
+          else if (was >= 0) { bodyText += t; both('answer', { state: 'body', text: t }); }
+          else { const h1 = all.slice(before.length, cut); const b1 = all.slice(cut).trimStart();
+            if (h1) { headText += h1; both('answer', { state: 'head', text: h1 }); }
+            if (b1) { bodyText += b1; both('answer', { state: 'body', text: b1 }); } }
+        } });
+        const unchecked = claude.uncheckedNumbers(all, sourcesFor(notes, transcript));
+        both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked, partial: `backup: ${providers.CATALOG[providers.providerOf(bm)].name}` });
+        pushStats(); return;
+      } catch (e) { if (ctrl.signal.aborted) return; }
+    }
+    // 2. No AI can be reached. Show the closest line from your own notes instead.
+    const line = claude.fallbackLine(heard, settings.factSheet, notes);
+    both('answer', { state: 'fallback', text: line, reason });
+    pushStats(); return;
+  }
+  // Flag numbers that are not in your fact sheet, notes, samples or the call itself.
+  const unchecked = claude.uncheckedNumbers(`${headText} ${bodyText}`, sourcesFor(notes, transcript));
+  both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked,
+    partial: h.status === 'rejected' || b.status === 'rejected' ? claude.friendlyError((h.reason || b.reason)) : '' });
+  pushStats();
+}
+
+async function maybeCoach(turn) {
+  if (!settings.coachLive && !settings.coachReport) return;
+  const q = call.turns.lastThem();
+  if (!q || turn.text.split(/\s+/).length < 12 || overCap()) return;
+  const apiKey = store.getKey('anthropic'); if (!apiKey) return;
+  let r;
+  try {
+    r = await claude.coach({ apiKey, settings, question: q.text, answerText: turn.text, context: call.turns.recent(120), notes: library.search(q.text, { limit: 3, maxChars: 2500 }) });
+  } catch { return; }
+  if (!r || !call) return;
+  call.coachLog.push({ question: q.text, answer: turn.text, ...r });
+  const bad = r.answered_question === 'no' || r.relevance <= 2 || r.clarity <= 2 || r.concise <= 2;
+  if (!settings.coachLive || !bad || Date.now() - call.lastNudge < NUDGE_GAP_MS) return;
+  // Wait until you stop talking, so the tip never pops up mid-sentence.
+  const show = () => {
+    if (!call) return;
+    if (Date.now() - call.meSpeakingAt < 1500) return setTimeout(show, 700);
+    call.lastNudge = Date.now();
+    both('nudge', { nudge: r.nudge, line: r.suggested_line, issue: r.issue });
+  };
+  show();
+}
+
+// ---------- IPC ----------
+function setupIPC() {
+  ipcMain.handle('settings:get', () => settings);
+  ipcMain.handle('settings:save', (_e, patch) => {
+    settings = store.saveSettings(patch);
+    applyShareHiding(); setupTriggers();
+    if (call) call.counter.setFillers(settings.fillerWords);
+    both('settings', settings);
+    return settings;
+  });
+  ipcMain.handle('key:set', (_e, name, value) => {
+    if (!['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].includes(name)) return { ok: false };
+    try { store.setKey(name, (value || '').trim()); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('key:status', () => Object.fromEntries(['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].map((k) => [k, store.hasKey(k)])));
+
+  // ---------- AIs and the practice arena ----------
+  ipcMain.handle('ai:catalog', () => ({ catalog: providers.CATALOG, version: require('../../package.json').version }));
+  ipcMain.handle('arena:run', async (_e, question, models) => {
+    const keys = aiKeys(); const notes = library.search(question);
+    const transcript = `THEM: ${question}`; const sources = sourcesFor(notes, transcript);
+    await Promise.all(models.map(async (model) => {
+      const p = providers.providerOf(model);
+      if (!keys[p]) { send(panel, 'arena', { model, error: `No ${providers.CATALOG[p].name} key yet. Add it in Settings.` }); return; }
+      const t0 = Date.now(); let first = 0; let usd = 0;
+      try {
+        const out = await claude.answerWith({ keys, settings, model, transcript, notes, onCost: (c) => { usd = c; },
+          onText: (t) => { if (!first) first = Date.now() - t0; send(panel, 'arena', { model, text: t }); } });
+        send(panel, 'arena', { model, done: true, firstMs: first, totalMs: Date.now() - t0, usd, unchecked: claude.uncheckedNumbers(out, sources) });
+      } catch (e) { send(panel, 'arena', { model, error: claude.friendlyError(e) }); }
+    }));
+    return { ok: true };
+  });
+  // You picked a winner. Keep score, and offer it for live answers.
+  ipcMain.handle('arena:pick', (_e, model) => {
+    const wins = { ...(settings.arenaWins || {}) }; wins[model] = (wins[model] || 0) + 1;
+    settings = store.saveSettings({ arenaWins: wins }); both('settings', settings); return settings;
+  });
+  ipcMain.handle('knowledge:list', () => store.listKnowledge());
+  ipcMain.handle('knowledge:add', async () => {
+    const r = await dialog.showOpenDialog(panel, { properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Documents', extensions: ['pdf', 'txt', 'md', 'csv', 'json'] }] });
+    const skipped = r.canceled ? [] : store.addKnowledge(r.filePaths);
+    return { files: store.listKnowledge(), skipped };
+  });
+  ipcMain.handle('knowledge:remove', (_e, name) => { store.removeKnowledge(name); return store.listKnowledge(); });
+  // Free local speech model
+  ipcMain.handle('model:status', () => ({ ready: localstt.modelReady(modelsRoot()), sizeMB: localstt.MODEL.sizeMB }));
+  ipcMain.handle('model:download', async () => {
+    try { await localstt.downloadModel(modelsRoot(), (p) => send(panel, 'status', { model: p })); return { ok: true }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
+  // Library and prep packs
+  ipcMain.handle('lib:catalog', () => library.catalog());
+  ipcMain.handle('lib:importExport', async () => {
+    const r = await dialog.showOpenDialog(panel, { title: 'Pick your Claude data export (.zip)', properties: ['openFile'],
+      filters: [{ name: 'Claude export', extensions: ['zip', 'json'] }] });
+    if (r.canceled) return { canceled: true };
+    try { return { ok: true, ...library.importClaudeExport(r.filePaths[0]) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('lib:addFolder', async (_e, kind) => {
+    if (kind === 'claude-code') {
+      const p = library.claudeCodeFolder();
+      if (!fs.existsSync(p)) return { ok: false, error: `No Claude Code folder at ${p}` };
+      library.addFolder(p, 'claude-code'); return { ok: true };
+    }
+    const r = await dialog.showOpenDialog(panel, { title: 'Pick a folder of notes', properties: ['openDirectory'] });
+    if (r.canceled) return { canceled: true };
+    library.addFolder(r.filePaths[0]); return { ok: true };
+  });
+  ipcMain.handle('lib:removeFolder', (_e, p) => { library.removeFolder(p); return library.catalog(); });
+  ipcMain.handle('lib:savePack', (_e, pack) => { library.savePack(pack); return library.catalog(); });
+  ipcMain.handle('lib:deletePack', (_e, id) => { library.deletePack(id); return library.catalog(); });
+  ipcMain.handle('lib:setActive', (_e, id) => { library.setActive(id); return library.catalog(); });
+  ipcMain.handle('lib:test', (_e, q) => { const t0 = Date.now(); const hits = library.search(q); return { hits, ms: Date.now() - t0, pieces: library.count }; });
+  ipcMain.handle('call:start', () => startCall());
+  ipcMain.handle('call:stop', () => stopCall());
+  ipcMain.on('audio', (_e, speaker, buf) => {
+    const pcm = Buffer.from(buf);
+    if (voice && speaker === 'me') voice.stream.write(pcm);
+    else if (call?.streams[speaker]) call.streams[speaker].write(pcm);
+  });
+
+  // ---------- My voice: record a sample answer out loud ----------
+  ipcMain.handle('voice:start', () => {
+    if (call) return { ok: false, error: 'End the call before recording a sample.' };
+    if (voice) { voice.stream.close(); voice = null; } // a second click before the first finished
+    const dgKey = store.getKey('deepgram');
+    const useLocal = !dgKey;
+    if (useLocal && !localstt.modelReady(modelsRoot())) return { ok: false, error: 'Add a Deepgram key or download the free speech model first.' };
+    const finals = []; let live = '';
+    const onSegment = (seg) => {
+      if (!seg.text) return;
+      if (seg.isFinal) { finals.push(seg.text); live = ''; } else live = seg.text;
+      send(panel, 'voice', { text: [...finals, live].join(' ').trim() });
+    };
+    const opts = { speaker: 'me', onSegment, onStatus: () => {} };
+    const stream = useLocal ? new localstt.LocalStream({ root: modelsRoot(), ...opts }) : new DeepgramStream({ apiKey: dgKey, keyterms: keyterms(), ...opts });
+    voice = { stream, text: () => [...finals, live].join(' ').trim() };
+    return { ok: true };
+  });
+  ipcMain.handle('voice:stop', async () => {
+    if (!voice) return { text: '' };
+    const v = voice; voice = null;
+    v.stream.close(); // asks Deepgram to send its last words now
+    await new Promise((r) => setTimeout(r, 900)); // let the last words arrive
+    return { text: v.text() };
+  });
+
+  // ---------- My facts: draft a fact sheet from your library ----------
+  ipcMain.handle('facts:draft', async () => {
+    const apiKey = store.getKey('anthropic');
+    if (!apiKey) return { ok: false, error: 'Add your Claude API key in Settings first.' };
+    let budget = 300000; const sources = [];
+    for (const d of library.docsForPack()) {
+      if (budget <= 0) break;
+      const t = d.text.slice(0, Math.min(20000, budget)); budget -= t.length;
+      sources.push({ title: d.title, text: t });
+    }
+    const docs = store.knowledgeBlocks();
+    if (!sources.length && !docs.length) return { ok: false, error: 'Import your Claude chats or add files first, so there is something to read.' };
+    try { return { ok: true, text: await claude.draftFactSheet({ apiKey, settings, sources, docs }) }; }
+    catch (e) { return { ok: false, error: claude.friendlyError(e) }; }
+  });
+  ipcMain.on('trigger', () => askAnswer('button'));
+  ipcMain.on('overlay:mouse', (_e, inside) => overlay?.setIgnoreMouseEvents(!inside, { forward: true }));
+  ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); });
+  ipcMain.on('overlay:dismiss', () => both('answer', { state: 'clear' }));
+}
+
+if (process.platform === 'win32') app.setAppUserModelId('com.recordmee.app'); // taskbar shows the RecordMee icon
+
+// Only one copy of the app. A second double-click shows the first window instead of a second overlay.
+const firstCopy = app.requestSingleInstanceLock();
+if (!firstCopy) app.quit();
+app.on('second-instance', () => { if (panel && !panel.isDestroyed()) { if (panel.isMinimized()) panel.restore(); panel.focus(); } });
+
+// The windows only show our own pages. A dropped file or a link can't load another page or open a window.
+app.on('web-contents-created', (_e, wc) => {
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e) => e.preventDefault());
+});
+
+app.whenReady().then(() => {
+  if (!firstCopy) return;
+  settings = store.getSettings();
+  library = new Library(path.join(app.getPath('userData'), 'library'));
+  setupLoopback();
+  startUpdater((msg) => send(panel, 'status', { update: msg })); setupIPC(); createWindows(); setupTriggers();
+});
+app.on('will-quit', () => triggers.stop());

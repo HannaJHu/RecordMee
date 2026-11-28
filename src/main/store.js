@@ -1,0 +1,124 @@
+// Settings and secret keys, saved in the app's user-data folder.
+// Keys are encrypted with Electron safeStorage (Windows DPAPI).
+const fs = require('fs');
+const path = require('path');
+const { app, safeStorage } = require('electron');
+
+const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain' };
+
+const DEFAULTS = {
+  settingsVersion: 2,
+  mode: 'sales',              // 'sales' | 'interview-practice'
+  alwaysAnswer: false,        // auto-answer when they ask a question
+  coachLive: true,            // small live nudges
+  coachReport: true,          // after-call report
+  sttEngine: 'deepgram',      // 'deepgram' (cloud, best for interviews) | 'local' (free, sherpa-onnx on this laptop)
+  fastModel: 'claude-haiku-5-5',   // writes the bold headline in about 1 s
+  smartModel: 'claude-sonnet-5-5', // writes the spoken script below it (or claude-opus-5-5)
+  factSheet: '',                   // your one-page facts: projects, numbers, product info
+  voiceSamples: [],                // [{ q, a }] answers you recorded out loud
+  keyterms: '',                    // extra words for speech-to-text, comma separated
+  backupModel: 'gemini-2.5-flash', // takes over when the main AIs fail or run out of credit
+  geminiKind: 'studio',            // 'studio' (Google AI Studio key) | 'vertex' (Google Cloud express mode key)
+  arenaModels: ['claude-sonnet-5-5', 'gemini-2.5-flash', 'gpt-5-mini', 'openai/gpt-oss-120b'],
+  arenaWins: {},                   // { model: number of times you picked it }
+  setupDone: false,                // the setup guide was finished or skipped
+  triggerRightCtrl: true,     // tap Right Ctrl alone (needs uiohook-napi)
+  triggerMouseButton: 0,      // 0 = off, 4 or 5 = mouse side button, 3 = middle
+  triggerAccelerator: '',     // optional extra key, e.g. 'F9' or 'Scroll Lock'
+  panicAccelerator: 'Ctrl+Shift+H', // hide/show overlay
+  hideFromShare: true,
+  showButton: true,
+  fillerWords: ['um', 'uh', 'like', 'basically', 'you know', 'kind of', 'sort of', 'literally', 'actually', 'so yeah'],
+  background: '',
+  overlay: {
+    color: '#ffffff', fontSize: 26, width: 620, opacity: 0, // opacity = darkness behind the text (0 = no box)
+    lines: 3,                  // lines visible at once
+    scrollMode: 'voice',       // 'voice' | 'auto' | 'manual'
+    wpm: 150,                  // pace for auto mode
+    resumeAfter: 4,            // seconds after you scroll before it follows again (0 = stay paused)
+    glide: 0.45,               // how smoothly it slides, in seconds
+    showRules: true,           // thin lines above and below the text
+    x: null, y: null, buttonX: null, buttonY: null, buttonSize: 44, buttonFade: 0.3,
+  },
+  dailyCapUSD: 2,
+};
+
+const dir = () => app.getPath('userData');
+const settingsFile = () => path.join(dir(), 'settings.json');
+const keysFile = () => path.join(dir(), 'keys.json');
+
+function readJSON(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+
+function getSettings() {
+  const saved = readJSON(settingsFile(), {});
+  // 0.1 to 0.2: one "model" became a fast and a smart model, and Deepgram is now the default for interviews.
+  if (!saved.settingsVersion) { delete saved.model; delete saved.answerLength; saved.sttEngine = 'deepgram'; saved.settingsVersion = 2; }
+  return { ...DEFAULTS, ...saved, overlay: { ...DEFAULTS.overlay, ...(saved.overlay || {}) } };
+}
+
+function saveSettings(patch) {
+  const next = { ...getSettings(), ...patch };
+  if (patch.overlay) next.overlay = { ...getSettings().overlay, ...patch.overlay };
+  fs.mkdirSync(dir(), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 2));
+  return next;
+}
+
+function setKey(name, value) {
+  const keys = readJSON(keysFile(), {});
+  if (!value) delete keys[name];
+  else if (safeStorage.isEncryptionAvailable()) keys[name] = { enc: safeStorage.encryptString(value).toString('base64') };
+  else throw new Error('Windows encryption is not available, so the key was not saved.');
+  fs.mkdirSync(dir(), { recursive: true });
+  fs.writeFileSync(keysFile(), JSON.stringify(keys));
+}
+
+function getKey(name) {
+  const k = readJSON(keysFile(), {})[name];
+  if (!k) return '';
+  try { return safeStorage.decryptString(Buffer.from(k.enc, 'base64')); } catch { return ''; }
+}
+
+const hasKey = (name) => Boolean(readJSON(keysFile(), {})[name]);
+
+// Knowledge files: your resume, spec docs, price sheets. Copied into the app's folder.
+const knowledgeDir = () => path.join(dir(), 'knowledge');
+
+function listKnowledge() {
+  fs.mkdirSync(knowledgeDir(), { recursive: true });
+  return fs.readdirSync(knowledgeDir())
+    .filter((f) => KNOWLEDGE_TYPES[path.extname(f).toLowerCase()])
+    .sort()
+    .map((name) => ({ name, bytes: fs.statSync(path.join(knowledgeDir(), name)).size }));
+}
+
+function addKnowledge(files) {
+  fs.mkdirSync(knowledgeDir(), { recursive: true });
+  const skipped = [];
+  for (const f of files) {
+    if (!KNOWLEDGE_TYPES[path.extname(f).toLowerCase()]) { skipped.push(path.basename(f)); continue; }
+    fs.copyFileSync(f, path.join(knowledgeDir(), path.basename(f)));
+  }
+  return skipped;
+}
+
+function removeKnowledge(name) {
+  const file = path.join(knowledgeDir(), path.basename(name));
+  if (fs.existsSync(file)) fs.unlinkSync(file);
+}
+
+// Claude "document" blocks, in a fixed order so the prompt cache keeps working.
+function knowledgeBlocks() {
+  return listKnowledge().map(({ name }) => {
+    const ext = path.extname(name).toLowerCase(); const buf = fs.readFileSync(path.join(knowledgeDir(), name));
+    const source = ext === '.pdf'
+      ? { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') }
+      : { type: 'text', media_type: 'text/plain', data: buf.toString('utf8') };
+    return { type: 'document', source, title: name };
+  });
+}
+
+module.exports = { getSettings, saveSettings, setKey, getKey, hasKey, DEFAULTS, listKnowledge, addKnowledge, removeKnowledge, knowledgeBlocks };
