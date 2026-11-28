@@ -188,7 +188,8 @@
         <label>This Gemini key is from<select id="geminiKind"><option value="studio">Google AI Studio (your Google AI Pro credit)</option><option value="vertex">Google Cloud express mode (free 90 days)</option></select></label>
         <label>ChatGPT (OpenAI) API key <span id="kO" class="muted"></span><input id="keyOpenai" type="password" placeholder="sk-..."></label>
         <label>Groq key (free) <span id="kQ" class="muted"></span><input id="keyGroq" type="password" placeholder="gsk_..."></label>
-        <button id="saveKeys" class="primary">Save keys</button>
+        <div class="row"><button id="saveKeys" class="primary">Save keys</button><button id="testKeys" class="ghost">Test my keys</button></div>
+        <div id="keyTest" class="small"></div>
       </div>
       <div class="card">
         <h2>Call mode</h2>

@@ -33,3 +33,10 @@ test('prompt has her facts, voice samples and the number rule, and is cached', (
 test('plain error messages', () => {
   assert.match(friendlyError(new Error('Your credit balance is too low')), /Out of Claude credit/);
 });
+
+test('key errors name the right AI', () => {
+  assert.match(friendlyError(new Error('Gemini error 400: API key not valid. Please pass a valid API key.')), /Your Gemini key was rejected/);
+  assert.match(friendlyError(new Error('OpenAI error 401: Incorrect API key provided')), /Your ChatGPT \(OpenAI\) key was rejected/);
+  assert.match(friendlyError(new Error('401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}')), /Your Claude key was rejected/);
+  assert.match(friendlyError(new Error('OpenAI error 429: You exceeded your current quota')), /Out of ChatGPT \(OpenAI\) credit/);
+});

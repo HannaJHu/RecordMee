@@ -46,12 +46,15 @@ const claudeOnly = (model, fallback) => (/^claude-/.test(model || '') ? model : 
 const text = (msg) => msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 
 // Plain-language error for the screen. Out of credit is the one she is most likely to hit.
+// Names the right AI. Errors from providers.js start with "Gemini error", "OpenAI error" or "Groq error".
 function friendlyError(e) {
   const m = String(e?.message || e);
-  if (/credit balance/i.test(m)) return 'Out of Claude credit. Add credit at console.anthropic.com.';
-  if (/api.key|authentication|401/i.test(m)) return 'Your Claude API key was rejected. Check it in Settings.';
-  if (/overloaded|529|rate|429/i.test(m)) return 'Claude is busy right now.';
-  if (/fetch failed|ENOTFOUND|ECONNRESET|network|timed? ?out/i.test(m)) return 'No internet connection to Claude.';
+  const who = /^Gemini/.test(m) ? 'Gemini' : /^OpenAI/.test(m) ? 'ChatGPT (OpenAI)' : /^Groq/.test(m) ? 'Groq' : 'Claude';
+  if (/^No .* key yet/.test(m)) return m;
+  if (/credit balance|insufficient_quota|exceeded your current quota|billing/i.test(m)) return `Out of ${who} credit, or billing is not set up.`;
+  if (/api.key|authentication|unauthori[sz]ed|permission|invalid.*key|401|403/i.test(m)) return `Your ${who} key was rejected. Use "Test my keys" in Settings.`;
+  if (/overloaded|529|rate|429|RESOURCE_EXHAUSTED/i.test(m)) return `${who} is busy or over its free limit right now.`;
+  if (/fetch failed|ENOTFOUND|ECONNRESET|network|timed? ?out/i.test(m)) return `No internet connection to ${who}.`;
   return m;
 }
 

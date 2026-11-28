@@ -444,3 +444,14 @@ api.onArena((a) => {
 
 // Shared with the setup guide (guide.js).
 window.RM = { save, showTab, refreshKeys, refreshHome, warn, get S() { return S; }, get KEYS() { return KEYS; } };
+
+// ---------- test my keys ----------
+$('testKeys').addEventListener('click', async () => {
+  $('keyTest').textContent = 'Testing each key...';
+  const r = await api.testKeys();
+  const names = { claude: 'Claude', gemini: 'Gemini', openai: 'ChatGPT (OpenAI)', groq: 'Groq', deepgram: 'Deepgram' };
+  $('keyTest').innerHTML = Object.entries(names).map(([k, n]) => {
+    const x = r[k] || { ok: false, msg: '' };
+    return `<div class="row" style="margin-top:6px"><b style="min-width:130px">${n}</b><span style="color:${x.ok ? 'var(--good)' : x.msg === 'No key saved.' ? 'var(--muted)' : 'var(--warn)'}">${x.ok ? '✓ ' : ''}${esc(x.msg)}</span></div>${x.detail ? `<div class="muted small">${esc(x.detail)}</div>` : ''}`;
+  }).join('');
+});

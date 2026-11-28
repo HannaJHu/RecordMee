@@ -291,9 +291,32 @@ function setupIPC() {
   });
   ipcMain.handle('key:set', (_e, name, value) => {
     if (!['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].includes(name)) return { ok: false };
-    try { store.setKey(name, (value || '').trim()); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+    try { store.setKey(name, String(value || '').replace(/\s+/g, '').replace(/^['"`]+|['"`]+$/g, '')); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('key:status', () => Object.fromEntries(['anthropic', 'deepgram', 'openai', 'gemini', 'groq'].map((k) => [k, store.hasKey(k)])));
+
+  // ---------- Test my keys: a tiny request to each service ----------
+  ipcMain.handle('keys:test', async () => {
+    const keys = aiKeys(); const out = {};
+    const tryAi = async (p, model) => {
+      if (!keys[p]) { out[p] = { ok: false, msg: 'No key saved.' }; return; }
+      try {
+        await providers.stream({ model, keys, geminiKind: settings.geminiKind, system: 'Reply with OK.', user: 'Say OK.', maxTokens: 20 });
+        out[p] = { ok: true, msg: 'Works.' };
+      } catch (e) { out[p] = { ok: false, msg: claude.friendlyError(e), detail: String(e.message || e).slice(0, 300) }; }
+    };
+    const dg = async () => {
+      const k = store.getKey('deepgram');
+      if (!k) { out.deepgram = { ok: false, msg: 'No key saved.' }; return; }
+      try {
+        const r = await fetch('https://api.deepgram.com/v1/projects', { headers: { Authorization: `Token ${k}` } });
+        out.deepgram = r.ok ? { ok: true, msg: 'Works.' } : { ok: false, msg: `Deepgram rejected the key (${r.status}).` };
+      } catch (e) { out.deepgram = { ok: false, msg: `No internet connection to Deepgram. ${e.message}` }; }
+    };
+    await Promise.all([tryAi('claude', 'claude-haiku-5-5'), tryAi('gemini', 'gemini-2.5-flash'),
+      tryAi('openai', 'gpt-5-nano'), tryAi('groq', 'llama-3.1-8b-instant'), dg()]);
+    return out;
+  });
 
   // ---------- AIs and the practice arena ----------
   ipcMain.handle('ai:catalog', () => ({ catalog: providers.CATALOG, version: require('../../package.json').version }));
