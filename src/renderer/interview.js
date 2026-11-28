@@ -127,7 +127,10 @@
       const full = $('ivBetter').value.trim();
       const cues = q.answer?.cues?.length ? q.answer.cues : cueLines(full);
       render(await api.iv.keep(ST.activeInterview, q.id, { cues, number: q.answer?.number || '', storyId: q.answer?.storyId || '', full }));
-      $('ivLive').textContent = 'Kept. Your cue card for this question is updated.';
+      // This version is built from your own spoken words, so it also teaches the AI how you talk.
+      const S = window.RM.S; const samples = (S.voiceSamples || []).filter((x) => x.q !== q.text);
+      await window.RM.save({ voiceSamples: [...samples, { q: q.text, a: full }].slice(-12) });
+      $('ivLive').textContent = 'Kept. Your cue card is updated, and the AI learned from how you said it.';
     });
   }
   // A quick cue card from a full answer: the first few words of each sentence.
@@ -140,8 +143,8 @@
       return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>
         <div class="row" style="margin-top:6px"><span class="badge">${esc(TYPE_NAMES[q.type] || q.type)}</span><span class="badge ${q.source === 'ai' ? 'ai' : ''}">${esc(SRC[q.source] || q.source)}</span>
         ${a?.approved ? '<span class="badge kept">✓ Answer kept</span>' : ''}${q.attempts.length ? `<span class="badge">${q.attempts.length} tries</span>` : ''}</div></div>
-        <div class="row" style="margin:0"><button class="ghost" data-draft="${q.id}">${a ? 'Redo answer' : 'Draft my answer'}</button><button class="ghost" data-prac="${q.id}">Practice</button><button class="ghost" data-del="${q.id}">Remove</button></div></div>
-        ${a?.approved && !d ? `<ul class="cues">${a.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number: <b>${esc(a.number)}</b></p>` : ''}` : ''}
+        <div class="row" style="margin:0"><button class="ghost" data-draft="${q.id}">${a ? 'Redo answer' : 'Draft my answer'}</button><button class="ghost" data-prac="${q.id}">Practice this one</button><button class="ghost" data-del="${q.id}">Remove</button></div></div>
+        ${a?.approved && !d ? `<ul class="cues">${a.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number: <b>${esc(a.number)}</b></p>` : ''}${a.full ? `<details><summary>Sample answer</summary><p>${esc(a.full)}</p></details>` : ''}` : ''}
         ${d ? draftHtml(q, d) : ''}</div>`;
     }).join('') : '<div class="card muted">No questions yet. Click "Get likely questions", or add your own.</div>';
     $('ivQList').querySelectorAll('[data-draft]').forEach((b) => b.addEventListener('click', () => draft(b.dataset.draft, b)));
@@ -159,7 +162,7 @@
     return `<div style="margin-top:10px">
       <label>Cue card (what you glance at, one line each)<textarea class="dcues" rows="5">${esc((d.cues || []).join('\n'))}</textarea></label>
       <label>Key number<input class="dnum" value="${esc(d.number || '')}"></label>
-      <details><summary>Full version (optional, for practice only)</summary><textarea class="dfull" rows="7">${esc(d.full || '')}</textarea></details>
+      <label>Sample answer (read it, then say it your own way)<textarea class="dfull" rows="8">${esc(d.full || '')}</textarea></label>
       ${(d.unchecked || []).length ? `<p class="small" style="color:var(--warn)">Check these numbers, they're not in your notes: ${d.unchecked.map(esc).join(', ')}</p>` : ''}
       ${(d.sources || []).length ? `<details><summary>Where the facts came from</summary>${d.sources.map((s) => `<div class="src">${esc(s)}</div>`).join('')}</details>` : ''}
       <div class="row"><button class="primary" data-keep="${q.id}">Keep this version</button><span class="muted small">Drafted by ${esc(d.model || 'AI')}. Change anything that isn't right.</span></div></div>`;
@@ -176,6 +179,18 @@
     $('ivGuess').disabled = false;
     $('ivGuessState').textContent = r.ok ? `Added questions (by ${r.model}). Common questions, not leaked ones.` : '';
     if (!r.ok) { warn(r.error); return; } render(r.state);
+  });
+  // Sample answers for every question that doesn't have one yet, one at a time.
+  $('ivDraftAll').addEventListener('click', async () => {
+    const todo = (iv()?.questions || []).filter((q) => !q.answer && !drafts[q.id]);
+    if (!todo.length) { $('ivGuessState').textContent = 'Every question already has an answer or a draft.'; return; }
+    $('ivDraftAll').disabled = true;
+    for (let i = 0; i < todo.length; i++) {
+      $('ivGuessState').textContent = `Writing sample answer ${i + 1} of ${todo.length}...`;
+      await draft(todo[i].id);
+    }
+    $('ivDraftAll').disabled = false;
+    $('ivGuessState').textContent = 'Done. Read each one, change anything that is not true, then click Keep this version.';
   });
   $('ivAddQs').addEventListener('click', async () => {
     const t = $('ivPaste').value.trim(); if (!t) return;

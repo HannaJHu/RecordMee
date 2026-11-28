@@ -35,7 +35,7 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #ask.busy span { display: inline-block; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-#nudge { position: absolute; padding: 6px 12px; border-radius: 999px; background: rgba(255,170,0,.92); color: #111;
+#nudge { position: absolute; padding: 6px 12px; border-radius: 999px; background: rgba(214,236,251,.96); color: #14304a;
   font-size: 14px; font-weight: 700; opacity: 0; transition: opacity .4s; pointer-events: none; max-width: 460px; }
 #nudge.show { opacity: 1; pointer-events: auto; }
 #nudge small { display: block; font-weight: 500; }

@@ -5,12 +5,26 @@ let S = null; let inCall = false;
 let factsDirty = false; // the fact sheet box has changes that are not saved yet
 
 // ---------- tabs ----------
-document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+// Five pages in the sidebar. Some pages have a few parts, shown as tabs under the title.
+const GROUPS = {
+  home: { title: 'Home', tabs: [['home', 'Home']] },
+  interview: { title: 'Interview prep', tabs: [['interview', 'Interview prep']] },
+  live: { title: 'Live call', tabs: [['live', 'Live call'], ['report', 'Last call report']] },
+  about: { title: 'About me', tabs: [['facts', 'Fact sheet'], ['voice', 'My voice'], ['library', 'My Claude chats'], ['background', 'Files and notes']] },
+  settings: { title: 'Settings', tabs: [['settings', 'Settings'], ['arena', 'Compare AIs']] },
+};
+const groupOf = (tab) => Object.keys(GROUPS).find((g) => GROUPS[g].tabs.some(([t]) => t === tab)) || 'home';
+document.querySelectorAll('#sidenav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(name) {
-  let title = '';
-  document.querySelectorAll('nav button').forEach((x) => { x.classList.toggle('on', x.dataset.tab === name); if (x.dataset.tab === name) title = x.childNodes[0].textContent.trim(); });
+  const g = groupOf(name); const group = GROUPS[g];
+  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.group === g));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${name}`));
-  $('pageTitle').textContent = title;
+  document.body.dataset.group = g;
+  $('pageTitle').textContent = group.title;
+  const tabs = $('pageTabs');
+  tabs.hidden = group.tabs.length < 2;
+  tabs.innerHTML = group.tabs.map(([t, label]) => `<button data-page="${t}" class="${t === name ? 'on' : ''}">${label}</button>`).join('');
+  tabs.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.page)));
   if (name === 'home') refreshHome();
 }
 
@@ -31,6 +45,8 @@ function fill(s) {
   $('triggerAccelerator').value = s.triggerAccelerator || '';
   $('panicAccelerator').value = s.panicAccelerator || '';
   $('dailyCapUSD').value = s.dailyCapUSD;
+  $('liveAuto').checked = Boolean(s.alwaysAnswer); $('liveExpand').checked = Boolean(s.expandPoints); $('liveEcho').checked = s.echoFilter !== false;
+  if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
   if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';
   if (document.activeElement !== $('factSheet') && !factsDirty) $('factSheet').value = s.factSheet || '';
   showSamples(s.voiceSamples || []);
@@ -47,6 +63,9 @@ const save = (patch) => api.saveSettings(patch).then(fill);
 CHECKS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).checked })));
 SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value }).then(() => { if (k === 'sttEngine') refreshKeys(); })));
 $('triggerMouseButton').addEventListener('change', () => save({ triggerMouseButton: Number($('triggerMouseButton').value) }));
+$('liveAuto').addEventListener('change', () => save({ alwaysAnswer: $('liveAuto').checked }));
+$('liveExpand').addEventListener('change', () => save({ expandPoints: $('liveExpand').checked }));
+$('liveEcho').addEventListener('change', () => save({ echoFilter: $('liveEcho').checked }));
 $('keyterms').addEventListener('change', () => save({ keyterms: $('keyterms').value }));
 $('dailyCapUSD').addEventListener('change', () => save({ dailyCapUSD: Number($('dailyCapUSD').value) || 0 }));
 for (const [k, conv] of Object.entries(LOOK)) {
@@ -81,6 +100,7 @@ async function refreshKeys() {
   const tag = (name) => (k[name] ? `(saved: ${h[name]})` : '(missing)');
   $('kA').textContent = tag('anthropic'); $('kD').textContent = tag('deepgram');
   $('kG').textContent = tag('gemini'); $('kO').textContent = tag('openai'); $('kQ').textContent = tag('groq');
+  if (S && Object.keys(CATALOG).length) renderArenaPicks();
   refreshHome();
   const needDg = S && S.sttEngine === 'deepgram' && !k.deepgram;
   warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On my laptop".' : '');
@@ -254,9 +274,9 @@ function showCatalog(cat) {
   $('libFolders').innerHTML = cat.folders.map((f) => `<div class="row small"><span>${esc(f.title)}</span><button class="ghost" data-folder="${esc(f.title)}">Remove</button></div>`).join('');
   $('libFolders').querySelectorAll('[data-folder]').forEach((b) => b.addEventListener('click', async () => showCatalog(await api.lib.removeFolder(b.dataset.folder))));
   const opts = cat.packs.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-  $('activePack').innerHTML = `<option value="">Everything</option>${opts}`; $('activePack').value = cat.activePack || '';
+  $('activePack').innerHTML = `<option value="">All my notes</option>${opts}`; $('activePack').value = cat.activePack || '';
   const pick = $('packPick').value;
-  $('packPick').innerHTML = `<option value="">New pack</option>${opts}`;
+  $('packPick').innerHTML = `<option value="">New topic</option>${opts}`;
   $('packPick').value = cat.packs.some((p) => p.id === pick) ? pick : '';
   renderItems();
 }
@@ -401,10 +421,17 @@ $('homeStart').addEventListener('click', () => $('callBtn').click());
 $('openGuide').addEventListener('click', () => window.Guide && window.Guide.open(0));
 
 // ---------- practice arena ----------
+const nameOf = (m) => { for (const c of Object.values(CATALOG)) if (c.labels && c.labels[m]) return c.labels[m]; return m; };
+// Shows only AIs you have a key for: the best two from each company.
 function renderArenaPicks() {
-  const chosen = new Set(S.arenaModels || []);
-  $('arenaModels').innerHTML = Object.entries(CATALOG).map(([, c]) => c.models.map((m) =>
-    `<label class="check" style="margin:0 12px 0 0"><input type="checkbox" value="${esc(m)}" ${chosen.has(m) ? 'checked' : ''}> ${esc(m)}</label>`).join('')).join('');
+  const keyed = Object.entries(CATALOG).filter(([p]) => KEYS[keyName[p]]);
+  const offer = keyed.flatMap(([, c]) => c.models.slice(0, 2));
+  const saved = (S.arenaModels || []).filter((m) => offer.includes(m));
+  const chosen = new Set(saved.length ? saved : keyed.map(([, c]) => c.models[0]));
+  const missing = Object.entries(CATALOG).filter(([p]) => !KEYS[keyName[p]]).map(([, c]) => c.name);
+  $('arenaModels').innerHTML = offer.map((m) =>
+    `<label class="check" style="margin:0 14px 0 0"><input type="checkbox" value="${esc(m)}" ${chosen.has(m) ? 'checked' : ''}> ${esc(nameOf(m))}</label>`).join('')
+    + (missing.length ? `<p class="muted small" style="width:100%">To try ${esc(missing.join(', '))}, add a key above in Settings.</p>` : '');
   $('arenaModels').querySelectorAll('input').forEach((c) => c.addEventListener('change', () => {
     save({ arenaModels: [...$('arenaModels').querySelectorAll('input:checked')].map((x) => x.value) });
   }));
@@ -412,7 +439,7 @@ function renderArenaPicks() {
 function renderBoard() {
   const wins = Object.entries((S && S.arenaWins) || {}).sort((a, b) => b[1] - a[1]);
   $('arenaBoard').innerHTML = wins.length ? `<table class="board"><tr><th>AI</th><th>Times picked</th><th></th></tr>${wins.map(([m, n]) =>
-    `<tr><td>${esc(m)}</td><td>${n}</td><td><button class="ghost" data-use="${esc(m)}">${S.smartModel === m ? 'Writing live answers' : 'Use for live answers'}</button></td></tr>`).join('')}</table>` : 'Pick a winner to start keeping score.';
+    `<tr><td>${esc(nameOf(m))}</td><td>${n}</td><td><button class="ghost" data-use="${esc(m)}">${S.smartModel === m ? 'Writing live answers' : 'Use for live answers'}</button></td></tr>`).join('')}</table>` : 'Pick a winner to start keeping score.';
   $('arenaBoard').querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', () => save({ smartModel: b.dataset.use }).then(renderBoard)));
 }
 const arenaCards = {};
@@ -423,7 +450,7 @@ $('arenaRun').addEventListener('click', async () => {
   $('arenaOut').innerHTML = '';
   for (const m of models) {
     const card = document.createElement('div'); card.className = 'ans';
-    card.innerHTML = `<div class="who"><span>${esc(m)}</span><span class="muted small">thinking...</span></div><div class="txt"></div><div class="stats"></div><button class="ghost">This one sounds most like me</button>`;
+    card.innerHTML = `<div class="who"><span>${esc(nameOf(m))}</span><span class="muted small">thinking...</span></div><div class="txt"></div><div class="stats"></div><button class="ghost">This one sounds most like me</button>`;
     const pick = card.querySelector('button');
     pick.disabled = true;
     pick.addEventListener('click', async () => {
@@ -434,18 +461,20 @@ $('arenaRun').addEventListener('click', async () => {
   }
   $('arenaState').textContent = 'Asking...';
   await api.arenaRun(q, models);
-  $('arenaState').textContent = 'Done. Pick the one that sounds most like you.';
+  const worked = models.filter((m) => arenaCards[m] && !arenaCards[m].classList.contains('failed')).length;
+  $('arenaState').textContent = worked ? 'Done. Pick the one that sounds most like you.' : 'None of them worked. Click "Test my keys" in Settings to see why.';
 });
 api.onArena((a) => {
   const card = arenaCards[a.model]; if (!card) return;
   const txt = card.querySelector('.txt');
   if (a.text) txt.textContent += a.text;
-  if (a.error) { card.querySelector('.who span:last-child').textContent = ''; txt.innerHTML = `<span class="err">${esc(a.error)}</span>`; }
+  if (a.error) { card.classList.add('failed'); card.querySelector('.who span:last-child').textContent = ''; txt.innerHTML = `<span class="err">${esc(a.error)}</span>`; card.querySelector('button').hidden = true; }
   if (a.done) {
     card.querySelector('.who span:last-child').textContent = '';
     card.querySelector('button').disabled = false;
     const flags = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';
-    card.querySelector('.stats').textContent = `First word ${(a.firstMs / 1000).toFixed(1)} s · done in ${(a.totalMs / 1000).toFixed(1)} s · about $${a.usd.toFixed(4)}${flags}`;
+    const price = (a.usd || 0) > 0 ? `about $${a.usd.toFixed(4)}` : 'free';
+    card.querySelector('.stats').textContent = `First word ${((a.firstMs || 0) / 1000).toFixed(1)} s · done in ${((a.totalMs || 0) / 1000).toFixed(1)} s · ${price}${a.used && a.used !== a.asked ? ` · used ${nameOf(a.used)}` : ''}${flags}`;
   }
 });
 

@@ -203,4 +203,23 @@ async function stream({ model, keys, geminiKind, system, user, maxTokens = 400, 
   return streamGroq(args);
 }
 
-module.exports = { stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels };
+// Plain names for the screen, with free or paid, so nobody has to read model codes.
+function label(model) {
+  const p = providerOf(model);
+  const pretty = (x) => x.replace(/^(openai|meta-llama|qwen|moonshotai|deepseek)\//, '').replace(/-/g, ' ')
+    .replace(/\b(\d+)b\b/i, '$1B').replace(/\bgpt oss\b/i, 'GPT-OSS').replace(/\bqwen/i, 'Qwen').replace(/\bllama/i, 'Llama')
+    .replace(/\bkimi/i, 'Kimi').replace(/\bdeepseek/i, 'DeepSeek').replace(/\binstruct\b|\bversatile\b|\binstant\b|\bpreview\b/gi, '').replace(/\s+/g, ' ').trim();
+  if (p === 'claude') {
+    const tier = /haiku/.test(model) ? 'Haiku, fastest' : /sonnet/.test(model) ? 'Sonnet, smart' : /opus/.test(model) ? 'Opus, smartest' : model;
+    return `Claude ${tier} (paid, cents)`;
+  }
+  if (p === 'gemini') {
+    const m = model.match(/gemini-([\d.]+)-?(flash-lite|flash|pro)?/);
+    return `Gemini ${m ? `${m[1]} ${m[2] ? m[2].replace('flash-lite', 'Flash Lite').replace('flash', 'Flash').replace('pro', 'Pro') : ''}`.trim() : model} (free)`;
+  }
+  if (p === 'openai') return `ChatGPT ${model.replace(/^gpt-/, 'GPT-')} (paid)`;
+  return `${pretty(model)} on Groq (free)`;
+}
+const isFree = (model) => ['gemini', 'groq'].includes(providerOf(model));
+
+module.exports = { stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };

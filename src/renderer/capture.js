@@ -39,14 +39,25 @@ const Capture = {
     this.attach(new MediaStream(sys.getAudioTracks()), 'them', onLevel);
   },
 
+  // Echo filter. On laptop speakers, your mic also hears the other person. So while their audio
+  // ("them") is loud, the mic is muted, unless your voice is clearly louder (you talking over them).
+  // themLoudAt: when "them" was last loud. themLevel: how loud.
+  themLoudAt: 0, themLevel: 0, echoFilter: true,
+
   attach(stream, speaker, onLevel) {
     const src = this.ctx.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(this.ctx, 'pcm');
     node.port.onmessage = (e) => {
-      window.rm.audio(speaker, e.data);
-      const a = new Int16Array(e.data); let peak = 0;
-      for (let i = 0; i < a.length; i += 8) peak = Math.max(peak, Math.abs(a[i]));
-      onLevel?.(speaker, peak / 32768);
+      const a = new Int16Array(e.data); let sum = 0;
+      for (let i = 0; i < a.length; i += 4) sum += a[i] * a[i];
+      const rms = Math.sqrt(sum / (a.length / 4)) / 32768;
+      if (speaker === 'them' && rms > 0.01) { this.themLoudAt = performance.now(); this.themLevel = rms; }
+      let out = e.data;
+      if (speaker === 'me' && this.echoFilter && performance.now() - this.themLoudAt < 400 && rms < this.themLevel * 2.5) {
+        out = new ArrayBuffer(e.data.byteLength); // send silence: this is their voice coming back through your mic
+      }
+      window.rm.audio(speaker, out);
+      onLevel?.(speaker, Math.min(1, rms * 4));
     };
     src.connect(node);
   },

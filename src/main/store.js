@@ -7,9 +7,11 @@ const { app, safeStorage } = require('electron');
 const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain' };
 
 const DEFAULTS = {
-  settingsVersion: 2,
-  mode: 'sales',              // 'sales' | 'interview-practice'
-  alwaysAnswer: false,        // auto-answer when they ask a question
+  settingsVersion: 3,
+  mode: 'interview-practice', // 'interview-practice' | 'sales'
+  alwaysAnswer: true,         // hands-free: answer by itself when they ask a question
+  expandPoints: true,         // small hint with your next point when you pause mid-answer
+  echoFilter: true,           // on laptop speakers, ignore their voice coming back through your mic
   coachLive: true,            // small live nudges
   coachReport: true,          // after-call report
   sttEngine: 'deepgram',      // 'deepgram' (cloud, best for interviews) | 'local' (free, sherpa-onnx on this laptop)
@@ -71,6 +73,8 @@ function getSettings() {
   const saved = readJSON(settingsFile(), {});
   // 0.1 to 0.2: one "model" became a fast and a smart model, and Deepgram is now the default for interviews.
   if (!saved.settingsVersion) { delete saved.model; delete saved.answerLength; saved.sttEngine = 'deepgram'; saved.settingsVersion = 2; }
+  // 0.5: she asked for hands-free mode, so it is switched on once. She can turn it off on the Live call page.
+  if (saved.settingsVersion < 3) { saved.alwaysAnswer = true; saved.expandPoints = true; saved.settingsVersion = 3; }
   return { ...DEFAULTS, ...saved, overlay: { ...DEFAULTS.overlay, ...(saved.overlay || {}) } };
 }
 

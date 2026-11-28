@@ -6,20 +6,16 @@
 <title>RecordMee</title>
 <link rel="stylesheet" href="theme.css">
 </head>
-<body>
+<body data-group="home">
 <aside>
   <div class="brand"><img src="../../build/icon.png" alt=""><b>RecordMee</b></div>
   <nav id="sidenav">
-    <button data-tab="home" class="on">Home</button>
-    <button data-tab="interview">Interview prep</button>
-    <button data-tab="live">Live call</button>
-    <button data-tab="arena">Practice arena</button>
-    <button data-tab="facts">My facts <i class="dot" id="dotFacts"></i></button>
-    <button data-tab="voice">My voice <i class="dot" id="dotVoice"></i></button>
-    <button data-tab="library">Library <i class="dot" id="dotLib"></i></button>
-    <button data-tab="background">Notes and files</button>
-    <button data-tab="settings">Settings <i class="dot" id="dotKeys"></i></button>
-    <button data-tab="report">Last report</button>
+    <button data-tab="home" data-group="home" class="on">Home</button>
+    <button data-tab="interview" data-group="interview">Interview prep</button>
+    <button data-tab="live" data-group="live">Live call</button>
+    <button data-tab="facts" data-group="about">About me <i class="dot" id="dotFacts"></i></button>
+    <button data-tab="settings" data-group="settings">Settings <i class="dot" id="dotKeys"></i></button>
+    <i class="dot" id="dotVoice" hidden></i><i class="dot" id="dotLib" hidden></i>
   </nav>
   <div class="spacer"></div>
   <button id="openGuide" class="ghost small">Setup guide</button>
@@ -30,21 +26,22 @@
   <div class="topbar">
     <h1 id="pageTitle">Home</h1>
     <span class="grow"></span>
-    <span id="callState" class="pill">Not in a call</span>
-    <span class="meter"><i>Me</i><b id="lvMe"></b></span>
-    <span class="meter"><i>Them</i><b id="lvThem"></b></span>
-    <label class="inline">Pack <select id="activePack"><option value="">Everything</option></select></label>
-    <span id="spend" class="muted small"></span>
-    <button id="askBtn" class="ghost">Answer now</button>
-    <button id="callBtn" class="primary">Start call</button>
+    <span id="callState" class="pill callctl">Not in a call</span>
+    <span class="meter callctl"><i>You</i><b id="lvMe"></b></span>
+    <span class="meter callctl"><i>Them</i><b id="lvThem"></b></span>
+    <label class="inline callctl" title="Which of your chats and notes the AI looks at">Topic <select id="activePack"><option value="">All my notes</option></select></label>
+    <span id="spend" class="muted small callctl"></span>
+    <button id="askBtn" class="ghost callctl">Answer now</button>
+    <button id="callBtn" class="primary callctl">Start call</button>
   </div>
+  <div class="seg pagetabs" id="pageTabs" hidden></div>
   <div id="warn" class="warn" hidden></div>
 
   <section id="tab-home" class="tab on">
     <div class="card hero">
       <div class="grow">
         <h2>Ready for your next call?</h2>
-        <p class="muted" style="margin:0">Pick a prep pack at the top, put on headphones, then start. Tap Right Ctrl or the AI button when they ask something.</p>
+        <p class="muted" style="margin:0">Put on headphones and click Start call. Answers show up by themselves when they ask a question. You can also tap Right Ctrl or the round AI button.</p>
       </div>
       <button id="homeStart" class="primary big">Start call</button>
     </div>
@@ -58,7 +55,7 @@
           <div id="updateState" class="muted">Checking for updates...</div>
           <div class="row"><button id="updateCheck" class="ghost">Check now</button><button id="updateInstall" class="primary" hidden>Update now</button></div>
         </div>
-        <div class="card"><h2>Tip</h2><p class="muted" style="margin:0">Practice with the arena first. Ask the questions you expect and see which AI answers most like you.</p></div>
+        <div class="card"><h2>Tip</h2><p class="muted" style="margin:0">Before a real interview, open Interview prep. Get likely questions, read the sample answers, then practice out loud.</p></div>
       </div>
     </div>
   </section>
@@ -110,7 +107,8 @@
 
       <div id="sub-questions" class="ivsub">
         <div class="card">
-          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><span id="ivGuessState" class="muted small">AI guesses based on the company and stage. Common questions, not leaked ones.</span></div>
+          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button></div>
+          <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" placeholder="Why SpaceX?&#10;Tell me about a time you failed."></textarea></label>
           <button id="ivAddQs" class="ghost">Add these questions</button>
         </div>
@@ -131,8 +129,8 @@
 
   <section id="tab-arena" class="tab">
     <div class="card">
-      <h2>Ask every AI the same question</h2>
-      <p class="muted">Compare answers side by side: speed, cost, and how much they sound like you. Pick the best one. Your picks decide which AI writes live answers.</p>
+      <h2>Compare AIs</h2>
+      <p class="muted">Ask the same question to each AI you have a key for. See which one is fastest and sounds most like you, then use it for your answers. Free ones cost nothing.</p>
       <label>Question<input id="arenaQ" placeholder="What was the hardest technical problem you solved?"></label>
       <div class="row" id="arenaModels"></div>
       <div class="row"><button id="arenaRun" class="primary">Ask them all</button><span id="arenaState" class="muted"></span></div>
@@ -141,7 +139,14 @@
     <div class="card"><h2>Your favorites so far</h2><div id="arenaBoard" class="muted">Pick a winner to start keeping score.</div></div>
   </section>
 
-<section id="tab-live" class="tab on">
+  <section id="tab-live" class="tab">
+    <div class="card handsfree">
+      <h2>Hands-free</h2>
+      <label class="check"><input type="checkbox" id="liveAuto"> Answer by itself when they ask a question</label>
+      <label class="check"><input type="checkbox" id="liveExpand"> Show my next point when I pause</label>
+      <label class="check"><input type="checkbox" id="liveEcho"> I'm on laptop speakers (ignore their voice in my mic)</label>
+      <p class="muted small">You can still tap Right Ctrl or the round AI button any time for an answer right now.</p>
+    </div>
     <div class="grid">
       <div class="card tall">
         <h2>Live transcript</h2>
@@ -162,7 +167,7 @@
       <h2>My fact sheet</h2>
       <p class="muted">This is the most important page. The AI uses only these facts for your projects, numbers and products. Without it, answers are generic.</p>
       <div class="row"><button id="draftFacts" class="primary">Draft it from my library</button><span id="factsState" class="muted"></span></div>
-      <p class="muted small">Reads the chats and folders in your active pack, plus your files. Costs a few cents. Read it carefully and fix anything wrong. Anything marked [check] needs your eyes.</p>
+      <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Anything marked [check] needs your eyes.</p>
       <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..."></textarea>
       <div class="row"><button id="saveFacts" class="primary">Save fact sheet</button><span id="factsSaved" class="muted"></span></div>
     </div>
@@ -212,9 +217,9 @@
       </div>
     </div>
     <div class="card">
-      <h2>Prep packs</h2>
-      <p class="muted">A pack is a set of chats and folders for one kind of call, like "SpaceX interview" or "Sales calls". Pick the active pack at the top before a call.</p>
-      <div class="row"><select id="packPick"><option value="">New pack</option></select><input id="packName" placeholder="Pack name, e.g. SpaceX interview"><button id="savePack" class="primary">Save pack</button><button id="deletePack" class="ghost">Delete</button></div>
+      <h2>Topics</h2>
+      <p class="muted">A topic is a set of chats and folders for one kind of call, like "SpaceX interview" or "Sales calls". Pick the topic at the top before a call, so the AI only looks there.</p>
+      <div class="row"><select id="packPick"><option value="">New topic</option></select><input id="packName" placeholder="Topic name, for example SpaceX interview"><button id="savePack" class="primary">Save topic</button><button id="deletePack" class="ghost">Delete</button></div>
       <input id="packFilter" placeholder="Filter, e.g. spacex, internship, resume">
       <div class="row small"><button id="checkShown" class="ghost">Check all shown</button><button id="uncheckAll" class="ghost">Uncheck all</button><span id="packCount" class="muted"></span></div>
       <div id="packItems" class="items"></div>
@@ -267,13 +272,15 @@
         <label class="check"><input type="checkbox" id="alwaysAnswer"> Always answer (auto-answer when they ask a question)</label>
         <label class="check"><input type="checkbox" id="coachLive"> Live coach nudges (at most 1 every 2 minutes)</label>
         <label class="check"><input type="checkbox" id="coachReport"> After-call report</label>
-        <label>Headline AI (shows first)<select id="fastModel" class="modelpick"></select></label>
-        <label>Script AI (the sentences you say)<select id="smartModel" class="modelpick"></select></label>
-        <label>Backup AI (when the others fail or run out of credit)<select id="backupModel" class="modelpick"><option value="">None</option></select></label>
-        <label>Extra words speech-to-text should expect (comma separated)<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
-        <label>Speech-to-text<select id="sttEngine"><option value="deepgram">Deepgram (cloud, $200 free credit)</option><option value="local">On my laptop (free, offline)</option></select></label>
+        <label>Which AI writes your answers<select id="smartModel" class="modelpick"></select></label>
+        <details><summary>More AI choices</summary>
+          <label>AI for the quick first line<select id="fastModel" class="modelpick"></select></label>
+          <label>Backup AI, when the others fail or run out of credit<select id="backupModel" class="modelpick"><option value="">None</option></select></label>
+        </details>
+        <label>Special words to listen for, separated by commas<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
+        <label>How the app hears the call<select id="sttEngine"><option value="deepgram">Deepgram, most accurate ($200 free credit)</option><option value="local">On this laptop (free, works offline)</option></select></label>
         <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
-        <label>Spend limit per call (USD)<input id="dailyCapUSD" type="number" min="0" step="0.5"></label>
+        <label>Most a call can cost, in dollars<input id="dailyCapUSD" type="number" min="0" step="0.5"></label>
       </div>
       <div class="card">
         <h2>Answer trigger</h2>
@@ -282,12 +289,12 @@
         <label>Extra key (optional)<input id="triggerAccelerator" placeholder="Click, then press a key"></label>
         <label>Hide overlay key<input id="panicAccelerator" placeholder="Click, then press keys"></label>
         <label class="check"><input type="checkbox" id="showButton"> Show the silent AI button on screen</label>
-        <label class="check"><input type="checkbox" id="hideFromShare"> Hide RecordMee from screen share</label>
+        <label class="check"><input type="checkbox" id="hideFromShare"> Hide the captions when I share my screen</label>
         <div id="trigNotes" class="muted"></div>
       </div>
       <div class="card">
         <h2>Caption look</h2>
-        <label>Text color<input id="color" type="color"></label>
+        <label>Text color <input id="color" type="color" class="swatch"></label>
         <label>Text size <span id="fontSizeV"></span><input id="fontSize" type="range" min="12" max="48"></label>
         <label>Box width <span id="widthV"></span><input id="width" type="range" min="200" max="1400"></label>
         <label>Lines showing at once <span id="linesV"></span><input id="lines" type="range" min="1" max="10"></label>
@@ -320,7 +327,6 @@
   <section id="tab-report" class="tab">
     <div class="card"><h2>After-call report</h2><div id="report" class="muted">Your report shows here when a call ends.</div></div>
   </section>
-</main>
 
 <dialog id="consent">
   <h2>Before you start</h2>

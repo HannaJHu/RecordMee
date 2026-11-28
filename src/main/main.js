@@ -52,8 +52,11 @@ function createWindows() {
   panel.on('closed', () => { stopCall(); app.quit(); });
 }
 
+// Only the captions over the call are hidden from screen share (and from screenshots).
+// The main window stays visible, so you can take screenshots of it.
 function applyShareHiding() {
-  for (const w of [overlay, panel]) if (w && !w.isDestroyed()) w.setContentProtection(Boolean(settings.hideFromShare));
+  if (overlay && !overlay.isDestroyed()) overlay.setContentProtection(Boolean(settings.hideFromShare));
+  if (panel && !panel.isDestroyed()) panel.setContentProtection(false);
 }
 
 // System audio ("them") without a screen picker: pick the screen in code, return loopback audio.
@@ -161,6 +164,7 @@ async function onTurn(turn) {
     call.counter.add(turn.text);
     pushStats();
     maybeCoach(turn);
+    maybeExpand(turn);
   } else {
     pushStats();
     if (!settings.alwaysAnswer || overCap() || call.flushing) return;
@@ -193,7 +197,8 @@ function liveCatalog() {
   const gone = new Set(settings.retiredModels || []);
   for (const [p, c] of Object.entries(providers.CATALOG)) {
     const list = (live[p] && live[p].length ? live[p] : c.models).filter((m) => !gone.has(m));
-    out[p] = { ...c, models: (list.length ? list : c.models).slice(0, 12) };
+    const models = (list.length ? list : c.models).slice(0, 12);
+    out[p] = { ...c, models, labels: Object.fromEntries(models.map((m) => [m, providers.label(m)])) };
   }
   return out;
 }
@@ -314,6 +319,31 @@ async function askAnswer(source) {
   both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked,
     partial: h.status === 'rejected' || b.status === 'rejected' ? claude.friendlyError((h.reason || b.reason)) : '' });
   pushStats();
+}
+
+// Free AIs first (Groq, then Gemini), Claude Haiku last.
+function freeModels() {
+  const keys = aiKeys(); const cat = liveCatalog();
+  return { keys, geminiKind: settings.geminiKind, models: [cat.groq.models[0], cat.gemini.models[0], 'claude-haiku-5-5'].filter((m) => m && keys[providers.providerOf(m)]) };
+}
+
+// Hands-free hint while you talk: when you pause mid-answer, one short next point (at most every 20 seconds).
+async function maybeExpand(turn) {
+  if (!settings.expandPoints || !call) return;
+  const q = call.turns.lastThem();
+  if (!q || turn.text.split(/\s+/).length < 10 || Date.now() - (call.lastExpand || 0) < 20000) return;
+  call.lastExpand = Date.now();
+  const { keys, models, geminiKind } = freeModels();
+  for (const model of models) {
+    try {
+      const r = await providers.stream({ model, keys, geminiKind, maxTokens: 40,
+        system: 'You help ME during a live interview or call. Reply with ONE short next point ME could add, at most 10 words, using only facts from the fact sheet. If ME already answered well, reply NONE. No quotes, no labels.',
+        user: `FACT SHEET:\n${settings.factSheet || '(empty)'}\n\nTHEY ASKED: ${q.text}\n\nME SO FAR: ${call.turns.recent(60)}` });
+      const hint = r.text.trim().replace(/^["'-]+|["']+$/g, '');
+      if (call && hint && !/^none\b/i.test(hint) && hint.length < 120) both('nudge', { nudge: `Next point: ${hint}`, kind: 'hint' });
+      return;
+    } catch { /* try the next free AI */ }
+  }
 }
 
 async function maybeCoach(turn) {
@@ -456,12 +486,21 @@ function setupIPC() {
     await Promise.all(models.map(async (model) => {
       const p = providers.providerOf(model);
       if (!keys[p]) { send(panel, 'arena', { model, error: `No ${providers.CATALOG[p].name} key yet. Add it in Settings.` }); return; }
-      const t0 = Date.now(); let first = 0; let usd = 0;
-      try {
-        const out = await claude.answerWith({ keys, settings, model, transcript, notes, onCost: (c) => { usd = c; },
-          onText: (t) => { if (!first) first = Date.now() - t0; send(panel, 'arena', { model, text: t }); } });
-        send(panel, 'arena', { model, done: true, firstMs: first, totalMs: Date.now() - t0, usd, unchecked: claude.uncheckedNumbers(out, sources) });
-      } catch (e) { send(panel, 'arena', { model, error: claude.friendlyError(e) }); }
+      const t0 = Date.now(); let first = 0; let usd = 0; let last = null;
+      // If this model is retired or busy, quietly try the next one from the same company.
+      const tries = [model, ...liveCatalog()[p].models.filter((m) => m !== model)].slice(0, 3);
+      for (const m of tries) {
+        try {
+          const out = await claude.answerWith({ keys, settings, model: m, transcript, notes, onCost: (c) => { usd = c; },
+            onText: (t) => { if (!first) first = Date.now() - t0; send(panel, 'arena', { model, text: t }); } });
+          send(panel, 'arena', { model, asked: model, done: true, firstMs: first, totalMs: Date.now() - t0, usd, used: m, unchecked: claude.uncheckedNumbers(out, sources) });
+          return;
+        } catch (e) {
+          last = e;
+          if (first || !/404|not_found|no longer available|does not exist|model_not_found|503|529|high demand|UNAVAILABLE|overloaded/i.test(String(e.message))) break;
+        }
+      }
+      send(panel, 'arena', { model, error: claude.friendlyError(last) });
     }));
     return { ok: true };
   });
