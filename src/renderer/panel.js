@@ -26,13 +26,14 @@ function showTab(name) {
   tabs.innerHTML = group.tabs.map(([t, label]) => `<button data-page="${t}" class="${t === name ? 'on' : ''}">${label}</button>`).join('');
   tabs.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.page)));
   if (name === 'home') refreshHome();
+  if (name === 'settings' && !window.codexChecked) { window.codexChecked = true; api.codexStatus().then((r) => showCodex(r)).catch(() => {}); }
 }
 
 function warn(msg) { $('warn').hidden = !msg; $('warn').textContent = msg || ''; }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings ----------
-const CHECKS = ['alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare'];
+const CHECKS = ['alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex'];
 const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine'];
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
@@ -498,6 +499,24 @@ $('testKeys').addEventListener('click', async () => {
     const x = r[k] || { ok: false, msg: '' };
     return `<div class="row" style="margin-top:6px"><b style="min-width:130px">${n}</b><span style="color:${x.ok ? 'var(--good)' : x.msg === 'No key saved.' ? 'var(--muted)' : 'var(--warn)'}">${x.ok ? '✓ ' : ''}${esc(x.msg)}</span></div>${x.detail && x.detail !== x.msg ? `<div class="muted small">${esc(x.detail)}</div>` : ''}`;
   }).join('');
+});
+
+// ---------- Codex with your ChatGPT plan ----------
+function showCodex(r, extra = '') {
+  const line = !r.found ? 'Not installed on this laptop yet. Open "How to install Codex" below.'
+    : r.signedIn ? `✓ Installed and signed in. ${r.msg && r.msg !== 'Signed in.' ? r.msg : ''}` : 'Installed, but not signed in. Click Sign in with ChatGPT.';
+  $('codexState').innerHTML = `<span style="color:${r.found && r.signedIn ? 'var(--good)' : 'var(--warn)'}">${esc(line)}</span>${extra ? `<div class="muted">${esc(extra)}</div>` : ''}`;
+  $('codexHow').open = !r.found;
+}
+$('codexCheck').addEventListener('click', async () => { $('codexState').textContent = 'Checking...'; showCodex(await api.codexStatus()); });
+$('codexSignIn').addEventListener('click', async () => {
+  $('codexState').textContent = 'A ChatGPT sign-in page opens in your browser. Finish signing in there, then come back.';
+  const r = await api.codexLogin(); showCodex(r, r.ok ? '' : r.msg);
+});
+$('codexTest').addEventListener('click', async () => {
+  $('codexState').textContent = 'Asking Codex a tiny question. This can take up to a minute...';
+  const r = await api.codexTest();
+  $('codexState').innerHTML = `<span style="color:${r.ok ? 'var(--good)' : 'var(--warn)'}">${r.ok ? '✓ ' : ''}${esc(r.msg)}</span>`;
 });
 
 // ---------- updates ----------

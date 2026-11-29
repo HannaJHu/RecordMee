@@ -21,6 +21,8 @@ const DEFAULTS = {
   voiceSamples: [],                // [{ q, a }] answers you recorded out loud
   keyterms: '',                    // extra words for speech-to-text, comma separated
   backupModel: 'gemini-3.8-flash', // takes over when the main AIs fail or run out of credit
+  useCodex: false,                 // interview prep runs on Codex with your ChatGPT plan first (codex.js)
+  codexPath: '',                   // where codex is, if the app can't find it by itself
   geminiKind: 'studio',            // 'studio' (Google AI Studio key) | 'vertex' (Google Cloud express mode key)
   arenaModels: ['claude-sonnet-5-5', 'gemini-3.8-flash', 'gpt-5-mini', 'openai/gpt-oss-120b'],
   liveModels: {},                  // { provider: [models your key can use] }, checked with each service

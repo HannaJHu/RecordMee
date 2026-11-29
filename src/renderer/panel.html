@@ -289,6 +289,20 @@
         <div id="keyTest" class="small"></div>
       </div>
       <div class="card">
+        <h2>Codex with your ChatGPT plan</h2>
+        <p class="muted">Interview prep can run on your ChatGPT plan instead of a paid API key. It's slower, so live calls still use your other AIs.</p>
+        <label class="check"><input type="checkbox" id="useCodex"> Use Codex first for interview prep (questions, sample answers, practice feedback)</label>
+        <div id="codexState" class="small">Not checked yet.</div>
+        <div class="row"><button id="codexCheck" class="ghost">Check</button><button id="codexSignIn" class="ghost">Sign in with ChatGPT</button><button id="codexTest" class="ghost">Test Codex</button></div>
+        <details id="codexHow"><summary>How to install Codex (one time)</summary>
+          <ol class="small">
+            <li>Open PowerShell (press the Windows key, type PowerShell, press Enter).</li>
+            <li>Paste <code>npm install -g @openai/codex</code> and press Enter. Wait until it finishes.</li>
+            <li>Come back here and click Check, then Sign in with ChatGPT.</li>
+          </ol>
+        </details>
+      </div>
+      <div class="card">
         <h2>Call mode</h2>
         <label>Mode<select id="mode"><option value="sales">Sales or customer call</option><option value="interview-practice">Interview practice</option></select></label>
         <label class="check"><input type="checkbox" id="alwaysAnswer"> Always answer (auto-answer when they ask a question)</label>

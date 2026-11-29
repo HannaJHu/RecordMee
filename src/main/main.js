@@ -11,6 +11,7 @@ const { WordCounter } = require('./words');
 const { isQuestion } = require('./question');
 const { Library } = require('./library');
 const providers = require('./providers');
+const codex = require('./codex');
 const updater = require('./updater');
 const { Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -232,7 +233,14 @@ async function refreshModels() {
 
 // All your AI keys, by provider.
 function aiKeys() {
-  return { claude: store.getKey('anthropic'), openai: store.getKey('openai'), gemini: store.getKey('gemini'), groq: store.getKey('groq') };
+  return { claude: store.getKey('anthropic'), openai: store.getKey('openai'), gemini: store.getKey('gemini'), groq: store.getKey('groq'),
+    codex: settings.useCodex && !codex.paused() ? codexFound() : null };
+}
+// Codex on this laptop (your ChatGPT plan). Looked up once, again when you press Check in Settings.
+let codexCache;
+function codexFound(fresh = false) {
+  if (fresh || codexCache === undefined) codexCache = codex.find({ override: settings.codexPath });
+  return codexCache;
 }
 // Everything a number is allowed to come from.
 function sourcesFor(notes, transcript) {
@@ -377,6 +385,7 @@ function setupIPC() {
     settings = store.saveSettings(patch);
     applyShareHiding(); setupTriggers();
     if (call) call.counter.setFillers(settings.fillerWords);
+    if (patch.useCodex) codex.status(codexFound(true)).catch(() => {}); // turned on: see if it's signed in
     both('settings', settings);
     return settings;
   });
@@ -433,10 +442,27 @@ function setupIPC() {
   // ---------- AIs and the practice arena ----------
   // ---------- Interview prep ----------
   // Free AIs first (Groq, then Gemini), Claude Haiku last, so practice doesn't use your Claude credit.
+  // Interview prep: Codex on your ChatGPT plan first (if turned on), then the free AIs, then Claude Haiku.
   const prepModels = () => {
     const keys = aiKeys(); const cat = liveCatalog();
-    return { keys, geminiKind: settings.geminiKind, models: [cat.groq.models[0], cat.gemini.models[0], 'claude-haiku-5-5'].filter((m) => m && keys[providers.providerOf(m)]) };
+    return { keys, geminiKind: settings.geminiKind, models: ['codex', cat.groq.models[0], cat.gemini.models[0], 'claude-haiku-5-5'].filter((m) => m && keys[providers.providerOf(m)]) };
   };
+  ipcMain.handle('codex:status', async () => {
+    const found = codexFound(true);
+    return { ...(await codex.status(found)), path: found ? found.exe : '', on: Boolean(settings.useCodex) };
+  });
+  ipcMain.handle('codex:login', async () => {
+    const r = await codex.login(codexFound(true));
+    return { ...r, ...(await codex.status(codexFound())) };
+  });
+  ipcMain.handle('codex:test', async () => {
+    const found = codexFound(true); codex.resume(); // a test always really tries
+    const t0 = Date.now();
+    try {
+      const r = await codex.run({ found, system: 'Reply with the single word OK.', user: 'Say OK.', timeoutMs: 120000 });
+      return { ok: true, msg: `Works. It answered "${r.text.trim().slice(0, 40)}" in ${Math.round((Date.now() - t0) / 1000)} seconds.` };
+    } catch (e) { return { ok: false, msg: e.message }; }
+  });
   const ivState = () => ({ ...interviews.data, stages: STAGES, targets: TARGET,
     progress: Object.fromEntries(interviews.data.interviews.map((iv) => [iv.id, interviews.progress(iv.id)])) });
   const wrap = (fn) => async (...a) => { try { return { ok: true, ...(await fn(...a)) }; } catch (e) { return { ok: false, error: claude.friendlyError(e) }; } };
@@ -632,5 +658,6 @@ app.whenReady().then(() => {
   setupLoopback();
   updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use
+  if (settings.useCodex) codex.status(codexFound()).catch(() => {}); // skips Codex in prep if it isn't signed in
 });
 app.on('will-quit', () => triggers.stop());

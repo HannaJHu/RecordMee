@@ -73,6 +73,7 @@ Home shows what's still left. You can reopen the guide any time from **Setup gui
 | Google Cloud express mode email | Yes, free for 90 days | Use that key, and pick "Google Cloud express mode" in Settings |
 | ChatGPT Plus | No | Check platform.openai.com, Settings, Billing for API credit |
 | Groq | Free | Make a key at console.groq.com/keys |
+| ChatGPT plan with Codex | No key needed | Interview prep can run on your plan. Install Codex once (`npm install -g @openai/codex` in PowerShell), then in Settings turn on "Use Codex first for interview prep" and click Sign in with ChatGPT. Live calls still use the other AIs, because Codex takes several seconds to answer. |
 
 ### For developers
 Run from source with `npm install` then `npm start`. New installers are built by GitHub Actions when a version tag like `v0.3.0` is pushed.

@@ -8,7 +8,10 @@
 //             "vertex" = Google Cloud express mode key (free for 90 days)
 //             "studio" = Google AI Studio key (your Google AI Pro plan gives monthly API credit here)
 //   groq    - Groq free plan, very fast open models (OpenAI-compatible API)
+//   codex   - OpenAI Codex installed on this laptop and signed in with your ChatGPT plan (see codex.js).
+//             Not an API key and not in CATALOG: it is slow to start, so it is only used for interview prep.
 const Anthropic = require('@anthropic-ai/sdk');
+const codex = require('./codex');
 
 // Prices in USD per million tokens [input, output]. Used for the cost estimates on screen.
 const PRICES = {
@@ -76,6 +79,7 @@ async function listModels(provider, key, { kind = 'studio' } = {}) {
 }
 
 const providerOf = (model) => {
+  if (model === 'codex') return 'codex';
   for (const [p, c] of Object.entries(CATALOG)) if (c.models.includes(model)) return p;
   if (/^(openai|meta-llama|qwen|moonshotai|deepseek|llama)\b|\//.test(model)) return 'groq';
   if (/^claude-/.test(model)) return 'claude';
@@ -225,6 +229,11 @@ async function streamGroq({ key, model, system, user, maxTokens, onText, signal,
 async function stream({ model, keys, geminiKind, system, user, maxTokens = 400, onText = () => {}, signal, timeoutMs = 25000 }) {
   const p = providerOf(model);
   const key = keys[p];
+  if (p === 'codex') {
+    if (!key) throw new Error('Codex is not set up yet. See Settings.');
+    const r = await codex.run({ found: key, system, user, signal, timeoutMs: Math.max(timeoutMs, 180000) });
+    onText(r.text); return r;
+  }
   if (!key) throw new Error(`No ${CATALOG[p].name} key yet. Add it in Settings.`);
   // Never wait forever: if no text arrives in time, stop and say the AI is busy.
   const ctrl = new AbortController();
@@ -248,6 +257,7 @@ async function stream({ model, keys, geminiKind, system, user, maxTokens = 400, 
 // Plain names for the screen, with free or paid, so nobody has to read model codes.
 function label(model) {
   const p = providerOf(model);
+  if (p === 'codex') return 'Codex on your ChatGPT plan (no extra cost)';
   const pretty = (x) => x.replace(/^(openai|meta-llama|qwen|moonshotai|deepseek)\//, '').replace(/-/g, ' ')
     .replace(/\b(\d+)b\b/i, '$1B').replace(/\bgpt oss\b/i, 'GPT-OSS').replace(/\bqwen/i, 'Qwen').replace(/\bllama/i, 'Llama')
     .replace(/\bkimi/i, 'Kimi').replace(/\bdeepseek/i, 'DeepSeek').replace(/\binstruct\b|\bversatile\b|\binstant\b|\bpreview\b/gi, '').replace(/\s+/g, ' ').trim();
@@ -262,6 +272,6 @@ function label(model) {
   if (p === 'openai') return `ChatGPT ${model.replace(/^gpt-/, 'GPT-')} (paid)`;
   return `${pretty(model)} on Groq (free)`;
 }
-const isFree = (model) => ['gemini', 'groq'].includes(providerOf(model));
+const isFree = (model) => ['gemini', 'groq', 'codex'].includes(providerOf(model));
 
 module.exports = { stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };
