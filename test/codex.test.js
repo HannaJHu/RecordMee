@@ -9,10 +9,9 @@ const providers = require('../src/main/providers');
 // A stand-in for the real "codex" program: prints the same JSON lines "codex exec --experimental-json" prints.
 function fakeCodex(body) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-codex-'));
-  const exe = path.join(dir, 'codex');
-  fs.writeFileSync(exe, `#!${process.execPath}\nconst args = process.argv.slice(2);\nlet input = '';\nprocess.stdin.on('data', (d) => { input += d; });\nprocess.stdin.on('end', () => {\n${body}\n});\n`);
-  fs.chmodSync(exe, 0o755);
-  return { exe, pathDirs: [] };
+  const script = path.join(dir, 'codex.js');
+  fs.writeFileSync(script, `const args = process.argv.slice(2);\nlet input = '';\nprocess.stdin.on('data', (d) => { input += d; });\nprocess.stdin.on('end', () => {\n${body}\n});\n`);
+  return { exe: process.execPath, pre: [script], pathDirs: [] }; // runs on Windows too
 }
 const say = (o) => `console.log(JSON.stringify(${JSON.stringify(o)}));`;
 

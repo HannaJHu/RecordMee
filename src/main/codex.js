@@ -104,7 +104,8 @@ function run({ found, system, user, signal, timeoutMs = 120000 }) {
     const args = ['exec', '--experimental-json', '--skip-git-repo-check', '--sandbox', 'read-only',
       '-c', 'approval_policy=never', '-c', 'model_reasoning_effort=low', '-c', 'web_search=disabled', '-'];
     let child;
-    try { child = spawn(found.exe, args, { cwd: dir, env: envFor(found), windowsHide: true }); }
+    // found.pre: extra leading arguments (only the tests use it, to run a stand-in script through Node)
+    try { child = spawn(found.exe, [...(found.pre || []), ...args], { cwd: dir, env: envFor(found), windowsHide: true }); }
     catch (e) { reject(new Error(friendly(e.message))); return; }
     let text = ''; let failed = ''; let lastErr = ''; let stderr = ''; let buf = ''; let done = false;
     const finish = (err) => { if (done) return; done = true; clearTimeout(timer); signal?.removeEventListener?.('abort', onAbort); err ? reject(err) : resolve({ text, usd: 0 }); };
