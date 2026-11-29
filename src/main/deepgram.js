@@ -8,33 +8,67 @@ const PARAMS = new URLSearchParams({
   interim_results: 'true', endpointing: '400', utterance_end_ms: '1000', vad_events: 'true',
 });
 
+// Key terms Deepgram accepts: short words and phrases, plain characters, not too many.
+function cleanKeyterms(list) {
+  return [...new Set((list || [])
+    .map((k) => String(k).replace(/[^\p{L}\p{N} .+#&/-]/gu, ' ').replace(/\s+/g, ' ').trim())
+    .filter((k) => k.length >= 2 && k.length <= 40))].slice(0, 50);
+}
+
 class DeepgramStream {
-  constructor({ apiKey, speaker, onSegment, onStatus, keyterms = [] }) {
-    Object.assign(this, { apiKey, speaker, onSegment, onStatus });
-    // Keyterm prompting (Nova-3): tells Deepgram to expect your project words, so it doesn't mishear them.
-    const q = new URLSearchParams(PARAMS);
-    for (const k of keyterms) q.append('keyterm', k);
-    this.query = q.toString();
-    this.queue = []; this.closed = false; this.seconds = 0;
+  constructor({ apiKey, speaker, onSegment, onStatus, keyterms = [], url = process.env.DEEPGRAM_URL || 'wss://api.deepgram.com/v1/listen' }) {
+    Object.assign(this, { apiKey, speaker, onSegment, onStatus, url });
+    this.keyterms = cleanKeyterms(keyterms);
+    this.queue = []; this.closed = false; this.seconds = 0; this.retries = 0;
     this.open();
   }
 
+  query() {
+    // Keyterm prompting (Nova-3): tells Deepgram to expect your project words, so it doesn't mishear them.
+    const q = new URLSearchParams(PARAMS);
+    for (const k of this.keyterms) q.append('keyterm', k);
+    return q.toString();
+  }
+
   open() {
-    this.ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${this.query}`, { headers: { Authorization: `Token ${this.apiKey}` } });
-    this.ws.on('open', () => {
+    const ws = new WebSocket(`${this.url}?${this.query()}`, { headers: { Authorization: `Token ${this.apiKey}` } });
+    this.ws = ws;
+    // Deepgram turned the connection down before it opened. The status code says why.
+    ws.on('unexpected-response', (_req, res) => {
+      const code = res.statusCode;
+      ws.terminate();
+      if (this.closed) return;
+      if (code === 401 || code === 403) { this.fatal = true; this.onStatus?.(this.speaker, 'error: Deepgram rejected the key. Check it in Settings.'); return; }
+      if (code === 400 && this.keyterms.length) {
+        // Usually a special word it couldn't use. Try again without the special words.
+        this.keyterms = []; this.skipReconnect = true;
+        this.onStatus?.(this.speaker, 'reconnecting without special words');
+        setTimeout(() => { this.skipReconnect = false; if (!this.closed) this.open(); }, 300);
+        return;
+      }
+      if (code === 402) { this.fatal = true; this.onStatus?.(this.speaker, 'error: Deepgram credit is used up. Switch to free speech-to-text in Settings.'); return; }
+      this.onStatus?.(this.speaker, `error: Deepgram said no (${code}). Trying again...`);
+    });
+    ws.on('open', () => {
+      this.retries = 0;
+      if (this.closed) { this.finish(ws); return; } // the call ended while it was connecting
       this.onStatus?.(this.speaker, 'connected');
-      for (const b of this.queue.splice(0)) this.ws.send(b);
+      for (const b of this.queue.splice(0)) ws.send(b);
       this.keepAlive = setInterval(() => this.safeSend(JSON.stringify({ type: 'KeepAlive' })), 8000);
     });
-    this.ws.on('message', (raw) => this.handle(raw));
-    this.ws.on('error', (e) => {
-      // A rejected key will never work, so stop trying instead of reconnecting every second.
+    ws.on('message', (raw) => this.handle(raw));
+    ws.on('error', (e) => {
+      if (this.closed || this.fatal || this.skipReconnect) return; // closing on purpose: not a problem
       if (/\b(401|403)\b/.test(e.message)) { this.fatal = true; this.onStatus?.(this.speaker, 'error: Deepgram rejected the key. Check it in Settings.'); return; }
+      if (/Unexpected server response/i.test(e.message)) return; // already explained above
       this.onStatus?.(this.speaker, `error: ${e.message}`);
     });
-    this.ws.on('close', (code) => {
+    ws.on('close', (code) => {
       clearInterval(this.keepAlive);
-      if (!this.closed && !this.fatal) { this.onStatus?.(this.speaker, `reconnecting (${code})`); setTimeout(() => !this.closed && this.open(), 1000); }
+      if (this.closed || this.fatal || this.skipReconnect || ws !== this.ws) return;
+      if (++this.retries > 6) { this.fatal = true; this.onStatus?.(this.speaker, 'error: lost the connection to Deepgram. Check your internet, then start the call again.'); return; }
+      this.onStatus?.(this.speaker, `reconnecting (${code})`);
+      setTimeout(() => { if (!this.closed) this.open(); }, Math.min(8000, 1000 * this.retries));
     });
   }
 
@@ -59,11 +93,18 @@ class DeepgramStream {
     else if (this.queue.length < 50) this.queue.push(pcm);
   }
 
+  // Ends the stream politely: tells Deepgram to finish, then closes.
+  finish(ws) {
+    try { ws.send(JSON.stringify({ type: 'CloseStream' })); } catch { /* ignore */ }
+    setTimeout(() => { try { ws.close(); } catch { /* ignore */ } }, 500);
+  }
+
   close() {
     this.closed = true; clearInterval(this.keepAlive);
-    this.safeSend(JSON.stringify({ type: 'CloseStream' }));
-    setTimeout(() => this.ws?.close(), 500);
+    // Still connecting: don't cut it off mid-handshake (that caused the "closed before the
+    // connection was established" message). It closes itself as soon as it opens.
+    if (this.ws?.readyState === WebSocket.OPEN) this.finish(this.ws);
   }
 }
 
-module.exports = { DeepgramStream, costPerMinute: 0.0048 };
+module.exports = { DeepgramStream, costPerMinute: 0.0048, cleanKeyterms };

@@ -1,29 +1,53 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');
+const { WebSocketServer } = require('ws');
+const { DeepgramStream, cleanKeyterms } = require('../src/main/deepgram');
+
+// A local stand-in for Deepgram. onUpgrade decides how to answer each connection.
+async function fakeDeepgram(onUpgrade) {
+  const server = http.createServer(); const wss = new WebSocketServer({ noServer: true });
+  const seen = [];
+  server.on('upgrade', (req, socket, head) => {
+    seen.push(req.url);
+    const answer = onUpgrade(req, seen.length);
+    if (answer) { socket.end(`HTTP/1.1 ${answer}\r\nContent-Length: 0\r\n\r\n`); return; }
+    wss.handleUpgrade(req, socket, head, (ws) => ws.on('message', () => {}));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { url: `ws://127.0.0.1:${server.address().port}/v1/listen`, seen, close: () => { wss.close(); server.close(); } };
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('a rejected Deepgram key stops instead of reconnecting every second', async () => {
-  let tries = 0;
-  const server = http.createServer();
-  // Answer every WebSocket upgrade with 401, like Deepgram does for a bad key.
-  server.on('upgrade', (_req, socket) => { tries++; socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n'); });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const port = server.address().port;
-
-  // Send the stream to this local server instead of Deepgram.
-  const RealWS = require('ws');
-  class LocalWS extends RealWS { constructor(url, opts) { super(url.replace('wss://api.deepgram.com', `ws://127.0.0.1:${port}`), opts); } }
-  require.cache[require.resolve('ws')].exports = LocalWS;
-  delete require.cache[require.resolve('../src/main/deepgram')];
-  const { DeepgramStream } = require('../src/main/deepgram');
-
+  const d = await fakeDeepgram(() => '401 Unauthorized');
   const statuses = [];
-  const s = new DeepgramStream({ apiKey: 'bad', speaker: 'me', onSegment: () => {}, onStatus: (_sp, st) => statuses.push(st) });
-  await new Promise((r) => setTimeout(r, 2500));
-  s.close();
-  require.cache[require.resolve('ws')].exports = RealWS;
-  server.close();
-
-  assert.equal(tries, 1);
+  const s = new DeepgramStream({ apiKey: 'bad', speaker: 'me', url: d.url, onSegment: () => {}, onStatus: (_sp, st) => statuses.push(st) });
+  await wait(2500); s.close(); d.close();
+  assert.equal(d.seen.length, 1);
   assert.ok(statuses.some((st) => /rejected the key/.test(st)));
+});
+
+test('if Deepgram refuses the special words, it reconnects without them', async () => {
+  const d = await fakeDeepgram((req) => (/keyterm=/.test(req.url) ? '400 Bad Request' : null));
+  const statuses = [];
+  const s = new DeepgramStream({ apiKey: 'k', speaker: 'them', url: d.url, keyterms: ['Halbach array', 'Ansys'], onSegment: () => {}, onStatus: (_sp, st) => statuses.push(st) });
+  await wait(1200); s.close(); d.close();
+  assert.equal(d.seen.length, 2);
+  assert.ok(!/keyterm=/.test(d.seen[1]));
+  assert.ok(statuses.includes('connected'));
+  assert.ok(!statuses.some((st) => /^error/.test(st)));
+});
+
+test('ending a call while it is still connecting shows no error (her 0.5.2 message)', async () => {
+  const d = await fakeDeepgram(() => null);
+  const statuses = [];
+  const s = new DeepgramStream({ apiKey: 'k', speaker: 'them', url: d.url, onSegment: () => {}, onStatus: (_sp, st) => statuses.push(st) });
+  s.close(); // right away, before the connection opens
+  await wait(1200); d.close();
+  assert.ok(!statuses.some((st) => /^error|reconnecting/.test(st)), statuses.join(' | '));
+});
+
+test('special words are cleaned before sending', () => {
+  assert.deepEqual(cleanKeyterms(['Halbach array', 'Ansys', 'a', '"PID loop"', 'x'.repeat(60), 'Ansys']), ['Halbach array', 'Ansys', 'PID loop']);
 });

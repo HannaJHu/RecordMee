@@ -227,13 +227,18 @@ api.onNudge((n) => {
   $('tips').prepend(el);
 });
 
+let sttWarned = false;
 api.onStatus((st) => {
   if (st.triggers) $('trigNotes').textContent = st.triggers.length ? st.triggers.join('. ') : (st.hasHook ? 'All triggers ready.' : '');
   if (st.model) $('modelState').textContent = st.model.stage === 'download' ? `Downloading ${st.model.pct}%` : st.model.stage === 'unpack' ? 'Unpacking...' : 'Checking...';
   if (st.catalog) buildModelMenus(st.catalog);
   if (st.modelChanges && st.modelChanges.length) warn(`Some AI models were retired, so RecordMee switched to current ones: ${st.modelChanges.join(', ')}.`);
   if (st.update) showUpdate(st.update);
-  if (st.stt && st.stt.status.startsWith('error')) warn(`Speech-to-text (${st.stt.speaker}) ${st.stt.status}`);
+  if (st.stt) {
+    const who = st.stt.speaker === 'me' ? 'your mic' : 'their audio';
+    if (st.stt.status.startsWith('error')) { sttWarned = true; warn(`Listening to ${who}: ${st.stt.status.replace(/^error:\s*/, '')}`); }
+    else if (st.stt.status.startsWith('connected') && sttWarned) { sttWarned = false; warn(''); } // fixed itself
+  }
 });
 
 api.onReport((r) => {
