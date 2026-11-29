@@ -22,6 +22,7 @@ const Capture = {
   async start(onLevel, { micOnly = false } = {}) {
     if (this.ctx) this.stop(); // never leave an old mic or audio context running
     this.ctx = new AudioContext({ sampleRate: 16000 });
+    this.gate = new EchoGate(); this.gate.enabled = this.echoFilter;
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
     await this.ctx.audioWorklet.addModule(url);
 
@@ -39,10 +40,11 @@ const Capture = {
     this.attach(new MediaStream(sys.getAudioTracks()), 'them', onLevel);
   },
 
-  // Echo filter. On laptop speakers, your mic also hears the other person. So while their audio
-  // ("them") is loud, the mic is muted, unless your voice is clearly louder (you talking over them).
-  // themLoudAt: when "them" was last loud. themLevel: how loud.
-  themLoudAt: 0, themLevel: 0, echoFilter: true,
+  // Echo filter (see echo.js). On laptop speakers, your mic also hears their sound.
+  // That echo is sent as silence and does not move the You meter.
+  gate: null, // the echo filter (echo.js), made when a capture starts
+  set echoFilter(on) { this._echo = on; if (this.gate) this.gate.enabled = on; },
+  get echoFilter() { return this._echo !== false; },
 
   attach(stream, speaker, onLevel) {
     const src = this.ctx.createMediaStreamSource(stream);
@@ -51,13 +53,15 @@ const Capture = {
       const a = new Int16Array(e.data); let sum = 0;
       for (let i = 0; i < a.length; i += 4) sum += a[i] * a[i];
       const rms = Math.sqrt(sum / (a.length / 4)) / 32768;
-      if (speaker === 'them' && rms > 0.01) { this.themLoudAt = performance.now(); this.themLevel = rms; }
-      let out = e.data;
-      if (speaker === 'me' && this.echoFilter && performance.now() - this.themLoudAt < 400 && rms < this.themLevel * 2.5) {
-        out = new ArrayBuffer(e.data.byteLength); // send silence: this is their voice coming back through your mic
+      const now = performance.now(); let out = e.data; let level = rms;
+      if (speaker === 'them') this.gate.them(rms, now);
+      else {
+        const g = this.gate.me(rms, now);
+        level = g.level;
+        if (!g.you) out = new ArrayBuffer(e.data.byteLength); // send silence: this is their sound coming back through your mic
       }
       window.rm.audio(speaker, out);
-      onLevel?.(speaker, Math.min(1, rms * 4));
+      onLevel?.(speaker, Math.min(1, level * 4)); // the meter shows only what counts as you
     };
     src.connect(node);
   },
