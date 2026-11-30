@@ -10,12 +10,25 @@
 <aside>
   <div class="brand"><img src="../../build/icon.png" alt=""><b>RecordMee</b></div>
   <nav id="sidenav">
-    <button data-tab="home" data-group="home" class="on"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
-    <button data-tab="interview" data-group="interview"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Interview prep</span></button>
-    <button data-tab="live" data-group="live"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a5 5 0 0 0 0 8M16 8a5 5 0 0 1 0 8"/></svg><span>Live call</span></button>
-    <button data-tab="facts" data-group="about"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>About me</span> <i class="dot" id="dotFacts"></i></button>
-    <button data-tab="settings" data-group="settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span> <i class="dot" id="dotKeys"></i></button>
-    <i class="dot" id="dotVoice" hidden></i><i class="dot" id="dotLib" hidden></i>
+    <button data-tab="home" class="on"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+    <div class="navlabel">Practice</div>
+    <button data-tab="practice"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Practice</span></button>
+    <button data-tab="questions"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Questions and answers</span></button>
+    <button data-tab="tech"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6-6 6-6M15 6l6 6-6 6"/></svg><span>Tech questions</span></button>
+    <button data-tab="roast"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Resume roast</span></button>
+    <button data-tab="stories"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>My stories</span></button>
+    <button data-tab="learned"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 14.4l-4.8 2.5.9-5.4L4.2 7.7l5.4-.8z"/></svg><span>What I learned</span></button>
+    <div class="navlabel">Calls</div>
+    <button data-tab="live"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a5 5 0 0 0 0 8M16 8a5 5 0 0 1 0 8"/></svg><span>Live call</span></button>
+    <button data-tab="report"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span>Last call report</span></button>
+    <div class="navlabel">About me</div>
+    <button data-tab="facts"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>My facts</span> <i class="dot" id="dotFacts"></i></button>
+    <button data-tab="voice"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/></svg><span>My voice</span> <i class="dot" id="dotVoice"></i></button>
+    <button data-tab="library"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg><span>My Claude chats</span> <i class="dot" id="dotLib"></i></button>
+    <button data-tab="background"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>My files</span></button>
+    <div class="navlabel">Tools</div>
+    <button data-tab="arena"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Compare AIs</span></button>
+    <button data-tab="settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Settings</span> <i class="dot" id="dotKeys"></i></button>
   </nav>
   <div class="spacer"></div>
   <button id="themeBtn" class="ghost small" title="Switch light and dark">☾ Dark mode</button>
@@ -30,7 +43,7 @@
     <span id="callState" class="pill callctl">Not in a call</span>
     <span class="meter callctl"><i>You</i><b id="lvMe"></b></span>
     <span class="meter callctl"><i>Them</i><b id="lvThem"></b></span>
-    <label class="inline callctl" title="Which of your chats and notes the AI looks at">Topic <select id="activePack"><option value="">All my notes</option></select></label>
+    <label class="inline callctl" title="Which of your chats and notes the AI looks at">Use notes from <select id="activePack"><option value="">All my notes</option></select></label>
     <span id="spend" class="muted small callctl"></span>
     <button id="askBtn" class="ghost callctl">Answer now</button>
     <button id="callBtn" class="primary callctl">Start call</button>
@@ -51,7 +64,7 @@
         </div>
 
         <div class="card">
-          <div class="cardhead"><div class="seg" id="upSeg"><button data-up="upcoming" class="on">Upcoming interviews</button><button data-up="past">Past</button></div>
+          <div class="cardhead"><div class="seg" id="upSeg"><button data-up="upcoming" class="on">Upcoming interviews</button><button data-up="past">Ready</button></div>
             <span class="grow"></span><button id="homeNewIv" class="ghost">+ New interview</button></div>
           <div id="upList" class="uplist"></div>
         </div>
@@ -83,6 +96,7 @@
   </section>
 
   <section id="tab-interview" class="tab">
+    <div id="ivSetup">
     <div class="card" id="ivNew">
       <h2>Practice for my interview</h2>
       <p class="muted">Two things to start. Everything else is optional.</p>
@@ -110,9 +124,14 @@
         </div>
         <button id="ivEdit" class="ghost">Edit details</button>
       </div>
+    </div>
+    </div>
 
       <div id="sub-practice" class="ivsub on">
         <div class="card">
+          <div class="row"><label class="inline">Practice from<select id="ivSet"></select></label></div>
+          <div id="ivEmpty" class="empty" hidden></div>
+          <div id="ivPractice">
           <div class="row"><label class="inline">Question<select id="ivPick"></select></label><label class="check" style="margin:0"><input type="checkbox" id="ivAutoRead" checked> Read questions out loud</label></div>
           <div id="ivQ" class="ivq">Add or get questions first, in "Questions and answers".</div>
           <div id="ivQMeta" class="muted small"></div>
@@ -122,14 +141,15 @@
             <span id="ivTimer" class="timer">0:00</span>
             <button id="ivNext" class="ghost">Next question</button>
           </div>
-          <div id="ivLive" class="muted small"></div>
+          <div class="row"><span class="meter"><i>Mic</i><b id="ivMeter"></b></span><span id="ivLive" class="muted small"></span></div>
+          </div>
         </div>
         <div id="ivResult"></div>
       </div>
 
       <div id="sub-questions" class="ivsub">
         <div class="card">
-          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button></div>
+          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" placeholder="Why SpaceX?&#10;Tell me about a time you failed."></textarea></label>
           <button id="ivAddQs" class="ghost">Add these questions</button>
@@ -145,7 +165,40 @@
         </div>
         <div id="ivStories"></div>
       </div>
+
+      <div id="sub-tech" class="ivsub">
+        <div class="card">
+          <h2>Tech questions</h2>
+          <p class="muted">Random technical questions to answer out loud. After each try you get one fix and a model answer.</p>
+          <div class="row" id="techTopics">
+            <label class="check"><input type="checkbox" value="resume"> My resume projects</label>
+            <label class="check"><input type="checkbox" value="ee"> EE fundamentals</label>
+            <label class="check"><input type="checkbox" value="embedded"> Embedded and firmware</label>
+            <label class="check"><input type="checkbox" value="job"> Matched to my interview</label>
+          </div>
+          <div class="row"><button id="techGet" class="primary">Give me new questions</button><button id="techPractice" class="ghost">Practice these</button><span id="techState" class="muted small"></span></div>
+        </div>
+        <div id="techList"></div>
+      </div>
+
+      <div id="sub-roast" class="ivsub">
+        <div class="card">
+          <h2>Resume roast</h2>
+          <p class="muted">A tough recruiter picks one line of your resume at a time and pushes back. Defend it out loud with what you did, proof for the numbers, and how it worked.</p>
+          <label>My resume (paste the text)<textarea id="resumeText" rows="6" placeholder="Paste your resume here. It stays on this laptop and is only sent to the AI you picked."></textarea></label>
+          <div class="row"><button id="roastGet" class="primary">Roast my resume</button><button id="roastPractice" class="ghost">Practice these</button><span id="roastState" class="muted small"></span></div>
+        </div>
+        <div id="roastList"></div>
+      </div>
       <p class="muted small">Interview prep is for practice. Many companies don't allow AI help during a real interview, and getting caught can cost you the offer. Always tell people on a call before you record it.</p>
+  </section>
+
+  <section id="tab-learned" class="tab">
+    <div class="card">
+      <h2>What I learned about how you talk</h2>
+      <p class="muted">After each practice, the app compares what you said with its sample answer and saves what you like to do differently. Your future sample answers and live answers follow these. Change or delete anything that's wrong.</p>
+      <div id="learnedList"></div>
+      <div class="row"><input id="learnedNew" placeholder="Add your own, for example: Start with the result, then explain how"><button id="learnedAdd" class="ghost">Add</button></div>
     </div>
   </section>
 
@@ -168,6 +221,11 @@
       <label class="check"><input type="checkbox" id="liveExpand"> Show my next point when I pause</label>
       <label class="check"><input type="checkbox" id="liveEcho"> I'm on laptop speakers (ignore their voice in my mic)</label>
       <p class="muted small">You can still tap Right Ctrl or the round AI button any time for an answer right now.</p>
+    </div>
+    <div class="card">
+      <h2>Prepare answers before the call</h2>
+      <p class="muted">Writes a sample answer for every question in your current interview, ahead of time. When they ask one of these in the call, the answer shows instantly. Uses Codex first if you turned it on in Settings.</p>
+      <div class="row"><button id="livePrep" class="ghost">Prepare answers now</button><span id="livePrepState" class="muted small"></span></div>
     </div>
     <div class="grid">
       <div class="card tall">

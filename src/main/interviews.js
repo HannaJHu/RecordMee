@@ -29,13 +29,19 @@ function questionType(text) {
   return 'general';
 }
 
+// Practice sets that don't belong to one interview: technical drills and resume roast.
+const DRILLS = {
+  tech: { company: 'Technical practice', stage: 'technical' },
+  roast: { company: 'Resume roast', stage: 'final' },
+};
+
 const id = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 class Interviews {
   constructor(dir) { this.file = path.join(dir, 'interviews.json'); this.data = this.load(); }
 
   load() {
-    const empty = { interviews: [], stories: [], activeInterview: '' };
+    const empty = { interviews: [], stories: [], activeInterview: '', drills: {} };
     if (!fs.existsSync(this.file)) return empty;
     try { return { ...empty, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) }; } catch {
       try { fs.copyFileSync(this.file, `${this.file}.damaged-${Date.now()}`); } catch { /* ignore */ }
@@ -49,7 +55,14 @@ class Interviews {
     return this.data;
   }
 
-  get(ivId) { return this.data.interviews.find((x) => x.id === ivId); }
+  get(ivId) {
+    if (DRILLS[ivId]) { // made the first time it's used
+      this.data.drills = this.data.drills || {};
+      if (!this.data.drills[ivId]) this.data.drills[ivId] = { id: ivId, ...DRILLS[ivId], questions: [] };
+      return this.data.drills[ivId];
+    }
+    return this.data.interviews.find((x) => x.id === ivId);
+  }
   question(ivId, qId) { return this.get(ivId)?.questions.find((q) => q.id === qId); }
 
   upsertInterview(iv) {
@@ -84,10 +97,19 @@ class Interviews {
   }
   removeQuestion(ivId, qId) { const iv = this.get(ivId); if (iv) iv.questions = iv.questions.filter((q) => q.id !== qId); return this.save(); }
 
+  // A sample answer the AI wrote, saved so it isn't lost and can show instantly in a live call.
+  saveDraft(ivId, qId, draft) {
+    const q = this.question(ivId, qId); if (!q) return null;
+    q.draft = { cues: draft.cues || [], number: draft.number || '', storyId: draft.storyId || '', full: draft.full || '', sources: draft.sources || [], unchecked: draft.unchecked || [], model: draft.model || '', at: new Date().toISOString() };
+    this.save();
+    return q;
+  }
+
   // Your approved answer: a cue card (always) and an optional full version.
   keepAnswer(ivId, qId, answer) {
     const q = this.question(ivId, qId); if (!q) return null;
     q.answer = { cues: answer.cues || [], number: answer.number || '', storyId: answer.storyId || '', full: answer.full || '', approved: true, keptAt: new Date().toISOString() };
+    delete q.draft;
     this.save();
     return q;
   }
@@ -113,12 +135,13 @@ class Interviews {
     const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) || []);
     const h = words(heard); let best = null; let bestScore = 0;
     for (const q of iv.questions) {
-      if (!q.answer?.approved) continue;
+      if (!q.answer?.approved && !q.draft?.cues?.length) continue; // a kept answer, or one prepared before the call
       const w = words(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
-      const score = both / Math.max(3, Math.min(w.size, h.size));
+      const score = both / Math.max(3, Math.min(w.size, h.size)) + (q.answer?.approved ? 0.01 : 0);
       if (score > bestScore) { bestScore = score; best = q; }
     }
-    return bestScore >= 0.6 ? { question: best, score: bestScore } : null;
+    if (bestScore < 0.6) return null;
+    return { question: best, score: bestScore, answer: best.answer?.approved ? best.answer : best.draft, prepared: !best.answer?.approved };
   }
 
   // Progress for one interview: questions with a kept answer and practice tries.
@@ -129,4 +152,13 @@ class Interviews {
   }
 }
 
-module.exports = { Interviews, STAGES, TARGET, questionType };
+// Adds up to 3 new style notes learned from a practice try. Skips repeats; keeps the newest 30.
+function mergeStyleNotes(have = [], list, from = '') {
+  const seen = new Set(have.map((n) => String(n.text).toLowerCase().trim()));
+  const fresh = (Array.isArray(list) ? list : []).map((t) => String(t || '').trim())
+    .filter((t) => t.length > 8 && t.length < 200 && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
+    .slice(0, 3).map((text) => ({ id: id('sn'), text, from: String(from).slice(0, 120), at: new Date().toISOString() }));
+  return { all: [...have, ...fresh].slice(-30), fresh };
+}
+
+module.exports = { mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };

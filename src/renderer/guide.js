@@ -38,7 +38,7 @@
     },
     {
       title: 'Add more AIs (optional)',
-      html: () => `<p class="lead">Add these to compare AIs in the practice arena, and to have a free backup if Claude runs out of credit.</p>
+      html: () => `<p class="lead">Add these to compare AIs (Compare AIs page), and to have a free backup if Claude runs out of credit.</p>
         <p><b>Gemini.</b> Your Google AI Pro plan gives you API credit in Google AI Studio. Go to <b>aistudio.google.com/apikey</b>, create a key, and paste it. Your Google Cloud express mode key also works.</p>
         ${keyField('gKeyG', 'Gemini key', 'Paste your Gemini key')}
         <label>This key is from<select id="gKind"><option value="studio">Google AI Studio</option><option value="vertex">Google Cloud express mode</option></select></label>
@@ -100,7 +100,7 @@
     {
       title: "You're ready",
       html: () => `<p class="lead">Here's how to use it on a call.</p>
-        <ol><li>Put on <b>headphones</b>.</li><li>Pick a prep pack at the top, then click <b>Start call</b>.</li>
+        <ol><li>Put on <b>headphones</b>.</li><li>Optional: pick which notes to use at the top. Then click <b>Start call</b>.</li>
         <li>When they ask something, tap <b>Right Ctrl</b> or click the round <b>AI</b> button. It makes no sound.</li>
         <li>A bold line shows first. Your full answer follows below it. Yellow wavy numbers mean "double check".</li>
         <li>Before a real call, share your screen in a test Zoom. Make sure the captions don't show. Share a <b>window</b>, not your whole screen.</li></ol>

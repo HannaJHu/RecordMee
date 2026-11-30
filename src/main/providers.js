@@ -231,7 +231,7 @@ async function stream({ model, keys, geminiKind, system, user, maxTokens = 400, 
   const key = keys[p];
   if (p === 'codex') {
     if (!key) throw new Error('Codex is not set up yet. See Settings.');
-    const r = await codex.run({ found: key, system, user, signal, timeoutMs: Math.max(timeoutMs, 180000) });
+    const r = await codex.run({ found: key, system, user, signal, timeoutMs: Math.max(timeoutMs, 90000) }); // Codex is slow to start
     onText(r.text); return r;
   }
   if (!key) throw new Error(`No ${CATALOG[p].name} key yet. Add it in Settings.`);

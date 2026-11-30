@@ -76,6 +76,12 @@ const VOICE_RULES = `HOW ME TALKS (match this voice):
 - No dashes, no semicolons, no lists, no markdown in what ME says.
 - If ME's recorded sample answers are below, copy their rhythm, phrasing and level of detail. They beat these rules.`;
 
+// What the app learned about how ME talks, from practice (the "What I learned" page). ME can edit or delete these.
+function styleText(settings) {
+  const notes = (settings.styleNotes || []).filter((n) => n && n.text);
+  return notes.length ? `HOW ME LIKES TO SAY THINGS (learned from ME's practice, follow these):\n${notes.map((n) => `- ${n.text}`).join('\n')}` : '';
+}
+
 function systemBlocks(settings) {
   const sales = settings.mode !== 'interview-practice';
   const role = sales
@@ -105,6 +111,8 @@ ME'S FACT SHEET:
 ${settings.factSheet?.trim() || '(empty: ME has not written a fact sheet yet)'}
 
 ${samples.length ? `ME'S RECORDED SAMPLE ANSWERS (this is exactly how ME talks):\n${samples.map((s, i) => `Q${i + 1}: ${s.q}\nME: ${s.a}`).join('\n\n')}` : ''}
+
+${styleText(settings)}
 
 ${settings.background?.trim() ? `MORE NOTES FROM ME:\n${settings.background.trim()}` : ''}`;
   return [{ type: 'text', text: rules, cache_control: { type: 'ephemeral' } }];
@@ -294,6 +302,6 @@ ${transcript}` }],
 }
 
 module.exports = {
-  answer, answerWith, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom,
+  answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage,
 };

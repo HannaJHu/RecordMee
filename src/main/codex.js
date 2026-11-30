@@ -76,9 +76,9 @@ function envFor(found) {
 // Plain words for what went wrong.
 function friendly(msg) {
   const m = String(msg || '');
-  if (/not logged in|login|unauthori[sz]ed|401|auth/i.test(m)) return 'Codex is not signed in. In Settings, click "Sign in with ChatGPT".';
+  if (/not logged in|401 unauthori[sz]ed|please (log|sign) ?in|run `?codex login/i.test(m)) return 'Codex is not signed in. In Settings, click "Sign in with ChatGPT".';
   if (/usage limit|rate limit|429|quota|limit reached/i.test(m)) return 'Your ChatGPT plan has used its Codex limit for now. The app will use your other AIs.';
-  if (/ENOENT|not found|cannot find/i.test(m)) return 'Codex is not installed on this laptop. See the steps in Settings.';
+  if (/ENOENT|spawn .* not found|is not recognized/i.test(m)) return 'Codex is not installed on this laptop. See the steps in Settings.';
   return `Codex error: ${m.slice(0, 200)}`;
 }
 
@@ -138,7 +138,7 @@ function status(found) {
     execFile(found.exe, ['login', 'status'], { env: envFor(found), windowsHide: true, timeout: 20000 }, (err, stdout, stderr) => {
       const out = `${stdout || ''}${stderr || ''}`.replace(/^WARNING:.*$/gm, '').trim();
       const signedIn = !err && !/not logged in/i.test(out);
-      if (signedIn) resume(); else pause(30 * 60000, friendly('not logged in'));
+      if (signedIn) resume(); else if (/not logged in/i.test(out)) pause(30 * 60000, friendly('not logged in'));
       resolve({ found: true, signedIn, msg: signedIn ? (out.split('\n').pop() || 'Signed in.') : 'Installed, but not signed in yet.' });
     });
   });

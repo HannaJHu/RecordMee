@@ -22,10 +22,10 @@ test('you talking over the video still counts as you', () => {
   assert.equal(g.me(0.25, t).you, true);
 });
 
-test('when nothing is playing, your voice counts and room noise does not', () => {
+test('when nothing is playing, all mic audio is sent (quiet speech too), and the meter ignores room noise', () => {
   const g = new EchoGate();
   assert.equal(g.me(0.1, 5000).you, true);
-  assert.deepEqual(g.me(0.003, 5000), { you: false, level: 0 });
+  assert.deepEqual(g.me(0.003, 5000), { you: true, level: 0 }); // a quiet laptop mic still reaches speech-to-text
 });
 
 test('echo that trails right after the video stops is still filtered', () => {

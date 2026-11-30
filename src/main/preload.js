@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld('rm', {
     keep: (ivId, qId, answer) => ipcRenderer.invoke('iv:keep', ivId, qId, answer),
     grade: (ivId, qId, transcript, seconds) => ipcRenderer.invoke('iv:grade', ivId, qId, transcript, seconds),
     followUp: (ivId, text) => ipcRenderer.invoke('iv:followUp', ivId, text),
+    drill: (kind) => ipcRenderer.invoke('iv:drill', kind),
+    prepare: (ivId) => ipcRenderer.invoke('iv:prepare', ivId),
   },
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateState: () => ipcRenderer.invoke('update:state'),
@@ -54,6 +56,7 @@ contextBridge.exposeInMainWorld('rm', {
   voiceStop: () => ipcRenderer.invoke('voice:stop'),
   draftFacts: () => ipcRenderer.invoke('facts:draft'),
   onVoice: on('voice'),
+  onPrep: on('prep'),
   lib: {
     catalog: () => ipcRenderer.invoke('lib:catalog'),
     importExport: (kind) => ipcRenderer.invoke('lib:importExport', kind),

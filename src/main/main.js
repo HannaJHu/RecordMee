@@ -13,7 +13,7 @@ const { Library } = require('./library');
 const providers = require('./providers');
 const codex = require('./codex');
 const updater = require('./updater');
-const { Interviews, STAGES, TARGET } = require('./interviews');
+const { mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
 const stats = require('./stats');
 let interviews = null;
@@ -202,6 +202,8 @@ function liveCatalog() {
     const models = (list.length ? list : c.models).slice(0, 12);
     out[p] = { ...c, models, labels: Object.fromEntries(models.map((m) => [m, providers.label(m)])) };
   }
+  // Codex on your ChatGPT plan, when it's installed: pick it in any AI menu. It takes 5 to 15 seconds.
+  if (codexFound()) out.codex = { name: 'Codex (your ChatGPT plan, 5 to 15 seconds)', models: ['codex'], labels: { codex: providers.label('codex') } };
   return out;
 }
 
@@ -234,7 +236,7 @@ async function refreshModels() {
 // All your AI keys, by provider.
 function aiKeys() {
   return { claude: store.getKey('anthropic'), openai: store.getKey('openai'), gemini: store.getKey('gemini'), groq: store.getKey('groq'),
-    codex: settings.useCodex && !codex.paused() ? codexFound() : null };
+    codex: codex.paused() ? null : codexFound() };
 }
 // Codex on this laptop (your ChatGPT plan). Looked up once, again when you press Check in Settings.
 let codexCache;
@@ -253,7 +255,7 @@ async function askAnswer(source) {
   if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
   const keys = aiKeys();
   const needed = [settings.fastModel, settings.smartModel].map(providers.providerOf).filter((p) => !keys[p]);
-  if (needed.length) { both('answer', { state: 'error', text: `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
+  if (needed.length) { both('answer', { state: 'error', text: needed[0] === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
   if (source !== 'auto') { call.flushing = true; try { call.turns.flush('them'); } finally { call.flushing = false; } }
@@ -264,13 +266,13 @@ async function askAnswer(source) {
   // Your kept cue card for this question, if you prepared one in the Interview tab. Shows instantly, no AI call.
   const prepared = interviews && interviews.matchAnswer(heard);
   if (prepared) {
-    const a = prepared.question.answer;
+    const a = prepared.answer;
     call.answering?.abort(); call.answering = null;
     both('answer', { state: 'start', source, heard });
     both('answer', { state: 'head', text: a.cues[0] || prepared.question.text });
     const rest = [...a.cues.slice(1), a.number && `Number ${a.number}`].filter(Boolean);
     if (rest.length) both('answer', { state: 'body', text: rest.join(' · ') });
-    both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: 'your kept cue card' });
+    both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: prepared.prepared ? 'prepared before the call (not reviewed yet)' : 'your kept cue card' });
     return;
   }
 
@@ -294,7 +296,7 @@ async function askAnswer(source) {
     // 1. Try backups for the whole answer: your backup AI first, then any other AI you have a key for.
     //    If one is busy or out of credit, the next one gets a turn.
     const cat = liveCatalog();
-    const backups = [...new Set([settings.backupModel, ...Object.keys(cat).map((p) => cat[p].models[0])])]
+    const backups = [...new Set([settings.backupModel, ...Object.keys(cat).filter((p) => p !== 'codex').map((p) => cat[p].models[0])])]
       .filter((m) => m && keys[providers.providerOf(m)] && ![settings.fastModel, settings.smartModel].includes(m));
     for (const bm of backups) {
       both('answer', { state: 'backup', model: bm, reason });
@@ -445,7 +447,7 @@ function setupIPC() {
   // Interview prep: Codex on your ChatGPT plan first (if turned on), then the free AIs, then Claude Haiku.
   const prepModels = () => {
     const keys = aiKeys(); const cat = liveCatalog();
-    return { keys, geminiKind: settings.geminiKind, models: ['codex', cat.groq.models[0], cat.gemini.models[0], 'claude-haiku-5-5'].filter((m) => m && keys[providers.providerOf(m)]) };
+    return { keys, geminiKind: settings.geminiKind, models: [settings.useCodex && 'codex', cat.groq.models[0], cat.gemini.models[0], 'claude-haiku-5-5'].filter((m) => m && keys[providers.providerOf(m)]) };
   };
   ipcMain.handle('codex:status', async () => {
     const found = codexFound(true);
@@ -463,8 +465,11 @@ function setupIPC() {
       return { ok: true, msg: `Works. It answered "${r.text.trim().slice(0, 40)}" in ${Math.round((Date.now() - t0) / 1000)} seconds.` };
     } catch (e) { return { ok: false, msg: e.message }; }
   });
-  const ivState = () => ({ ...interviews.data, stages: STAGES, targets: TARGET,
-    progress: Object.fromEntries(interviews.data.interviews.map((iv) => [iv.id, interviews.progress(iv.id)])) });
+  const ivState = () => {
+    for (const d of Object.keys(DRILLS)) interviews.get(d); // make sure both practice sets exist
+    return { ...interviews.data, stages: STAGES, targets: TARGET,
+      progress: Object.fromEntries([...interviews.data.interviews.map((iv) => iv.id), ...Object.keys(DRILLS)].map((id) => [id, interviews.progress(id)])) };
+  };
   const wrap = (fn) => async (...a) => { try { return { ok: true, ...(await fn(...a)) }; } catch (e) { return { ok: false, error: claude.friendlyError(e) }; } };
   ipcMain.handle('iv:state', () => ivState());
   ipcMain.handle('stats:summary', () => stats.summary({ interviews: interviews.data, callsDir: path.join(app.getPath('userData'), 'calls'), fillerWords: settings.fillerWords }));
@@ -485,21 +490,58 @@ function setupIPC() {
   ipcMain.handle('iv:saveStory', (_e, story) => { interviews.saveStories([story]); return ivState(); });
   ipcMain.handle('iv:deleteStory', (_e, id) => { interviews.deleteStory(id); return ivState(); });
   ipcMain.handle('iv:draftAnswer', wrap(async (_e, ivId, qId) => {
-    const q = interviews.question(ivId, qId);
+    const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
     const notes = library.search(q.text, { limit: 6, maxChars: 7000 });
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
     const r = await interviewAI.draftAnswer({ ...prepModels(), settings, interview: interviews.get(ivId), question: q, notes, stories });
     const unchecked = claude.uncheckedNumbers(`${(r.cues || []).join(' ')} ${r.number || ''} ${r.full || ''}`, sourcesFor(notes, stories.map((s) => `${s.result} ${s.number}`).join('\n')));
-    return { draft: { ...r, unchecked } };
+    interviews.saveDraft(ivId, qId, { ...r, unchecked });
+    return { draft: { ...r, unchecked }, state: ivState() };
   }));
+  // New technical questions, or resume roast questions, added to their practice set.
+  ipcMain.handle('iv:drill', wrap(async (_e, kind) => {
+    const set = interviews.get(kind); const avoid = set.questions.map((q) => q.text);
+    const job = interviews.data.interviews.find((x) => x.id === interviews.data.activeInterview);
+    const notes = library.search(kind === 'roast' ? 'resume project internship built designed result' : 'project design circuit firmware sensor test', { limit: 6, maxChars: 8000 });
+    const r = kind === 'roast'
+      ? await interviewAI.roastQuestions({ ...prepModels(), settings, avoid, notes })
+      : await interviewAI.techQuestions({ ...prepModels(), settings, interview: job, topics: settings.techTopics, avoid, notes });
+    const added = interviews.addQuestions(kind, r.questions, kind === 'roast' ? 'roast' : 'tech');
+    return { state: ivState(), model: r.model, firstId: added[0]?.id || '' };
+  }));
+  // Prepare before the call: sample answers for every question in this interview, saved so they show instantly live.
+  ipcMain.handle('iv:prepare', wrap(async (_e, ivId) => {
+    const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
+    const todo = iv.questions.filter((q) => !q.answer?.approved && !q.draft);
+    const stories = interviews.data.stories.filter((s) => s.kept !== false);
+    let done = 0; let model = '';
+    for (const q of todo) {
+      send(panel, 'prep', { done, total: todo.length, text: q.text });
+      const notes = library.search(q.text, { limit: 6, maxChars: 7000 });
+      try {
+        const r = await interviewAI.draftAnswer({ ...prepModels(), settings, interview: iv, question: q, notes, stories });
+        const unchecked = claude.uncheckedNumbers(`${(r.cues || []).join(' ')} ${r.number || ''} ${r.full || ''}`, sourcesFor(notes, stories.map((s) => `${s.result} ${s.number}`).join('\n')));
+        interviews.saveDraft(ivId, q.id, { ...r, unchecked }); model = r.model; done++;
+      } catch (e) { send(panel, 'prep', { done, total: todo.length, error: claude.friendlyError(e) }); }
+    }
+    send(panel, 'prep', { done, total: todo.length, finished: true });
+    return { state: ivState(), done, total: todo.length, model };
+  }));
+  // Style notes learned automatically after each practice. Kept short, no repeats, newest 30.
+  const learnStyle = (list, from) => {
+    const { all, fresh } = mergeStyleNotes(settings.styleNotes || [], list, from);
+    if (fresh.length) { settings = store.saveSettings({ styleNotes: all }); both('settings', settings); }
+    return fresh.map((n) => n.text);
+  };
   ipcMain.handle('iv:keep', (_e, ivId, qId, answer) => { interviews.keepAnswer(ivId, qId, answer); return ivState(); });
   ipcMain.handle('iv:grade', wrap(async (_e, ivId, qId, transcript, seconds) => {
-    const iv = interviews.get(ivId); const q = interviews.question(ivId, qId);
+    const iv = interviews.get(ivId); const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
     const r = await interviewAI.grade({ ...prepModels(), settings, interview: iv, question: q, transcript, seconds });
     interviews.addAttempt(ivId, qId, { transcript, seconds, beats: r.beats, fix: r.fix });
+    const learnedNow = learnStyle(r.styleNotes, q.text);
     // Count filler words in this try, for free, on this laptop.
     const counter = new WordCounter(settings.fillerWords); counter.add(transcript);
-    return { result: { ...r, fillers: counter.snapshot().filler }, state: ivState() };
+    return { result: { ...r, fillers: counter.snapshot().filler, learnedNow }, state: ivState() };
   }));
   ipcMain.handle('iv:followUp', (_e, ivId, text) => { const [q] = interviews.addQuestions(ivId, [text], 'followup'); return { state: ivState(), qId: q?.id }; });
 
@@ -590,17 +632,20 @@ function setupIPC() {
     if (call) return { ok: false, error: 'End the call before recording a sample.' };
     if (voice) { voice.stream.close(); voice = null; } // a second click before the first finished
     const dgKey = store.getKey('deepgram');
-    const useLocal = !dgKey;
-    if (useLocal && !localstt.modelReady(modelsRoot())) return { ok: false, error: 'Add a Deepgram key or download the free speech model first.' };
+    const useLocal = settings.sttEngine === 'local' || !dgKey; // follow your Settings choice
+    if (useLocal && !localstt.modelReady(modelsRoot())) return { ok: false, error: dgKey ? 'Download the free speech model in Settings first, or switch speech-to-text to Deepgram.' : 'Add a Deepgram key or download the free speech model first.' };
     const finals = []; let live = '';
     const onSegment = (seg) => {
       if (!seg.text) return;
       if (seg.isFinal) { finals.push(seg.text); live = ''; } else live = seg.text;
       send(panel, 'voice', { text: [...finals, live].join(' ').trim() });
     };
-    const opts = { speaker: 'me', onSegment, onStatus: () => {} };
-    const stream = useLocal ? new localstt.LocalStream({ root: modelsRoot(), ...opts }) : new DeepgramStream({ apiKey: dgKey, keyterms: keyterms(), ...opts });
-    voice = { stream, text: () => [...finals, live].join(' ').trim() };
+    // Speech-to-text problems (no credit, rejected key, no internet) show on screen instead of failing silently.
+    const opts = { speaker: 'me', onSegment, onStatus: (_sp, status) => { if (/^error/.test(status)) send(panel, 'voice', { error: status.replace(/^error:\s*/, '') }); } };
+    try {
+      const stream = useLocal ? new localstt.LocalStream({ root: modelsRoot(), ...opts }) : new DeepgramStream({ apiKey: dgKey, keyterms: keyterms(), ...opts });
+      voice = { stream, text: () => [...finals, live].join(' ').trim() };
+    } catch (e) { return { ok: false, error: `Speech-to-text could not start: ${e.message}` }; }
     return { ok: true };
   });
   ipcMain.handle('voice:stop', async () => {

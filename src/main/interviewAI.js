@@ -39,6 +39,8 @@ const aboutInterview = (iv) => [
 const meText = (settings, notes = [], stories = []) => [
   `ME'S FACT SHEET:\n${settings.factSheet?.trim() || '(empty)'}`,
   (settings.voiceSamples || []).length ? `ME'S RECORDED SAMPLE ANSWERS (how ME really talks):\n${settings.voiceSamples.map((s) => `Q: ${s.q}\nME: ${s.a}`).join('\n\n')}` : '',
+  (settings.styleNotes || []).length ? `HOW ME LIKES TO SAY THINGS (learned from practice):\n${settings.styleNotes.map((n) => `- ${n.text}`).join('\n')}` : '',
+  settings.resumeText?.trim() ? `ME'S RESUME:\n${settings.resumeText.trim().slice(0, 6000)}` : '',
   stories.length ? `ME'S STORY BANK:\n${stories.map((s) => `[${s.id}] ${s.title}: S ${s.situation} | T ${s.task} | A ${s.action} | R ${s.result} | number ${s.number || '-'}`).join('\n')}` : '',
   notes.length ? `LIBRARY NOTES (ME's past chats and prep):\n${notes.map((n, i) => `[note ${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}` : '',
 ].filter(Boolean).join('\n\n');
@@ -59,6 +61,39 @@ Mix in the company's known style and values, and the skills in the job posting.
 These are common questions, not leaked ones.
 Return JSON: {"questions":[{"text":"...","type":"intro|behavioral|project|technical|motivation|logistics|weakness|general"}]}` });
   return { questions: (r.json.questions || []).filter((q) => q && q.text), model: r.model };
+}
+
+const TOPIC_NAMES = {
+  resume: "deep questions about the engineering projects and work in ME's resume and fact sheet (how it works, why that design, what ME would change)",
+  ee: 'electrical engineering fundamentals (circuits, op-amps, filters, signals, power electronics, digital logic)',
+  embedded: 'embedded systems and firmware (microcontrollers like STM32, ADCs, PWM, timers, SPI/I2C/UART, interrupts, control loops)',
+  job: 'the technical skills in the job posting and role',
+};
+
+// 1b. Technical drill: a fresh mix of technical questions, avoiding ones ME already has.
+async function techQuestions({ keys, models, geminiKind, settings, interview, topics, avoid = [], notes = [] }) {
+  const want = (topics && topics.length ? topics : Object.keys(TOPIC_NAMES)).filter((t) => TOPIC_NAMES[t]);
+  const r = await ask({ keys, models, geminiKind, system: SYSTEM, user: `${meText(settings, notes)}
+${interview && interview.company && interview.id !== 'tech' ? `\nTHE JOB ME IS PREPARING FOR:\n${aboutInterview(interview)}` : ''}
+
+Write 6 technical interview questions for ME to practice out loud, in a random mix of these areas:
+${want.map((t) => `- ${TOPIC_NAMES[t]}`).join('\n')}
+Make them the kind a real engineering interviewer asks: one clear question each, answerable out loud in 1 to 2 minutes.
+Mix easy and hard. Do not repeat or rephrase any of these: ${avoid.slice(-40).join(' | ') || '(none)'}
+Return JSON: {"questions":[{"text":"...","type":"technical","topic":"resume|ee|embedded|job"}]}` });
+  return { questions: (r.json.questions || []).filter((q) => q && q.text).map((q) => ({ ...q, type: 'technical' })), model: r.model };
+}
+
+// 1c. Resume roast: a tough recruiter picks one resume line at a time and pushes on it.
+async function roastQuestions({ keys, models, geminiKind, settings, avoid = [], notes = [] }) {
+  const r = await ask({ keys, models, geminiKind, system: SYSTEM, user: `${meText(settings, notes)}
+
+You are a tough, skeptical recruiter doing a resume roast. Pick 6 specific lines from ME's resume (or fact sheet if there is no resume).
+For each, ask ONE hard question that makes ME defend it: what ME personally did (not the team), proof for any number,
+how it actually worked, what went wrong, or why it matters for the job. Quote the resume line you are attacking.
+Be direct, not rude. Do not repeat any of these: ${avoid.slice(-40).join(' | ') || '(none)'}
+Return JSON: {"questions":[{"text":"the question, starting with the quoted line, e.g. You wrote \"...\". What exactly did YOU do?","type":"project","line":"the resume line"}]}` });
+  return { questions: (r.json.questions || []).filter((q) => q && q.text).map((q) => ({ ...q, type: q.type || 'project' })), model: r.model };
 }
 
 // 2. Story bank: ME's 6 to 10 best real stories in STAR form, each fact tied to a source line.
@@ -96,10 +131,15 @@ Return JSON: {"cues":["..."],"number":"","storyId":"","full":"...","sources":[".
 //    from her own sentences, and one follow-up question. Technical stage: ask "why / what if", never give the answer.
 async function grade({ keys, models, geminiKind, settings, interview, question, transcript, seconds }) {
   const [lo, hi] = TARGET[question.type] || TARGET.general;
-  const technical = interview.stage === 'technical' || question.type === 'technical';
+  const technical = question.type === 'technical';
+  const roast = interview.id === 'roast';
+  const sample = question.answer?.full || question.draft?.full || '';
+  const learned = (settings.styleNotes || []).map((n) => `- ${n.text}`).join('\n');
   const r = await ask({ keys, models, geminiKind, system: SYSTEM, user: `ME'S FACT SHEET:
 ${settings.factSheet?.trim() || '(empty)'}
 ${question.answer ? `\nME'S KEPT CUE CARD FOR THIS QUESTION: ${question.answer.cues.join(' / ')}` : ''}
+${sample ? `\nSAMPLE ANSWER THE APP WROTE EARLIER (ME may stray from it on purpose):\n${sample}` : ''}
+${learned ? `\nWHAT THE APP ALREADY LEARNED ABOUT ME'S STYLE:\n${learned}` : ''}
 
 INTERVIEW: ${interview.company}, ${STAGES[interview.stage] || interview.stage}
 QUESTION (${question.type}): ${question.text}
@@ -112,11 +152,12 @@ Coach this try using the coaching rules.
 - goodLine: ME's single best sentence, copied word for word from the answer.
 - praise: one honest sentence about what worked.
 - fix: the ONE most important thing to fix next time. Short and concrete.
-- better: ${technical ? 'leave empty "" (technical rounds: never hand ME the answer).' : `a stronger version of ME's answer that keeps ME's own sentences and changes at most 2 of them, in ME's voice, about ${lo} to ${hi} seconds. Never add facts that are not in ME's answer or fact sheet.`}
+- better: ${technical ? 'a correct, clear model answer ME could say out loud in 45 to 90 seconds, in ME\'s voice, that fixes any mistakes in ME\'s reasoning. Use correct engineering facts; never invent facts about ME.' : `a stronger version of ME's answer that keeps ME's own sentences and changes at most 2 of them, in ME's voice, about ${lo} to ${hi} seconds. Never add facts that are not in ME's answer or fact sheet.`}
 - changed: the sentences you changed or added in "better", copied exactly (empty if none).
-- followUp: ${technical ? 'a probing "why" or "what if" question about ME\'s reasoning (for example what if the load doubles).' : 'one natural follow-up the interviewer would ask next (for example "Which part did you fully own?").'}
-Return JSON: {"beats":[{"name":"...","hit":true}],"goodLine":"...","praise":"...","fix":"...","better":"...","changed":["..."],"followUp":"..."}` });
+- styleNotes: compare ME's answer with the sample answer (if there is one) and with ME's usual style. List 0 to 3 NEW, short, lasting observations about how ME likes to say things that future sample answers should copy (for example "Starts with the result, then explains how" or "Says 'so basically' instead of 'additionally'"). Only real patterns, not one-off content. Skip anything already in the learned list. Empty if nothing new.
+${roast ? '- This is a RESUME ROAST: judge whether ME defended the resume line with personal ownership, proof for numbers, and how it worked. beats: Ownership, Proof, How it worked, Result.\n' : ''}- followUp: ${technical ? 'a probing "why" or "what if" question about ME\'s reasoning (for example what if the load doubles).' : 'one natural follow-up the interviewer would ask next (for example "Which part did you fully own?").'}
+Return JSON: {"beats":[{"name":"...","hit":true}],"goodLine":"...","praise":"...","fix":"...","better":"...","changed":["..."],"styleNotes":["..."],"followUp":"..."}` });
   return { ...r.json, model: r.model };
 }
 
-module.exports = { guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };
+module.exports = { techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };

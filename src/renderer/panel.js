@@ -4,27 +4,38 @@ const api = window.rm;
 let S = null; let inCall = false;
 let factsDirty = false; // the fact sheet box has changes that are not saved yet
 
-// ---------- tabs ----------
-// Five pages in the sidebar. Some pages have a few parts, shown as tabs under the title.
-const GROUPS = {
-  home: { title: 'Welcome back!', tabs: [['home', 'Home']] },
-  interview: { title: 'Interview prep', tabs: [['interview', 'Interview prep']] },
-  live: { title: 'Live call', tabs: [['live', 'Live call'], ['report', 'Last call report']] },
-  about: { title: 'About me', tabs: [['facts', 'Fact sheet'], ['voice', 'My voice'], ['library', 'My Claude chats'], ['background', 'Files and notes']] },
-  settings: { title: 'Settings', tabs: [['settings', 'Settings'], ['arena', 'Compare AIs']] },
+// ---------- pages ----------
+// One page per item in the sidebar. Practice pages share one section; interview.js shows the right part.
+const PAGES = {
+  home: { title: 'Home' },
+  practice: { title: 'Practice', sec: 'interview', sub: 'practice' },
+  questions: { title: 'Questions and answers', sec: 'interview', sub: 'questions' },
+  tech: { title: 'Tech questions', sec: 'interview', sub: 'tech' },
+  roast: { title: 'Resume roast', sec: 'interview', sub: 'roast' },
+  stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
+  learned: { title: 'What I learned' },
+  live: { title: 'Live call' },
+  report: { title: 'Last call report' },
+  facts: { title: 'My facts' },
+  voice: { title: 'My voice' },
+  library: { title: 'My Claude chats' },
+  background: { title: 'My files' },
+  arena: { title: 'Compare AIs' },
+  settings: { title: 'Settings' },
 };
-const groupOf = (tab) => Object.keys(GROUPS).find((g) => GROUPS[g].tabs.some(([t]) => t === tab)) || 'home';
+const ALIAS = { interview: 'practice' };
+let page = 'home';
 document.querySelectorAll('#sidenav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(name) {
-  const g = groupOf(name); const group = GROUPS[g];
-  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.group === g));
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${name}`));
-  document.body.dataset.group = g;
-  $('pageTitle').textContent = group.title;
-  const tabs = $('pageTabs');
-  tabs.hidden = group.tabs.length < 2;
-  tabs.innerHTML = group.tabs.map(([t, label]) => `<button data-page="${t}" class="${t === name ? 'on' : ''}">${label}</button>`).join('');
-  tabs.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.page)));
+  name = ALIAS[name] || name; if (!PAGES[name]) name = 'home';
+  const pg = PAGES[name]; const sec = pg.sec || name; page = name;
+  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
+  // The call controls in the top bar show on Home, Live call and Last call report.
+  document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
+  $('pageTitle').textContent = pg.title;
+  $('pageTabs').hidden = true;
+  if (pg.sub && window.IV) window.IV.sub(pg.sub);
   if (name === 'home') refreshHome();
   if (name === 'settings' && !window.codexChecked) { window.codexChecked = true; api.codexStatus().then((r) => showCodex(r)).catch(() => {}); }
 }
@@ -60,7 +71,29 @@ function fill(s) {
     const v = $(`${k}V`); if (v) v.textContent = s.overlay[k];
   }
   $('showRules').checked = Boolean(s.overlay.showRules);
+  renderLearned(s.styleNotes || []);
+  if (document.activeElement !== $('resumeText')) $('resumeText').value = s.resumeText || '';
+  document.querySelectorAll('#techTopics input').forEach((c) => { c.checked = (s.techTopics || []).includes(c.value); });
 }
+
+// ---------- what I learned (style notes from practice) ----------
+function renderLearned(list) {
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#learnedList')) return; // don't redraw while you type
+  $('learnedList').innerHTML = list.length ? list.map((n) => `<div class="learned" data-id="${esc(n.id)}"><input value="${esc(n.text)}" title="${esc(n.from ? `Learned from: ${n.from}` : '')}"><button class="ghost" data-ldel="${esc(n.id)}">Delete</button></div>`).join('')
+    : '<p class="muted">Nothing yet. Practice a few questions and this list fills in by itself.</p>';
+  $('learnedList').querySelectorAll('input').forEach((inp) => inp.addEventListener('change', () => {
+    const id = inp.closest('.learned').dataset.id; const text = inp.value.trim();
+    save({ styleNotes: (S.styleNotes || []).map((n) => (n.id === id ? { ...n, text } : n)).filter((n) => n.text) });
+  }));
+  $('learnedList').querySelectorAll('[data-ldel]').forEach((b) => b.addEventListener('click', () => save({ styleNotes: (S.styleNotes || []).filter((n) => n.id !== b.dataset.ldel) })));
+}
+$('learnedAdd').addEventListener('click', () => {
+  const text = $('learnedNew').value.trim(); if (!text) return;
+  save({ styleNotes: [...(S.styleNotes || []), { id: `sn-${Date.now().toString(36)}`, text, from: 'added by you', at: new Date().toISOString() }] });
+  $('learnedNew').value = '';
+});
+$('resumeText').addEventListener('change', () => save({ resumeText: $('resumeText').value }));
+document.querySelectorAll('#techTopics input').forEach((c) => c.addEventListener('change', () => save({ techTopics: [...document.querySelectorAll('#techTopics input:checked')].map((x) => x.value) })));
 const save = (patch) => api.saveSettings(patch).then(fill);
 
 CHECKS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).checked })));
@@ -157,17 +190,19 @@ $('consentCancel').addEventListener('click', () => $('consent').close());
 $('consentGo').addEventListener('click', async () => {
   $('consent').close();
   const r = await api.startCall();
-  if (!r.ok) { warn(r.error); showTab('settings'); return; }
+  if (!r.ok) { warn(r.error); if (/key|Settings|model/i.test(r.error || '')) showTab('settings'); return; }
   warn(r.warning || '');
   interim.me = null; interim.them = null; // lines from the last call are gone
   $('transcript').innerHTML = '';
   $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
 });
 $('askBtn').addEventListener('click', () => api.trigger());
+$('askBtn').textContent = 'Show answer now'; $('askBtn').disabled = true; $('askBtn').title = 'Start a call first';
 
 async function stopCall() { Capture.stop(); setLive(false); await api.stopCall(); }
 function setLive(on) {
-  inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call';
+  inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call'; $('homeStart').textContent = on ? 'End call' : 'Start call';
+  $('askBtn').disabled = !on; $('askBtn').title = on ? '' : 'Start a call first';
   $('callState').textContent = on ? 'Live' : 'Not in a call'; $('callState').classList.toggle('live', on);
 }
 
@@ -210,6 +245,7 @@ api.onStats((s) => {
 let headText = ''; let bodyText = '';
 const showAnswer = (extra = '') => { $('answer').textContent = `${headText}${bodyText ? `\n\n${bodyText}` : ''}${extra}` || '...'; };
 api.onAnswer((a) => {
+  $('answer').classList.remove('muted'); // real text: full contrast
   if (a.state === 'start') { headText = ''; bodyText = ''; $('answer').textContent = a.heard ? `Heard: ${a.heard}\n\n...` : '...'; }
   if (a.state === 'head') { headText += a.text; showAnswer(); }
   if (a.state === 'body') { bodyText += a.text; showAnswer(); }
@@ -250,12 +286,12 @@ api.onReport((r) => {
 
 api.onSettings((s) => { fill(s); refreshHome(); });
 // Load the list of AIs first, so the model menus have their options before settings fill them in.
-let CATALOG = {};
+let CATALOG = {}; let PRACTICED = 0;
 function buildModelMenus(catalog) {
   CATALOG = catalog;
   for (const sel of document.querySelectorAll('.modelpick')) {
     const keep = sel.id === 'backupModel' ? '<option value="">None</option>' : '';
-    sel.innerHTML = keep + Object.entries(catalog).map(([, c]) => `<optgroup label="${esc(c.name)}">${c.models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('')}</optgroup>`).join('');
+    sel.innerHTML = keep + Object.entries(catalog).map(([, c]) => `<optgroup label="${esc(c.name)}">${c.models.map((m) => `<option value="${esc(m)}">${esc((c.labels && c.labels[m]) || m)}</option>`).join('')}</optgroup>`).join('');
   }
   if (S) { fill(S); renderArenaPicks(); }
 }
@@ -405,7 +441,7 @@ const providerOf = (m) => { for (const [p, c] of Object.entries(CATALOG)) if (c.
 const keyName = { claude: 'anthropic', openai: 'openai', gemini: 'gemini', groq: 'groq' };
 function readiness() {
   if (!S) return [];
-  const aiOk = [S.fastModel, S.smartModel].every((m) => KEYS[keyName[providerOf(m)]]);
+  const aiOk = [S.fastModel, S.smartModel].every((m) => m === 'codex' ? Boolean(CATALOG.codex) : KEYS[keyName[providerOf(m)]]);
   const sttOk = S.sttEngine === 'deepgram' ? KEYS.deepgram : true;
   return [
     { ok: aiOk, title: 'AI key', text: aiOk ? 'Your answer AIs are ready.' : 'Add the key for the AI that writes answers.', tab: 'settings' },
@@ -413,7 +449,7 @@ function readiness() {
     { ok: (S.factSheet || '').trim().length >= 200, title: 'Fact sheet', text: 'Your projects, numbers and products. The most important step.', tab: 'facts' },
     { ok: (S.voiceSamples || []).length >= 3, title: 'Your voice', text: `${(S.voiceSamples || []).length} of 3 sample answers recorded.`, tab: 'voice' },
     { ok: (CAT.chats || []).length > 0, title: 'Your Claude chats', text: (CAT.chats || []).length ? `${CAT.chats.length} chats imported.` : 'Import the export .zip when the email arrives.', tab: 'library', optional: true },
-    { ok: Object.keys(S.arenaWins || {}).length > 0, title: 'Practice', text: 'Try a few questions in the practice arena.', tab: 'arena', optional: true },
+    { ok: PRACTICED > 0 || Object.keys(S.arenaWins || {}).length > 0, title: 'Practice one question', text: 'Answer a question out loud and get one thing to fix.', tab: 'practice', optional: true },
   ];
 }
 function refreshHome() {
@@ -433,14 +469,14 @@ $('openGuide').addEventListener('click', () => window.Guide && window.Guide.open
 const nameOf = (m) => { for (const c of Object.values(CATALOG)) if (c.labels && c.labels[m]) return c.labels[m]; return m; };
 // Shows only AIs you have a key for: the best two from each company.
 function renderArenaPicks() {
-  const keyed = Object.entries(CATALOG).filter(([p]) => KEYS[keyName[p]]);
+  const keyed = Object.entries(CATALOG).filter(([p]) => p === 'codex' || KEYS[keyName[p]]);
   const offer = keyed.flatMap(([, c]) => c.models.slice(0, 2));
   const saved = (S.arenaModels || []).filter((m) => offer.includes(m));
   const chosen = new Set(saved.length ? saved : keyed.map(([, c]) => c.models[0]));
-  const missing = Object.entries(CATALOG).filter(([p]) => !KEYS[keyName[p]]).map(([, c]) => c.name);
+  const missing = Object.entries(CATALOG).filter(([p]) => p !== 'codex' && !KEYS[keyName[p]]).map(([, c]) => c.name);
   $('arenaModels').innerHTML = offer.map((m) =>
     `<label class="check" style="margin:0 14px 0 0"><input type="checkbox" value="${esc(m)}" ${chosen.has(m) ? 'checked' : ''}> ${esc(nameOf(m))}</label>`).join('')
-    + (missing.length ? `<p class="muted small" style="width:100%">To try ${esc(missing.join(', '))}, add a key above in Settings.</p>` : '');
+    + (missing.length ? `<p class="muted small" style="width:100%">To try ${esc(missing.join(', '))}, add a key in Settings.</p>` : '');
   $('arenaModels').querySelectorAll('input').forEach((c) => c.addEventListener('change', () => {
     save({ arenaModels: [...$('arenaModels').querySelectorAll('input:checked')].map((x) => x.value) });
   }));
@@ -455,6 +491,7 @@ const arenaCards = {};
 $('arenaRun').addEventListener('click', async () => {
   const q = $('arenaQ').value.trim(); if (!q) { $('arenaQ').focus(); return; }
   const models = [...$('arenaModels').querySelectorAll('input:checked')].map((x) => x.value);
+  Object.keys(arenaCards).forEach((k) => delete arenaCards[k]); // late words from an earlier run go nowhere
   if (!models.length) { $('arenaState').textContent = 'Check at least one AI.'; return; }
   $('arenaOut').innerHTML = '';
   for (const m of models) {
@@ -538,6 +575,7 @@ const ago = (iso) => {
 };
 async function refreshHomeExtras() {
   const [st, iv] = await Promise.all([api.statsSummary(), api.iv.state()]);
+  PRACTICED = st.practiceTries || 0;
   $('stWords').textContent = st.totalWords.toLocaleString(); $('stWpm').textContent = st.wpm || '-';
   $('stStreak').textContent = st.streak; $('stFillers').textContent = st.fillersPer100; $('stKept').textContent = st.answersKept; $('stKeptWord').textContent = st.answersKept === 1 ? 'answer' : 'answers';
   // Upcoming = interviews you're still preparing. Past = ones where every question has a kept answer.
@@ -548,15 +586,15 @@ async function refreshHomeExtras() {
     return `<div class="up"><span class="bar2"></span><span class="ava">${esc(x.company[0] || '?')}</span>
       <span class="grow"><div class="t">${esc(x.company)}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${esc(iv.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready · ${p.tries || 0} practice tries</div></span>
       <button class="ghost" data-open="${x.id}">${upMode === 'past' ? 'Review' : 'Practice'}</button></div>`;
-  }).join('') : `<p class="muted">${upMode === 'past' ? 'No finished interviews yet.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
-  $('upList').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.open); showTab('interview'); window.IV && window.IV.reload(); }));
+  }).join('') : `<p class="muted">${upMode === 'past' ? 'No interviews with every answer ready yet.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
+  $('upList').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.open); window.IV && await window.IV.reload(b.dataset.open); showTab('practice'); }));
   $('recentList').innerHTML = st.recent.length ? st.recent.map((r) => `<div class="item"><span class="when">${esc(ago(r.at))}</span><span class="what"><b>${r.kind === 'practice' ? 'Practiced: ' : ''}${esc(r.title)}</b><span>${esc(r.detail)}</span></span></div>`).join('')
     : 'Nothing yet. Practice a question or start a call.';
 }
 document.querySelectorAll('#upSeg button').forEach((b) => b.addEventListener('click', () => {
   upMode = b.dataset.up; document.querySelectorAll('#upSeg button').forEach((x) => x.classList.toggle('on', x === b)); refreshHomeExtras();
 }));
-$('homeNewIv').addEventListener('click', () => { showTab('interview'); window.IV && window.IV.startNew(); });
+$('homeNewIv').addEventListener('click', () => { showTab('questions'); window.IV && window.IV.startNew(); });
 try { if (localStorage.getItem('rmTipHidden') === '1') $('homeTip').hidden = true; } catch { /* ignore */ }
 $('tipClose').addEventListener('click', () => { $('homeTip').hidden = true; try { localStorage.setItem('rmTipHidden', '1'); } catch { /* ignore */ } });
 $('themeBtn').addEventListener('click', () => save({ theme: (S && S.theme === 'dark') ? 'light' : 'dark' }));

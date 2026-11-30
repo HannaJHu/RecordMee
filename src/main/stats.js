@@ -29,7 +29,8 @@ function summary({ interviews, callsDir, fillerWords = [], today }) {
   const activity = []; let totalWords = 0; let speakSeconds = 0; let fillers = 0; const days = [];
   const fillerRe = fillerWords.length ? new RegExp(`\\b(${fillerWords.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'gi') : null;
 
-  for (const iv of interviews.interviews || []) {
+  const sets = [...(interviews.interviews || []), ...Object.values(interviews.drills || {})]; // tech questions and resume roast count too
+  for (const iv of sets) {
     for (const q of iv.questions || []) {
       for (const a of q.attempts || []) {
         const w = words(a.transcript);
@@ -46,7 +47,7 @@ function summary({ interviews, callsDir, fillerWords = [], today }) {
     activity.push({ kind: 'call', at: c.startedAt, title: c.mode === 'interview-practice' ? 'Interview call' : 'Call', detail: `${s.totalWords || 0} words you said${s.fillerTotal ? ` · ${s.fillerTotal} filler words` : ''}` });
   }
   activity.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-  const kept = (interviews.interviews || []).reduce((n, iv) => n + iv.questions.filter((q) => q.answer?.approved).length, 0);
+  const kept = sets.reduce((n, iv) => n + iv.questions.filter((q) => q.answer?.approved).length, 0);
   return {
     totalWords,
     wpm: speakSeconds > 20 ? Math.round(totalWords / (speakSeconds / 60)) : 0,

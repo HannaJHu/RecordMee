@@ -20,9 +20,10 @@
 
     // Call for every chunk of mic audio. Returns { you: true/false, level } where level is what the meter shows.
     me(rms, now) {
-      if (rms < this.floor) return { you: false, level: 0 };
       const themActive = now - this.themAt < this.holdMs;
-      if (!this.enabled || !themActive) return { you: true, level: rms };
+      // Nothing playing (or filter off): always send the mic. Quiet sound only keeps the meter flat.
+      if (!this.enabled || !themActive) return { you: true, level: rms < this.floor ? 0 : rms };
+      if (rms < this.floor) return { you: false, level: 0 };
       const ratio = rms / Math.max(this.themLevel, 1e-4);
       // Your voice over their sound: much louder than the usual echo.
       const youTalking = ratio > Math.max(this.echoGain * 3, 0.35);

@@ -60,3 +60,74 @@ test('the interview skill is loaded into every prompt', () => {
   assert.match(SKILL, /STAR/);
   assert.match(SKILL, /Present → Past → Future/);
 });
+
+test('tech and resume roast sets, saved drafts, and drafts shown in a live call', () => {
+  const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-drill-')));
+  const [t] = ivs.addQuestions('tech', [{ text: 'How does a buck converter regulate its output?', type: 'technical' }], 'tech');
+  assert.equal(ivs.get('tech').questions.length, 1);
+  assert.equal(ivs.data.interviews.length, 0); // drills are not interviews
+  ivs.addAttempt('tech', t.id, { transcript: 'it switches', seconds: 30 });
+  assert.equal(ivs.progress('tech').tries, 1);
+
+  const iv = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' });
+  const [q] = ivs.addQuestions(iv.id, ['Why do you want to work at SpaceX?'], 'ai');
+  ivs.saveDraft(iv.id, q.id, { cues: ['Mars', 'HyperXite levitation'], full: 'Because...' });
+  const m = ivs.matchAnswer('so why do you want to work at spacex');
+  assert.ok(m && m.prepared, 'a prepared draft shows in the call');
+  assert.deepEqual(m.answer.cues, ['Mars', 'HyperXite levitation']);
+  ivs.keepAnswer(iv.id, q.id, { cues: ['My kept line'] });
+  const k = ivs.matchAnswer('why do you want to work at SpaceX');
+  assert.equal(k.prepared, false);
+  assert.deepEqual(k.answer.cues, ['My kept line']);
+  assert.equal(ivs.question(iv.id, q.id).draft, undefined);
+});
+
+test('style notes from practice: new ones added, repeats and junk skipped, at most 3 at a time', () => {
+  const { mergeStyleNotes } = require('../src/main/interviews');
+  const have = [{ id: 'a', text: 'Starts with the result, then explains how' }];
+  const r = mergeStyleNotes(have, ['starts with the result, then explains how', 'ok', 'Says "so basically" to connect ideas', 'Uses one number per answer', 'Keeps sentences short', 'Fourth one'], 'Why SpaceX?');
+  assert.equal(r.fresh.length, 3);
+  assert.equal(r.all.length, 4);
+  assert.ok(!r.fresh.some((n) => /starts with the result/i.test(n.text)));
+  assert.equal(mergeStyleNotes(have, 'not a list').fresh.length, 0);
+});
+
+test('tech questions, resume roast and style learning prompts (fake AI that checks the prompt)', async () => {
+  let lastPrompt = '';
+  const replyFor = (p) => (/resume roast/i.test(p) && /Pick 6 specific lines/.test(p)
+    ? { questions: [{ text: 'You wrote "Led levitation". What did YOU do?', line: 'Led levitation' }] }
+    : /technical interview questions/.test(p) ? { questions: [{ text: 'How does an op-amp follower work?', type: 'technical', topic: 'ee' }] }
+      : { beats: [], fix: 'Say the number.', better: 'A model answer.', styleNotes: ['Starts with the result'], followUp: 'What if the gain doubles?' });
+  const server = http.createServer((req, res) => {
+    let b = ''; req.on('data', (c) => { b += c; });
+    req.on('end', () => {
+      lastPrompt = JSON.parse(b).messages.map((m) => m.content).join('\n');
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(replyFor(lastPrompt)) } }] })}\n\n`);
+      res.end('data: [DONE]\n\n');
+    });
+  });
+  await new Promise((r) => server.listen(0, r));
+  process.env.GROQ_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+  const ai = require('../src/main/interviewAI');
+  const base = { keys: { groq: 'k' }, models: ['openai/gpt-oss-120b'] };
+  const settings = { factSheet: 'HyperXite levitation lead.', resumeText: 'Led levitation R&D at HyperXite', styleNotes: [{ text: 'Uses one number per answer' }] };
+
+  const t = await ai.techQuestions({ ...base, settings, topics: ['ee', 'embedded'], avoid: ['What is Ohm law?'] });
+  assert.equal(t.questions[0].type, 'technical');
+  assert.match(lastPrompt, /electrical engineering fundamentals/);
+  assert.match(lastPrompt, /What is Ohm law\?/); // told not to repeat
+  assert.doesNotMatch(lastPrompt, /job posting and role/); // topic not picked
+
+  const r = await ai.roastQuestions({ ...base, settings });
+  assert.match(r.questions[0].text, /What did YOU do/);
+  assert.match(lastPrompt, /Led levitation R&D at HyperXite/); // the pasted resume is used
+
+  const g = await ai.grade({ ...base, settings, interview: { id: 'tech', company: 'Technical practice', stage: 'technical' },
+    question: { text: 'How does an op-amp follower work?', type: 'technical', draft: { full: 'The output follows the input.' } }, transcript: 'It copies the voltage.', seconds: 30 });
+  assert.equal(g.better, 'A model answer.'); // technical practice now gets a model answer
+  assert.deepEqual(g.styleNotes, ['Starts with the result']);
+  assert.match(lastPrompt, /The output follows the input/); // compared with the sample answer
+  assert.match(lastPrompt, /Uses one number per answer/); // knows what it already learned
+  server.close();
+});

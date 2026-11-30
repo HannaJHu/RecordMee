@@ -51,7 +51,7 @@ class DeepgramStream {
     });
     ws.on('open', () => {
       this.retries = 0;
-      if (this.closed) { this.finish(ws); return; } // the call ended while it was connecting
+      if (this.closed) { for (const b of this.queue.splice(0)) ws.send(b); this.finish(ws); return; } // ended while connecting: send what we have, then finish
       this.onStatus?.(this.speaker, 'connected');
       for (const b of this.queue.splice(0)) ws.send(b);
       this.keepAlive = setInterval(() => this.safeSend(JSON.stringify({ type: 'KeepAlive' })), 8000);
@@ -90,7 +90,7 @@ class DeepgramStream {
   write(pcm) {
     this.seconds += pcm.length / 32000;
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(pcm);
-    else if (this.queue.length < 50) this.queue.push(pcm);
+    else if (this.queue.length < 300) this.queue.push(pcm); // up to 30 s while connecting
   }
 
   // Ends the stream politely: tells Deepgram to finish, then closes.
