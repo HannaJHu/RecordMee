@@ -107,6 +107,20 @@ document.querySelectorAll('textarea[data-pastetext]').forEach((box) => box.addEv
 
 // ---------- pages ----------
 // One page per item in the sidebar. Practice pages share one section; interview.js shows the right part.
+// ---------- collapsible sidebar: icons only, remembered on this laptop. Ctrl+B toggles it, like other apps. ----------
+function setNavMini(on) {
+  document.body.classList.toggle('navmini', on);
+  const t = $('navToggle'); t.title = on ? 'Expand the sidebar (Ctrl+B)' : 'Collapse the sidebar (Ctrl+B)'; t.setAttribute('aria-label', t.title);
+  // In icon-only mode each button shows its name when you hover over it.
+  document.querySelectorAll('#sidenav button').forEach((b) => { b.title = on ? (b.querySelector('span')?.textContent || '') : ''; });
+  try { localStorage.setItem('rmNavMini', on ? '1' : '0'); } catch { /* ignore */ }
+}
+$('navToggle').addEventListener('click', () => setNavMini(!document.body.classList.contains('navmini')));
+addEventListener('keydown', (e) => { if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); setNavMini(!document.body.classList.contains('navmini')); } });
+try { if (localStorage.getItem('rmNavMini') === '1') setNavMini(true); } catch { /* ignore */ }
+// Ctrl+A selects text inside a box only. On the page itself it would grey out every word.
+addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'a' && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '') && !document.activeElement?.isContentEditable) e.preventDefault(); });
+
 const PAGES = {
   home: { title: 'Home' },
   interviews: { title: 'My interviews' },

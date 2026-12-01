@@ -591,3 +591,16 @@ body.incall .callctl:not(.gone) { display: inline-flex !important; }
 /* Money-saving switch: three equal buttons on one line */
 #aiPlan { display: flex; width: 100%; }
 #aiPlan button { flex: 1; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+
+/* Collapsible sidebar */
+.navtoggle { all: unset; margin-left: auto; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.navtoggle:hover { background: rgba(0,0,0,.05); color: var(--text); }
+.navtoggle:focus-visible { outline: 2px solid var(--accent); }
+aside { transition: width .18s ease; }
+body.navmini aside { width: 64px; padding-left: 8px; padding-right: 8px; }
+body.navmini .brand { flex-direction: column; gap: 8px; padding: 4px 0 14px; }
+body.navmini .brand b, body.navmini aside nav button span, body.navmini aside .navlabel, body.navmini aside .version, body.navmini .sidebtns { display: none; }
+body.navmini .navtoggle { margin: 0; transform: scaleX(-1); }
+body.navmini aside nav button { justify-content: center; padding: 8px 0; position: relative; }
+body.navmini aside nav .dot { position: absolute; top: 5px; right: 8px; width: 6px; height: 6px; margin: 0; }
+body.navmini aside nav button .ico { width: 18px; height: 18px; }
