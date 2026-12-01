@@ -506,3 +506,10 @@ label.haslink { position: relative; }
 .chip .cx:hover { color: var(--text); }
 .attachrow { display: flex; justify-content: flex-end; margin: 0 0 4px; }
 .attachrow .attachbtn { position: static; }
+.sidebtns { display: flex; gap: 6px; } .sidebtns button { flex: 1; padding: 5px 8px; }
+aside .navlabel:first-of-type { padding-top: 6px; }
+aside { padding-top: 10px; padding-bottom: 10px; }
+aside nav button { padding-top: 4px; padding-bottom: 4px; }
+aside nav .navlabel { padding: 7px 10px 2px; }
+.brand { padding-bottom: 4px; }
+aside .version { padding-top: 2px; }

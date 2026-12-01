@@ -23,7 +23,7 @@
     if (!ST) return;
     // Practice your current interview, unless you picked another set yourself.
     if (!psetChosen || !setObj(pset)) pset = ST.activeInterview || (ST.interviews[0] || {}).id || 'tech';
-    $('ivStage').innerHTML = Object.entries(ST.stages).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+    if (!$('ivStage').options.length) $('ivStage').innerHTML = Object.entries(ST.stages).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''); // once, so Edit details keeps your pick
     $('ivList').innerHTML = ST.interviews.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</button>`).join('')
       + (ST.interviews.length ? '<button class="ivchip" data-iv="">+ New interview</button>' : '');
     $('ivList').querySelectorAll('[data-iv]').forEach((b) => b.addEventListener('click', async () => {

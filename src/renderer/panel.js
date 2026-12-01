@@ -168,7 +168,7 @@ function fill(s) {
   $('panicAccelerator').value = s.panicAccelerator || '';
   $('dailyCapUSD').value = s.dailyCapUSD;
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
-  $('themeBtn').textContent = s.theme === 'dark' ? '☀ Light mode' : '☾ Dark mode';
+  $('themeBtn').textContent = s.theme === 'dark' ? '☀ Light' : '☾ Dark';
   $('liveAuto').checked = Boolean(s.alwaysAnswer); $('liveExpand').checked = Boolean(s.expandPoints); $('liveEcho').checked = s.echoFilter !== false;
   if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
   if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';

@@ -127,6 +127,7 @@ function startCall() {
   // Answers without a fact sheet are generic. Say so up front.
   const warning = (settings.factSheet || '').trim().length < 200
     ? 'Your fact sheet is empty or very short, so answers will be generic. Fill it in on the "My facts" tab.' : '';
+  if (overlay && !overlay.isDestroyed()) overlay.showInactive(); // the captions and the AI button appear for the call
   return { ok: true, warning };
 }
 
@@ -501,6 +502,7 @@ function setupIPC() {
   ipcMain.handle('iv:addQuestions', (_e, ivId, text) => { interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState(); });
   ipcMain.handle('iv:removeQuestion', (_e, ivId, qId) => { interviews.removeQuestion(ivId, qId); return ivState(); });
   ipcMain.handle('iv:guess', wrap(async (_e, ivId) => {
+    if (!interviews.get(ivId)) throw new Error('Pick an interview first.');
     const r = await interviewAI.guessQuestions({ ...prepModels(), interview: withAttach(interviews.get(ivId)) });
     interviews.addQuestions(ivId, r.questions, 'ai'); return { state: ivState(), model: r.model };
   }));
@@ -522,6 +524,7 @@ function setupIPC() {
   }));
   // New technical questions, or resume roast questions, added to their practice set.
   ipcMain.handle('iv:drill', wrap(async (_e, kind) => {
+    if (!DRILLS[kind]) throw new Error('Unknown practice set.');
     const set = interviews.get(kind); const avoid = set.questions.map((q) => q.text);
     const job = interviews.data.interviews.find((x) => x.id === interviews.data.activeInterview);
     const notes = library.search(kind === 'roast' ? 'resume project internship built designed result' : 'project design circuit firmware sensor test', { limit: 6, maxChars: 8000 });
@@ -536,7 +539,7 @@ function setupIPC() {
     const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
     const todo = iv.questions.filter((q) => !q.answer?.approved && !q.draft);
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
-    let done = 0; let model = '';
+    let done = 0; let model = ''; let lastErr = null;
     for (const q of todo) {
       send(panel, 'prep', { done, total: todo.length, text: q.text });
       const notes = library.search(q.text, { limit: 6, maxChars: 7000 });
@@ -544,9 +547,10 @@ function setupIPC() {
         const r = await interviewAI.draftAnswer({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), question: q, notes, stories });
         const unchecked = claude.uncheckedNumbers(`${(r.cues || []).join(' ')} ${r.number || ''} ${r.full || ''}`, sourcesFor(notes, stories.map((s) => `${s.result} ${s.number}`).join('\n')));
         interviews.saveDraft(ivId, q.id, { ...r, unchecked }); model = r.model; done++;
-      } catch (e) { send(panel, 'prep', { done, total: todo.length, error: claude.friendlyError(e) }); }
+      } catch (e) { lastErr = e; }
     }
     send(panel, 'prep', { done, total: todo.length, finished: true });
+    if (todo.length && !done) throw new Error(lastErr ? claude.friendlyError(lastErr) : 'No sample answers could be written. Check your AI keys in Settings.');
     return { state: ivState(), done, total: todo.length, model };
   }));
   // Style notes learned automatically after each practice. Kept short, no repeats, newest 30.
@@ -585,7 +589,7 @@ function setupIPC() {
     const transcript = `THEM: ${question}`; const sources = sourcesFor(notes, transcript);
     await Promise.all(models.map(async (model) => {
       const p = providers.providerOf(model);
-      if (!keys[p]) { send(panel, 'arena', { model, error: `No ${providers.CATALOG[p].name} key yet. Add it in Settings.` }); return; }
+      if (!keys[p]) { send(panel, 'arena', { model, error: p === 'codex' ? 'Codex is not ready. Check it in Settings.' : `No ${providers.CATALOG[p].name} key yet. Add it in Settings.` }); return; }
       const t0 = Date.now(); let first = 0; let usd = 0; let last = null;
       // If this model is retired or busy, quietly try the next one from the same company.
       const tries = [model, ...liveCatalog()[p].models.filter((m) => m !== model)].slice(0, 3);
