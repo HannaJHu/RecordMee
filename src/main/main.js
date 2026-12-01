@@ -122,7 +122,7 @@ function startCall() {
     for (const speaker of ['me', 'them']) {
       call.streams[speaker] = local
         ? new localstt.LocalStream({ root: modelsRoot(), speaker, onSegment, onStatus })
-        : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus, keyterms: keyterms() });
+        : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus, keyterms: keyterms(), skipSilence: settings.skipSilence !== false });
     }
   } catch (e) {
     for (const s of Object.values(call.streams)) s.close(); // don't leave the first one open

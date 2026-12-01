@@ -15,9 +15,34 @@ function cleanKeyterms(list) {
     .filter((k) => k.length >= 2 && k.length <= 40))].slice(0, 50);
 }
 
+// Silence saver: Deepgram charges for every second of audio sent, even silence.
+// After 8 seconds of near-silence, stop sending. Keep the last 2 seconds, and send them first when sound comes back,
+// so the start of a quiet sentence is never lost. The cut-off is very low, so soft voices still count as sound.
+class SilenceGate {
+  constructor({ floor = 0.003, pauseAfterMs = 8000, prerollChunks = 20 } = {}) {
+    Object.assign(this, { floor, pauseAfterMs, prerollChunks }); this.lastLoud = null; this.preroll = []; this.skipped = 0;
+  }
+  static rms(pcm) {
+    const n = Math.floor(pcm.length / 2); if (!n) return 0; let sum = 0; let k = 0;
+    for (let i = 0; i < n; i += 4) { const v = pcm.readInt16LE(i * 2) / 32768; sum += v * v; k++; }
+    return Math.sqrt(sum / k);
+  }
+  // Returns the chunks to send now (maybe none, maybe the saved 2 seconds plus this one).
+  push(pcm, now = Date.now()) {
+    if (this.lastLoud === null) this.lastLoud = now; // stream from the start of the call
+    if (SilenceGate.rms(pcm) > this.floor) this.lastLoud = now;
+    if (now - this.lastLoud > this.pauseAfterMs) {
+      this.preroll.push(pcm); if (this.preroll.length > this.prerollChunks) { this.preroll.shift(); this.skipped += pcm.length / 32000; }
+      return [];
+    }
+    const out = [...this.preroll, pcm]; this.preroll = []; return out;
+  }
+}
+
 class DeepgramStream {
-  constructor({ apiKey, speaker, onSegment, onStatus, keyterms = [], url = process.env.DEEPGRAM_URL || 'wss://api.deepgram.com/v1/listen' }) {
+  constructor({ apiKey, speaker, onSegment, onStatus, keyterms = [], skipSilence = true, url = process.env.DEEPGRAM_URL || 'wss://api.deepgram.com/v1/listen' }) {
     Object.assign(this, { apiKey, speaker, onSegment, onStatus, url });
+    this.gate = skipSilence ? new SilenceGate() : null;
     this.keyterms = cleanKeyterms(keyterms);
     this.queue = []; this.closed = false; this.seconds = 0; this.retries = 0;
     this.open();
@@ -88,9 +113,11 @@ class DeepgramStream {
 
   // pcm: Buffer of 16-bit little-endian samples at 16 kHz
   write(pcm) {
-    this.seconds += pcm.length / 32000;
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(pcm);
-    else if (this.queue.length < 300) this.queue.push(pcm); // up to 30 s while connecting
+    for (const chunk of this.gate ? this.gate.push(pcm) : [pcm]) {
+      this.seconds += chunk.length / 32000; // only audio actually sent is paid for
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(chunk);
+      else if (this.queue.length < 300) this.queue.push(chunk); // up to 30 s while connecting
+    }
   }
 
   // Ends the stream politely: tells Deepgram to finish, then closes.
@@ -107,4 +134,4 @@ class DeepgramStream {
   }
 }
 
-module.exports = { DeepgramStream, costPerMinute: 0.0048, cleanKeyterms };
+module.exports = { SilenceGate, DeepgramStream, costPerMinute: 0.0048, cleanKeyterms };

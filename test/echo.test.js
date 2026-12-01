@@ -38,3 +38,16 @@ test('the filter can be turned off (headphones)', () => {
   const g = new EchoGate(); g.enabled = false; g.them(0.1, 1000);
   assert.equal(g.me(0.03, 1050).you, true);
 });
+
+test('silence saver: pauses after 8 s of quiet, sends the last 2 s first when sound comes back', () => {
+  const { SilenceGate } = require('../src/main/deepgram');
+  const chunk = (amp) => { const b = Buffer.alloc(3200); for (let i = 0; i < 1600; i++) b.writeInt16LE(Math.round(Math.sin(i / 5) * amp * 32767), i * 2); return b; };
+  const g = new SilenceGate(); let t = 0; let sent = 0;
+  for (let i = 0; i < 80; i++) { t += 100; sent += g.push(chunk(0), t).length; } // 8 s of silence: still sent
+  assert.equal(sent, 80);
+  for (let i = 0; i < 100; i++) { t += 100; sent += g.push(chunk(0), t).length; } // 10 more seconds: paused
+  assert.ok(sent < 85, `sent ${sent}`);
+  const back = g.push(chunk(0.01), t + 100); // a soft voice (about -40 dB)
+  assert.equal(back.length, 21); // 2 s saved + this chunk
+  assert.ok(g.skipped > 7, `skipped ${g.skipped}`);
+});

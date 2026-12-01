@@ -10,6 +10,7 @@ const DEFAULTS = {
   settingsVersion: 5,
   mode: 'interview-practice', // 'interview-practice' | 'sales'
   sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
+  skipSilence: true,         // pause sending audio to Deepgram after 8 s of silence (saves credit)
   aiPlan: '',                // money-saving switch: 'cheapest', 'balanced', 'best', or '' (picked by hand)
   hideHeadline: true,        // true: captions jump right into the answer, no one-line summary first
   alwaysAnswer: true,         // hands-free: answer by itself when they ask a question

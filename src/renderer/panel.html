@@ -427,6 +427,7 @@
         </details>
         <label>Special words to listen for, separated by commas<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
         <label>How the app hears the call<select id="sttEngine"><option value="deepgram">Deepgram, most accurate ($200 free credit)</option><option value="local">On this laptop (free, works offline)</option></select></label>
+        <label class="check"><input type="checkbox" id="skipSilence"> Save Deepgram credit during long silences (pauses after 8 seconds of quiet, keeps the last 2 seconds so nothing is cut off)</label>
         <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
         <label>Spending limit per call ($)<input id="dailyCapUSD" type="number" min="0" step="0.5"></label>
       </div>
