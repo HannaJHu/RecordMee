@@ -163,6 +163,7 @@ test('live interview answers come first, and close answers reach the live AI', (
   assert.ok(close.length >= 1); assert.match(close[0].title, /PREPARED ANSWER/); assert.equal(close[0].text, 'ASP protects patients.');
   const html = require('../src/main/qapdf').qaHtml(ivs.get(a), { recruiter: 'Recruiter screen' });
   assert.match(html, /ASP questions and answers/); assert.match(html, /ASP protects patients\./); assert.doesNotMatch(html, /<h[12][^>]*>[^<]*:/);
+  assert.match(html, /<a href="#q1">/); assert.match(html, /<section id="q1">/); // clickable table of contents
 });
 
 test('close questions find her exact answer, different ones do not', () => {

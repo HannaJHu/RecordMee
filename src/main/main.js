@@ -564,7 +564,7 @@ function setupIPC() {
     const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } });
     try {
       await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(qaHtml(iv, STAGES))}`);
-      fs.writeFileSync(r.filePath, await win.webContents.printToPDF({ pageSize: 'Letter', printBackground: true, margins: { marginType: 'default' } }));
+      fs.writeFileSync(r.filePath, await win.webContents.printToPDF({ pageSize: 'Letter', printBackground: true, margins: { marginType: 'default' }, generateTaggedPDF: true, generateDocumentOutline: true }));
     } finally { win.destroy(); }
     shell.openPath(r.filePath);
     return { file: r.filePath };
