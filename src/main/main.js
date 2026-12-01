@@ -12,7 +12,8 @@ const { isQuestion } = require('./question');
 const { Library } = require('./library');
 const providers = require('./providers');
 const codex = require('./codex');
-const { Attachments } = require('./attachments');
+const { Attachments, EXTENSIONS: ATTACH_EXT } = require('./attachments');
+const { fileText } = require('./filetext');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -177,7 +178,7 @@ async function onTurn(turn) {
     let q = isQuestion(turn.text);
     if (q === 'maybe' && store.hasKey('anthropic')) {
       try { q = (await claude.isQuestionLLM({ apiKey: store.getKey('anthropic'), settings, text: turn.text })) ? 'yes' : 'no'; } catch { q = 'no'; }
-    }
+    } else if (q === 'maybe') q = 'yes'; // no Claude key to decide: answering by mistake beats staying quiet
     if (q === 'yes' && call) askAnswer('auto'); // the call may have ended while Claude was deciding
   }
 }
@@ -252,10 +253,24 @@ function codexFound(fresh = false) {
 // Your settings as the AI sees them: each box plus the files and screenshots attached to it.
 let attachments = null;
 const joinText = (a, b) => [a, b].map((x) => String(x || '').trim()).filter(Boolean).join('\n\n');
+// "My files" (Notes and files page): their text is read once and kept here, so every AI can use it.
+let filesText = { all: '', chars: {} };
+async function readMyFiles() {
+  const chars = {}; let all = '';
+  for (const { name } of store.listKnowledge()) {
+    let t = '';
+    try { t = (await fileText(name, fs.readFileSync(store.knowledgePath(name)))) || ''; } catch { t = ''; }
+    chars[name] = t.length;
+    if (t && all.length < 30000) all += `\n\n[My file: ${name}]\n${t}`.slice(0, 30000 - all.length);
+  }
+  filesText = { all: all.trim(), chars };
+}
+const filesList = () => store.listKnowledge().map((f) => ({ ...f, chars: filesText.chars[f.name] ?? null }));
 function aiSettings() {
-  if (!attachments) return settings;
+  const files = filesText.all;
+  if (!attachments) return files ? { ...settings, background: joinText(settings.background, files) } : settings;
   return { ...settings, factSheet: joinText(settings.factSheet, attachments.text('facts')),
-    background: joinText(settings.background, attachments.text('background')), resumeText: joinText(settings.resumeText, attachments.text('resume')) };
+    background: joinText(joinText(settings.background, attachments.text('background')), files), resumeText: joinText(settings.resumeText, attachments.text('resume')) };
 }
 // An interview with the files attached to its Relevant notes added in.
 function withAttach(iv) {
@@ -565,7 +580,23 @@ function setupIPC() {
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
     return await interviewAI.talkingPoints({ ...prepModels(), settings: aiSettings(), interview: withAttach(interviews.get(setId)), question: q, notes, stories });
   }));
-  ipcMain.handle('iv:keep', (_e, ivId, qId, answer) => { interviews.keepAnswer(ivId, qId, answer); return ivState(); });
+  ipcMain.handle('iv:keep', (_e, ivId, qId, answer) => {
+    const q = interviews.keepAnswer(ivId, qId, answer);
+    // Your kept answer is in your own voice, so the AI learns from it too (not for technical questions).
+    if (q && q.type !== 'technical' && answer.full && String(answer.full).split(/\s+/).length > 25) {
+      const samples = (settings.voiceSamples || []).filter((x) => x.q !== q.text);
+      settings = store.saveSettings({ voiceSamples: [...samples, { q: q.text, a: String(answer.full) }].slice(-12) }); both('settings', settings);
+    }
+    return ivState();
+  });
+  ipcMain.handle('iv:editDraft', (_e, ivId, qId, fields) => { interviews.editDraft(ivId, qId, fields || {}); return ivState(); });
+  ipcMain.handle('iv:dropDraft', (_e, ivId, qId) => { interviews.dropDraft(ivId, qId); return ivState(); });
+  // "Rewrite key points": your full answer turned into 3 to 5 short cue lines.
+  ipcMain.handle('iv:cues', wrap(async (_e, ivId, qId, full) => {
+    const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
+    if (!String(full || '').trim()) throw new Error('Write the full answer first.');
+    return await interviewAI.keyPoints({ ...prepModels(), question: q, full: String(full) });
+  }));
   ipcMain.handle('iv:grade', wrap(async (_e, ivId, qId, transcript, seconds) => {
     const iv = interviews.get(ivId); const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
     const r = await interviewAI.grade({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), question: q, transcript, seconds });
@@ -613,12 +644,13 @@ function setupIPC() {
     const wins = { ...(settings.arenaWins || {}) }; wins[model] = (wins[model] || 0) + 1;
     settings = store.saveSettings({ arenaWins: wins }); both('settings', settings); return settings;
   });
-  ipcMain.handle('knowledge:list', () => store.listKnowledge());
+  ipcMain.handle('knowledge:list', () => filesList());
   ipcMain.handle('knowledge:add', async () => {
     const r = await dialog.showOpenDialog(panel, { properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Documents', extensions: ['pdf', 'txt', 'md', 'csv', 'json'] }] });
+      filters: [{ name: 'Documents and KiCad files', extensions: ['pdf', 'txt', 'md', 'csv', 'json', 'kicad_pcb', 'kicad_sch'] }] });
     const skipped = r.canceled ? [] : store.addKnowledge(r.filePaths);
-    return { files: store.listKnowledge(), skipped };
+    await readMyFiles();
+    return { files: filesList(), skipped };
   });
   // Your own page photos. Copied into %APPDATA%\RecordMee\photos, so they stay on this laptop only.
   const PHOTO_SLOTS = ['home', 'practice', 'live', 'questions', 'stories', 'learned', 'facts', 'settings', 'background'];
@@ -657,7 +689,7 @@ function setupIPC() {
   ipcMain.handle('attach:pick', async (_e, box) => {
     if (!okBox(box)) return { ok: false, error: 'Unknown box.' };
     const r = await dialog.showOpenDialog(panel, { title: 'Attach files', properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'PDF, pictures and text', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'txt', 'md', 'csv'] }] });
+      filters: [{ name: 'PDF, pictures, KiCad and text', extensions: ATTACH_EXT }] });
     if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
     let list = attachments.list(box);
     try { for (const f of r.filePaths.slice(0, 10)) list = await attachments.add(box, { name: path.basename(f), bytes: fs.readFileSync(f) }, readShot); }
@@ -684,7 +716,7 @@ function setupIPC() {
     try { const out = await providers.readImage({ keys: aiKeys(), geminiKind: settings.geminiKind, bytes, mime }); return { ok: true, ...out }; }
     catch (e) { return { ok: false, error: claude.friendlyError(e) }; }
   });
-  ipcMain.handle('knowledge:remove', (_e, name) => { store.removeKnowledge(name); return store.listKnowledge(); });
+  ipcMain.handle('knowledge:remove', async (_e, name) => { store.removeKnowledge(name); await readMyFiles(); return filesList(); });
   // Free local speech model
   ipcMain.handle('model:status', () => ({ ready: localstt.modelReady(modelsRoot()), sizeMB: localstt.MODEL.sizeMB }));
   ipcMain.handle('model:download', async () => {
@@ -811,6 +843,7 @@ app.whenReady().then(() => {
   library = new Library(path.join(app.getPath('userData'), 'library'));
   interviews = new Interviews(app.getPath('userData'));
   attachments = new Attachments(app.getPath('userData'));
+  readMyFiles().catch(() => {});
   setupLoopback();
   updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use

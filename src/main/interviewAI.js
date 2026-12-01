@@ -42,6 +42,7 @@ const meText = (settings, notes = [], stories = []) => [
   (settings.styleNotes || []).length ? `HOW ME LIKES TO SAY THINGS (learned from practice):\n${settings.styleNotes.map((n) => `- ${n.text}`).join('\n')}` : '',
   (settings.bestLines || []).length ? `ME'S BEST LINES FROM PRACTICE (copy this phrasing and rhythm):\n${settings.bestLines.slice(-15).map((b) => `- ${b.line}`).join('\n')}` : '',
   settings.resumeText?.trim() ? `ME'S RESUME:\n${settings.resumeText.trim().slice(0, 6000)}` : '',
+  settings.background?.trim() ? `ME'S EXTRA NOTES AND FILES (project files, design docs, board summaries):\n${settings.background.trim().slice(0, 20000)}` : '',
   stories.length ? `ME'S STORY BANK:\n${stories.map((s) => `[${s.id}] ${s.title}: S ${s.situation} | T ${s.task} | A ${s.action} | R ${s.result} | number ${s.number || '-'}`).join('\n')}` : '',
   notes.length ? `LIBRARY NOTES (ME's past chats and prep):\n${notes.map((n, i) => `[note ${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}` : '',
 ].filter(Boolean).join('\n\n');
@@ -108,6 +109,13 @@ Return JSON: {"stories":[{"title":"short name","tags":["ownership","failure","te
   return { stories: (r.json.stories || []).filter((s) => s && s.title), model: r.model };
 }
 
+// The shape each kind of question should take. STAR for anything about a past experience.
+const SHAPES = `SHAPE:
+- Behavioral, project, teamwork, conflict, leadership, failure or weakness questions ("tell me about a time", "describe a challenge", "walk me through a project"): use STAR. Situation in 1 sentence, Task (ME's own job) in 1 sentence, Action as most of the answer with "I" not "we", Result with the number and what ME learned. The cues should follow S, T, A, R in order.
+- "Tell me about yourself": Present (who ME is and what ME focuses on), Past (the main project, with one example of what makes it special), Future (why this role and company). Keep it light on technical detail and full of ME's personality.
+- "Why this company / role": what the company does that ME cares about, how ME's experience fits, what ME wants to learn there.
+- Technical questions: direct answer first, then the reasoning, one example from ME's work if it fits, and one tradeoff.`;
+
 // 3. Draft an answer: a cue card (always) plus an optional full version in ME's voice.
 async function draftAnswer({ keys, models, geminiKind, settings, interview, question, notes, stories }) {
   const [lo, hi] = TARGET[question.type] || TARGET.general;
@@ -118,7 +126,9 @@ ${aboutInterview(interview)}
 
 QUESTION (${question.type}): ${question.text}
 
-Write ME's answer for this question, using the right shape for its type.
+${question.answer?.full ? `ME'S CURRENT KEPT ANSWER (ME wrote or approved this; write a fresh take that keeps ME's voice, order and favorite lines):\n${question.answer.full}\n\n` : ''}Write ME's answer for this question, using the right shape for its type.
+${SHAPES}
+- Sound like ME talking: first person, plain words, short sentences, warm and a little excited. Pick the 2 or 3 details that matter most and leave the rest for follow-up questions. ${question.type === 'technical' ? '' : 'No more than one or two technical terms.'}
 - cues: 3 to 5 very short cue lines ME can glance at (a few words each), in the order ME would say them.
 - number: the one key number to mention (copied exactly), or "".
 - storyId: the id of the story used from the story bank, or "".
@@ -134,11 +144,13 @@ async function grade({ keys, models, geminiKind, settings, interview, question, 
   const [lo, hi] = TARGET[question.type] || TARGET.general;
   const technical = question.type === 'technical';
   const roast = interview.id === 'roast';
-  const sample = question.answer?.full || question.draft?.full || '';
+  const mine = question.answer?.approved ? question.answer.full || '' : '';
+  const sample = mine ? '' : question.draft?.full || '';
   const learned = (settings.styleNotes || []).map((n) => `- ${n.text}`).join('\n');
   const r = await ask({ keys, models, geminiKind, system: SYSTEM, user: `ME'S FACT SHEET:
 ${settings.factSheet?.trim() || '(empty)'}
 ${question.answer ? `\nME'S KEPT CUE CARD FOR THIS QUESTION: ${question.answer.cues.join(' / ')}` : ''}
+${mine ? `\nME'S OWN KEPT ANSWER (ME wrote or approved this. It is ME's target and ME's real voice. Judge whether ME covered its points; "better" must stay close to it and to ME's spoken words):\n${mine}` : ''}
 ${sample ? `\nSAMPLE ANSWER THE APP WROTE EARLIER (ME may stray from it on purpose):\n${sample}` : ''}
 ${learned ? `\nWHAT THE APP ALREADY LEARNED ABOUT ME'S STYLE:\n${learned}` : ''}
 
@@ -156,7 +168,7 @@ Coach this try using the coaching rules.
 - fix: the ONE most important thing to fix next time. Short and concrete.
 - better: ${technical ? 'a correct, clear model answer ME could say out loud in 45 to 90 seconds, in ME\'s voice, that fixes any mistakes in ME\'s reasoning. Use correct engineering facts; never invent facts about ME.' : `a stronger version of ME's answer that keeps ME's own sentences and changes at most 2 of them, in ME's voice, about ${lo} to ${hi} seconds. Never add facts that are not in ME's answer or fact sheet.`}
 - changed: the sentences you changed or added in "better", copied exactly (empty if none).
-- styleNotes: compare ME's answer with the sample answer (if there is one) and with ME's usual style. List 0 to 3 NEW, short, lasting observations about how ME likes to say things that future sample answers should copy (for example "Starts with the result, then explains how" or "Says 'so basically' instead of 'additionally'"). Only real patterns, not one-off content. Skip anything already in the learned list. Empty if nothing new.
+- styleNotes: compare ME's answer with ME's kept answer or the sample answer (if there is one) and with ME's usual style. List 0 to 3 NEW, short, lasting observations about how ME likes to say things that future sample answers should copy (for example "Starts with the result, then explains how" or "Says 'so basically' instead of 'additionally'"). Only real patterns, not one-off content. Skip anything already in the learned list. Empty if nothing new.
 ${roast ? '- This is a RESUME ROAST: judge whether ME defended the resume line with personal ownership, proof for numbers, and how it worked. beats: Ownership, Proof, How it worked, Result.\n' : ''}- followUp: ${technical ? 'a probing "why" or "what if" question about ME\'s reasoning (for example what if the load doubles).' : 'one natural follow-up the interviewer would ask next (for example "Which part did you fully own?").'}
 Return JSON: {"beats":[{"name":"...","hit":true}],"goodLine":"...","praise":"...","fix":"...","better":"...","changed":["..."],"styleNotes":["..."],"scores":{"answered":3,"structure":3,"specific":3,"impact":3,"delivery":3},"followUp":"..."}` });
   return { ...r.json, model: r.model };
@@ -169,11 +181,23 @@ async function talkingPoints({ keys, models, geminiKind, settings, interview, qu
 
 ${interview && interview.company ? `INTERVIEW:\n${aboutInterview(interview)}\n` : ''}
 QUESTION (${question.type}): ${question.text}
-
-Give ME 3 or 4 talking points for this question, in the order ME should say them. Each is a few words, like a cue card.
+${question.answer?.full ? `\nME'S OWN KEPT ANSWER (follow it: same points, same order, ME's words):\n${question.answer.full}\n` : ''}
+Give ME 3 or 4 talking points for this question, in the order ME should say them. Each is a few words, like a cue card.${question.answer?.full ? ' Take them from ME\'s kept answer.' : ''} For a question about a past experience, follow STAR (Situation, Task, Action, Result).
 ${technical ? 'For a technical question, give the key ideas to cover (definition, principle, example, tradeoff), correct from engineering knowledge.' : "Use only ME's real facts and stories. Copy numbers exactly; if unknown write [check]."}
 Return JSON: {"points":["..."],"number":"the one key number or empty"}` });
   return { points: (r.json.points || []).filter(Boolean).slice(0, 5), number: r.json.number || '', model: r.model };
 }
 
-module.exports = { talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };
+// Key points: turn ME's full answer into 3 to 5 short cue lines, in order. Used by "Rewrite key points".
+async function keyPoints({ keys, models, geminiKind, question, full }) {
+  const r = await ask({ keys, models, geminiKind, maxTokens: 500, system: SYSTEM, user: `QUESTION (${question.type}): ${question.text}
+
+ME'S ANSWER:
+${full}
+
+Summarize ME's answer into 3 to 5 cue lines ME can glance at while talking, in the same order as the answer. Each is 3 to 7 words, in ME's words where possible.${/behavioral|project|weakness/.test(question.type) ? ' Follow STAR: Situation, Task, Action, Result.' : ''} Also give the one key number in the answer, copied exactly, or "".
+Return JSON: {"cues":["..."],"number":""}` });
+  return { cues: (r.json.cues || []).map((c) => String(c).trim()).filter(Boolean).slice(0, 6), number: String(r.json.number || ''), model: r.model };
+}
+
+module.exports = { keyPoints, talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };

@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, safeStorage } = require('electron');
 
-const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain' };
+const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain', '.kicad_pcb': 'text/plain', '.kicad_sch': 'text/plain' };
 
 const DEFAULTS = {
   settingsVersion: 3,
@@ -163,9 +163,11 @@ function knowledgeBlocks() {
     const ext = path.extname(name).toLowerCase(); const buf = fs.readFileSync(path.join(knowledgeDir(), name));
     const source = ext === '.pdf'
       ? { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') }
-      : { type: 'text', media_type: 'text/plain', data: buf.toString('utf8') };
+      : { type: 'text', media_type: 'text/plain', data: /^\.kicad_/.test(ext) ? require('./filetext').kicadText(buf.toString('utf8'), name) : buf.toString('utf8') };
     return { type: 'document', source, title: name };
   });
 }
 
-module.exports = { getSettings, saveSettings, setKey, getKey, hasKey, keyHint, keyProblem, DEFAULTS, listKnowledge, addKnowledge, removeKnowledge, knowledgeBlocks };
+const knowledgePath = (name) => path.join(knowledgeDir(), path.basename(name));
+
+module.exports = { knowledgePath, getSettings, saveSettings, setKey, getKey, hasKey, keyHint, keyProblem, DEFAULTS, listKnowledge, addKnowledge, removeKnowledge, knowledgeBlocks };

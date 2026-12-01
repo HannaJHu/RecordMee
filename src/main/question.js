@@ -14,6 +14,8 @@ function isQuestion(text) {
   const last = lastSentence(t);
   if (/\?\s*$/.test(last)) return 'yes';
   if (STARTERS.test(last)) return 'yes';
+  // "Tell me about yourself." "Walk me through your project." A request, so answer it.
+  if (/^(so,?\s+|okay,?\s+|ok,?\s+|great,?\s+|and\s+|now,?\s+)?(tell me|walk me through|explain|describe|give me an example|talk (to me )?about|share)\b/i.test(last)) return 'yes';
   if (ASKS.test(t)) return 'maybe';
   if (/\?/.test(t)) return 'maybe';
   return 'no';

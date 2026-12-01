@@ -129,7 +129,37 @@ test('tech questions, resume roast and style learning prompts (fake AI that chec
   assert.deepEqual(g.styleNotes, ['Starts with the result']);
   assert.match(lastPrompt, /The output follows the input/); // compared with the sample answer
   assert.match(lastPrompt, /Uses one number per answer/); // knows what it already learned
+
+  // Her own kept answer is the target in practice, in talking points and in a new sample. STAR for past experiences.
+  const mine = 'I am an electrical and biomedical engineering student at UC Irvine.';
+  const kept = { text: 'Tell me about a time you fixed a hard bug.', type: 'behavioral', answer: { approved: true, cues: ['UCI EE'], full: mine } };
+  const iv = { id: 'iv1', company: 'ASP', stage: 'recruiter' };
+  await ai.grade({ ...base, settings, interview: iv, question: kept, transcript: 'So I study EE at UCI.', seconds: 40 });
+  assert.match(lastPrompt, /ME'S OWN KEPT ANSWER/); assert.ok(lastPrompt.includes(mine));
+  await ai.talkingPoints({ ...base, settings, interview: iv, question: kept });
+  assert.ok(lastPrompt.includes(mine)); assert.match(lastPrompt, /STAR/);
+  await ai.draftAnswer({ ...base, settings: { ...settings, background: '[My file: HX_board.kicad_pcb] U1 NUCLEO' }, interview: iv, question: kept, notes: [], stories: [] });
+  assert.match(lastPrompt, /use STAR/); assert.ok(lastPrompt.includes(mine)); assert.match(lastPrompt, /HX_board\.kicad_pcb/); // her files reach prep
+  const k = await ai.keyPoints({ ...base, question: kept, full: mine });
+  assert.ok(Array.isArray(k.cues)); assert.ok(lastPrompt.includes(mine));
   server.close();
+});
+
+test('sample answer edits are saved, and can be thrown away', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-iv-'));
+  const store = new Interviews(dir);
+  const ivId = store.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
+  const [q] = store.addQuestions(ivId, ['Tell me about yourself.'], 'mine');
+  store.keepAnswer(ivId, q.id, { cues: ['a'], full: 'Mine.' });
+  store.saveDraft(ivId, q.id, { cues: ['x'], full: 'AI text.' });
+  assert.equal(store.question(ivId, q.id).answer.full, 'Mine.'); // a new sample does not replace the kept answer
+  store.editDraft(ivId, q.id, { full: 'AI text, my edit.', cues: ['y', '', 'z'] });
+  assert.equal(store.question(ivId, q.id).draft.full, 'AI text, my edit.');
+  assert.deepEqual(store.question(ivId, q.id).draft.cues, ['y', 'z']);
+  assert.equal(new Interviews(dir).question(ivId, q.id).draft.full, 'AI text, my edit.'); // saved to disk
+  store.dropDraft(ivId, q.id);
+  assert.equal(store.question(ivId, q.id).draft, undefined);
+  assert.equal(store.question(ivId, q.id).answer.full, 'Mine.');
 });
 
 test('best lines bank: keeps real sentences, skips short ones and repeats, newest 20', () => {

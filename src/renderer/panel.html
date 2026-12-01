@@ -42,8 +42,8 @@
     <h1 id="pageTitle">Home</h1>
     <span class="grow"></span>
     <span id="callState" class="pill callctl">Not in a call</span>
-    <span class="meter callctl"><i>You</i><b id="lvMe"></b></span>
-    <span class="meter callctl"><i>Them</i><b id="lvThem"></b></span>
+    <span class="meter callctl gone"><i>You</i><b id="lvMe"></b></span>
+    <span class="meter callctl gone"><i>Them</i><b id="lvThem"></b></span>
     <label class="inline callctl" title="Which of your chats and notes the AI looks at"><span>Use notes from</span> <select id="activePack"><option value="">All my notes</option></select></label>
     <span id="spend" class="muted small callctl"></span>
     <button id="askBtn" class="ghost callctl">Answer now</button>
@@ -148,6 +148,7 @@
             <button id="ivPoints" class="ghost">Give me talking points</button>
           </div>
           <div id="ivPointsBox" class="points" hidden></div>
+          <details id="ivMine" class="mine" hidden><summary>Peek at your kept answer</summary><div id="ivMineBody"></div></details>
           <div class="row"><span class="meter"><i>Mic</i><b id="ivMeter"></b></span><span id="ivLive" class="muted small"></span></div>
           </div>
         </div>
@@ -329,7 +330,7 @@
   <section id="tab-background" class="tab">
     <div class="card">
       <h2>My files</h2>
-      <p class="muted">Add your resume, spec docs and price sheets (PDF, TXT, MD, CSV). The "Draft it from my library" button on My facts reads them and pulls out your real numbers. Live answers use your fact sheet, which keeps answers fast.</p>
+      <p class="muted">Add your resume, project docs and KiCad boards or schematics (PDF, TXT, MD, CSV, .kicad_pcb, .kicad_sch). Every AI reads them: sample answers, practice coaching and live answers. A KiCad file is turned into a short list of parts, nets and track widths.</p>
       <div id="kFiles" class="muted">No files yet</div>
       <div class="row"><button id="addFiles" class="primary">Add files</button><span id="kNote" class="muted"></span></div>
     </div>

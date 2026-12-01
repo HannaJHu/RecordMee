@@ -11,6 +11,8 @@
 
   let ST = null; let editing = false; let currentQ = ''; let pset = ''; let psetChosen = false; let page = 'practice';
   const loading = {}; // questions with an AI draft on the way
+  const editQ = {}; // kept answers you are editing
+  const fresh = {}; // samples written just now (shown open)
 
   const iv = () => ST && ST.interviews.find((x) => x.id === ST.activeInterview);
   const setObj = (id) => (ST && (DRILL_NAMES[id] ? (ST.drills || {})[id] : ST.interviews.find((x) => x.id === id))) || null;
@@ -86,6 +88,10 @@
     $('ivQMeta').textContent = q ? `${TYPE_NAMES[q.type] || q.type} · aim for ${fmt(target(q)[0])} to ${fmt(target(q)[1])}${q.answer?.approved ? ' · you kept an answer for this' : q.draft ? ' · has a sample answer' : ''}` : '';
     $('ivRec').disabled = !q; $('ivPoints').disabled = !q;
     $('ivPointsBox').hidden = true; $('ivPointsBox').innerHTML = '';
+    // Your own kept answer, so practice starts from what you wrote. Closed, so you can try without looking first.
+    const a = q?.answer?.approved ? q.answer : null;
+    $('ivMine').hidden = !a;
+    $('ivMineBody').innerHTML = a ? `<ul class="cues">${a.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number: <b>${esc(a.number)}</b></p>` : ''}${a.full ? `<p class="fullans">${esc(a.full)}</p>` : ''}<p class="muted small">Your coaching compares your try with this answer.</p>` : '';
   }
   $('ivSet').addEventListener('change', () => { if (recording) return; pset = $('ivSet').value; psetChosen = true; currentQ = ''; $('ivResult').innerHTML = ''; renderPractice(); });
 
@@ -198,13 +204,11 @@
     });
     if (r.better) $('ivKeepBetter').addEventListener('click', async () => {
       const full = $('ivBetter').value.trim();
-      const cues = q.answer?.cues?.length ? q.answer.cues : cueLines(full);
+      $('ivLive').textContent = 'Keeping it and rewriting your key points...';
+      const rc = await api.iv.cues(setId, q.id, full); // key points that match the new version
+      const cues = rc.ok && rc.cues.length ? rc.cues : cueLines(full);
+      // Kept answers also teach the AI how you talk (the app saves it as a voice sample).
       render(await api.iv.keep(setId, q.id, { cues, number: q.answer?.number || '', storyId: q.answer?.storyId || '', full }));
-      // This version is built from your own spoken words, so it also teaches the AI how you talk.
-      if (!technical) {
-        const S = window.RM.S; const samples = (S.voiceSamples || []).filter((x) => x.q !== q.text);
-        await window.RM.save({ voiceSamples: [...samples, { q: q.text, a: full }].slice(-12) });
-      }
       $('ivLive').textContent = 'Kept. Your cue card is updated, and the AI learned from how you said it.';
     });
   }
@@ -214,41 +218,83 @@
   // ---------- question lists (an interview, tech questions, resume roast) ----------
   function renderQuestions(set, box, setId) {
     box.innerHTML = set.questions.length ? set.questions.map((q) => {
-      const a = q.answer?.approved ? q.answer : null; const d = !a && q.draft;
+      const a = q.answer?.approved ? q.answer : null; const d = q.draft || null;
       const type = TYPE_NAMES[q.type] || q.type;
       const typeShown = type && !q.text.toLowerCase().includes(type.toLowerCase()) ? type : '';
       return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>
-        <div class="qsrc" style="margin-top:6px">${[typeShown, SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && 'Sample answer ready', q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div class="row" style="margin:0"><button class="ghost" data-draft="${q.id}">${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="ghost" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
-        ${loading[q.id] ? `<p class="muted">Writing a sample answer from your facts, stories and chats... ${window.RM?.S?.useCodex ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
-        ${a ? `<ul class="cues">${a.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number: <b>${esc(a.number)}</b></p>` : ''}${a.full ? `<details><summary>My answer</summary><p>${esc(a.full)}</p></details>` : ''}` : ''}
-        ${d && !loading[q.id] ? draftHtml(q, d) : ''}</div>`;
+        <div class="qsrc" style="margin-top:6px">${[typeShown, SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div class="row" style="margin:0"><button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="ghost" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
+        ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${window.RM?.S?.useCodex ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
+        ${a ? (editQ[q.id] ? editorHtml(q, a, 'kept') : keptHtml(q, a)) : ''}
+        ${d && !loading[q.id] ? editorHtml(q, d, 'draft') : ''}</div>`;
     }).join('') : '';
     box.querySelectorAll('[data-draft]').forEach((b) => b.addEventListener('click', () => draft(setId, b.dataset.draft)));
     box.querySelectorAll('[data-prac]').forEach((b) => b.addEventListener('click', () => practice(setId, b.dataset.prac)));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => render(await api.iv.removeQuestion(setId, b.dataset.del))));
+    box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { editQ[b.dataset.edit] = true; render(); }));
+    box.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => { delete editQ[b.dataset.cancel]; render(); }));
+    box.querySelectorAll('[data-drop]').forEach((b) => b.addEventListener('click', async () => { delete fresh[b.dataset.drop]; render(await api.iv.dropDraft(setId, b.dataset.drop)); }));
+    // Save what you typed in a sample answer right away, so nothing is lost if you leave before keeping it.
+    box.querySelectorAll('.ed[data-kind="draft"]').forEach((ed) => ed.querySelectorAll('textarea, input').forEach((el) => el.addEventListener('change', async () => {
+      const st = await api.iv.editDraft(setId, ed.dataset.q, edFields(ed)); if (st) ST = st;
+    })));
     box.querySelectorAll('[data-keep]').forEach((b) => b.addEventListener('click', async () => {
-      const id = b.dataset.keep; const card = b.closest('.card'); const q = set.questions.find((x) => x.id === id);
-      const cues = card.querySelector('.dcues').value.split('\n').map((s) => s.trim()).filter(Boolean);
-      const answer = { cues, number: card.querySelector('.dnum').value.trim(), storyId: q?.draft?.storyId || '', full: card.querySelector('.dfull').value.trim() };
-      render(await api.iv.keep(setId, id, answer));
+      const ed = b.closest('.ed'); const id = ed.dataset.q; const q = set.questions.find((x) => x.id === id);
+      const f = edFields(ed); if (!f.full && !f.cues.length) { warn('Write your answer first.'); return; }
+      const from = ed.dataset.kind === 'kept' ? q?.answer : q?.draft;
+      if (!f.cues.length) f.cues = cueLines(f.full);
+      delete editQ[id]; delete fresh[id];
+      render(await api.iv.keep(setId, id, { ...f, storyId: from?.storyId || '', keepDraft: ed.dataset.kind === 'kept' }));
+    }));
+    // Rewrite key points: an AI sums up the full answer into short cue lines.
+    box.querySelectorAll('[data-recue]').forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.recue; const ed = b.closest('.ed'); const q = set.questions.find((x) => x.id === id);
+      const full = ed ? ed.querySelector('.dfull').value.trim() : q?.answer?.full || '';
+      if (!full) { warn('Write the full answer first. The key points are made from it.'); return; }
+      const label = b.textContent; b.disabled = true; b.textContent = 'Rewriting...';
+      const r = await api.iv.cues(setId, id, full);
+      b.disabled = false; b.textContent = label;
+      if (!r.ok) { warn(r.error); return; }
+      if (ed) {
+        ed.querySelector('.dcues').value = r.cues.join('\n');
+        if (r.number && !ed.querySelector('.dnum').value.trim()) ed.querySelector('.dnum').value = r.number;
+        ed.querySelector('.dcues').dispatchEvent(new Event('change'));
+        const note = ed.querySelector('.ednote'); if (note) note.textContent = 'Key points rewritten. Check them, then click Keep.';
+      } else {
+        const a = q.answer; render(await api.iv.keep(setId, id, { cues: r.cues, number: a.number || r.number || '', storyId: a.storyId || '', full: a.full, keepDraft: true }));
+      }
     }));
   }
-  function draftHtml(q, d) {
-    return `<details style="margin-top:10px"><summary>Sample answer (read it, then say it your own way)</summary>
-      <label>Cue card (what you glance at, one line each)<textarea class="dcues" rows="5">${esc((d.cues || []).join('\n'))}</textarea></label>
+  const edFields = (ed) => ({ cues: ed.querySelector('.dcues').value.split('\n').map((x) => x.trim()).filter(Boolean), number: ed.querySelector('.dnum').value.trim(), full: ed.querySelector('.dfull').value.trim() });
+  // Your kept answer: key points on top, the full answer below, and buttons to change it.
+  function keptHtml(q, a) {
+    return `<div class="kept"><p class="muted small" style="margin:12px 0 4px">Your answer · key points</p>
+      <ul class="cues">${a.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number: <b>${esc(a.number)}</b></p>` : ''}
+      ${a.full ? `<details><summary>Full answer</summary><p class="fullans">${esc(a.full)}</p></details>` : ''}
+      <div class="row"><button class="ghost" data-edit="${q.id}">Edit this</button><button class="ghost" data-recue="${q.id}" ${a.full ? '' : 'disabled title="Add a full answer first"'}>Rewrite key points</button></div></div>`;
+  }
+  // An answer you can change: a new AI sample (kind "draft") or your kept answer (kind "kept").
+  function editorHtml(q, d, kind) {
+    const kept = kind === 'kept'; const hasKept = Boolean(q.answer?.approved);
+    const title = kept ? 'Edit your answer' : hasKept ? 'New sample answer (compare it with yours, then keep the one you like)' : 'Sample answer (read it, then say it your own way)';
+    const body = `<div class="ed" data-q="${q.id}" data-kind="${kind}">
+      <label>Full answer${kept ? ' (write it the way you would say it)' : ''}<textarea class="dfull" rows="9">${esc(d.full || '')}</textarea></label>
+      <label>Key points (what you glance at, one per line)<textarea class="dcues" rows="5">${esc((d.cues || []).join('\n'))}</textarea></label>
       <label>Key number<input class="dnum" value="${esc(d.number || '')}"></label>
-      <label>Full answer<textarea class="dfull" rows="8">${esc(d.full || '')}</textarea></label>
-      ${(d.unchecked || []).length ? `<p class="small" style="color:var(--warn)">Check these numbers, they're not in your notes: ${d.unchecked.map(esc).join(', ')}</p>` : ''}
-      ${(d.sources || []).length ? `<details><summary>Where the facts came from</summary>${d.sources.map((s) => `<div class="src">${esc(s)}</div>`).join('')}</details>` : ''}
-      <div class="row"><button class="primary" data-keep="${q.id}">Keep this version</button><span class="muted small">Written by ${esc(d.model || 'AI')}. Change anything that isn't right.</span></div></details>`;
+      ${!kept && (d.unchecked || []).length ? `<p class="small" style="color:var(--warn)">Check these numbers, they're not in your notes: ${d.unchecked.map(esc).join(', ')}</p>` : ''}
+      ${!kept && (d.sources || []).length ? `<details><summary>Where the facts came from</summary>${d.sources.map((x) => `<div class="src">${esc(x)}</div>`).join('')}</details>` : ''}
+      <div class="row"><button class="primary" data-keep="${q.id}">${kept ? 'Save my answer' : hasKept ? 'Keep this one instead' : 'Keep this version'}</button>
+        <button class="ghost" data-recue="${q.id}">Rewrite key points</button>
+        ${kept ? `<button class="ghost" data-cancel="${q.id}">Cancel</button>` : hasKept ? `<button class="ghost" data-drop="${q.id}">Throw it away</button>` : ''}
+        <span class="muted small ednote">${kept ? 'Changed the full answer? Click Rewrite key points to update the bullets.' : `Written by ${esc(d.model || 'AI')}. Your changes save as you type.`}</span></div></div>`;
+    return kept ? `<div class="kept">${body}</div>` : `<details class="draftbox" ${fresh[q.id] || !hasKept ? 'open' : ''} style="margin-top:10px"><summary>${title}</summary>${body}</details>`;
   }
   async function draft(setId, qId) {
     loading[qId] = true; render();
     const r = await api.iv.draftAnswer(setId, qId);
     delete loading[qId];
     if (!r.ok) { render(); warn(r.error); return; }
-    render(r.state);
+    fresh[qId] = true; render(r.state);
   }
   $('ivGuess').addEventListener('click', async () => {
     const cur = iv(); if (!cur) return;

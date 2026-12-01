@@ -7,7 +7,9 @@ const { Turns, similar } = require('../src/main/turns');
 test('question detection', () => {
   assert.equal(isQuestion('What is the price of your device?'), 'yes');
   assert.equal(isQuestion('Okay great. How long does shipping take'), 'yes');
-  assert.equal(isQuestion('Tell me about a time you led a team.'), 'maybe');
+  assert.equal(isQuestion('Tell me about a time you led a team.'), 'yes');
+  assert.equal(isQuestion('Great, thanks. So tell me about yourself.'), 'yes');
+  assert.equal(isQuestion("I was wondering, I'm curious about your project, the motor one."), 'maybe');
   assert.equal(isQuestion('That sounds good to me.'), 'no');
   assert.equal(isQuestion('Okay'), 'no');
 });

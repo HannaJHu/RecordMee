@@ -106,10 +106,18 @@ class Interviews {
   }
 
   // Your approved answer: a cue card (always) and an optional full version.
+  // You typed in the sample answer: keep your changes even before you click Keep.
+  editDraft(ivId, qId, fields) {
+    const q = this.question(ivId, qId); if (!q || !q.draft) return null;
+    for (const k of ['cues', 'number', 'full']) if (fields[k] !== undefined) q.draft[k] = k === 'cues' ? [].concat(fields.cues).map(String).filter(Boolean) : String(fields[k]);
+    this.save(); return q;
+  }
+  dropDraft(ivId, qId) { const q = this.question(ivId, qId); if (q && q.draft) { delete q.draft; this.save(); } return q; }
+
   keepAnswer(ivId, qId, answer) {
     const q = this.question(ivId, qId); if (!q) return null;
     q.answer = { cues: answer.cues || [], number: answer.number || '', storyId: answer.storyId || '', full: answer.full || '', approved: true, keptAt: new Date().toISOString() };
-    delete q.draft;
+    if (!answer.keepDraft) delete q.draft; // editing your own answer leaves a new AI sample alone
     this.save();
     return q;
   }

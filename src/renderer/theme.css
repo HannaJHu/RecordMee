@@ -513,3 +513,15 @@ aside nav button { padding-top: 4px; padding-bottom: 4px; }
 aside nav .navlabel { padding: 7px 10px 2px; }
 .brand { padding-bottom: 4px; }
 aside .version { padding-top: 2px; }
+
+/* 0.6.1: the You and Them meters are gone from the top bar (they confused more than they helped). */
+.meter.gone, body[data-group="voice"] .callctl.meter.gone { display: none !important; }
+/* Your kept answer and its editor on the question cards */
+.kept { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.kept .cues { margin: 4px 0 8px; }
+.fullans { white-space: pre-wrap; line-height: 1.55; }
+.ed label { display: block; margin-top: 8px; }
+.ed .row { flex-wrap: wrap; gap: 8px; align-items: center; }
+.draftbox > summary { font-weight: 600; }
+.mine { margin-top: 10px; }
+.mine > summary { cursor: pointer; color: var(--muted); }

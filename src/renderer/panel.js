@@ -47,7 +47,7 @@ async function renderChips(box, list) {
   const wrap = box._chips; if (!wrap) return;
   if (!list) list = await api.attach.list(boxKey(box));
   wrap.innerHTML = list.map((a) => `<span class="chip" data-id="${esc(a.id)}" title="${esc(a.name)} · ${a.chars.toLocaleString()} characters read">
-    ${a.kind === 'image' ? `<i class="cthumb" data-thumb="${esc(a.id)}"></i>` : `<i class="cfile">${a.kind === 'pdf' ? 'PDF' : 'TXT'}</i>`}
+    ${a.kind === 'image' ? `<i class="cthumb" data-thumb="${esc(a.id)}"></i>` : `<i class="cfile">${a.kind === 'pdf' ? 'PDF' : /\.kicad_/i.test(a.name) ? 'PCB' : 'TXT'}</i>`}
     <span class="cname">${esc(a.name)}</span><button type="button" class="cx" data-del="${esc(a.id)}" title="Remove">×</button></span>`).join('');
   wrap.hidden = !list.length;
   for (const el of wrap.querySelectorAll('[data-thumb]')) {
@@ -282,7 +282,8 @@ $('bgFile').addEventListener('change', async (e) => {
 // ---------- my files ----------
 function showFiles(files) {
   const total = files.reduce((a, f) => a + f.bytes, 0);
-  $('kFiles').innerHTML = files.length ? files.map((f) => `<div class="row"><span>${esc(f.name)}</span><span class="muted">${(f.bytes / 1024).toFixed(0)} KB</span><button class="ghost" data-rm="${esc(f.name)}">Remove</button></div>`).join('') : 'No files yet';
+  const read = (f) => (f.chars == null ? 'reading...' : f.chars ? `read ${f.chars.toLocaleString()} letters` : 'no text found (a scan? attach a screenshot instead)');
+  $('kFiles').innerHTML = files.length ? files.map((f) => `<div class="row"><span>${esc(f.name)}</span><span class="muted">${(f.bytes / 1024).toFixed(0)} KB · ${read(f)}</span><button class="ghost" data-rm="${esc(f.name)}">Remove</button></div>`).join('') : 'No files yet';
   $('kFiles').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', async () => showFiles(await api.removeKnowledge(b.dataset.rm))));
   $('kNote').textContent = total > 3 * 1024 * 1024 ? 'Large files slow the first answer. Keep only what you need for calls.' : '';
 }

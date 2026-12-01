@@ -4,18 +4,14 @@
 const fs = require('fs');
 const path = require('path');
 
-const KINDS = { '.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.webp': 'image', '.pdf': 'pdf', '.txt': 'text', '.md': 'text', '.csv': 'text' };
-const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain' };
+const { pdfText, fileText, TEXT_EXT, KICAD_EXT } = require('./filetext');
+
+const KINDS = { '.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.webp': 'image', '.pdf': 'pdf' };
+for (const e of [...TEXT_EXT, ...KICAD_EXT]) KINDS[e] = 'text'; // text files, code, and KiCad boards and schematics
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf' };
 const EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'application/pdf': '.pdf', 'text/plain': '.txt' };
 const MAX_CHARS = 30000; // per box, so prompts stay fast (a 13-page prep guide is about 22,000)
-
-// Plain text out of a PDF, on this laptop (no AI needed). Scanned PDFs have no text; then it returns ''.
-async function pdfText(bytes) {
-  const { extractText, getDocumentProxy } = await import('unpdf');
-  const doc = await getDocumentProxy(new Uint8Array(bytes));
-  const { text } = await extractText(doc, { mergePages: true });
-  return String(text || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-}
+const EXTENSIONS = Object.keys(KINDS).map((e) => e.slice(1)); // for the file picker
 
 class Attachments {
   constructor(dir) {
@@ -29,11 +25,11 @@ class Attachments {
   // readImage(bytes, mime) -> text, from an AI. Throws a plain-English error if it can't.
   async add(box, { name, bytes, mime }, readImage) {
     const ext = (path.extname(name || '').toLowerCase()) || EXT[mime] || '';
-    const kind = KINDS[ext]; if (!kind) throw new Error('Attach a PDF, a picture (PNG, JPG, WEBP) or a text file.');
+    const kind = KINDS[ext]; if (!kind) throw new Error('Attach a PDF, a picture (PNG, JPG, WEBP), a KiCad board or schematic, or a text file.');
     const buf = Buffer.from(bytes);
     if (buf.length > 25 * 1024 * 1024) throw new Error('That file is over 25 MB. Try a smaller one.');
     let text = '';
-    if (kind === 'text') text = buf.toString('utf8');
+    if (kind === 'text') text = await fileText(path.extname(name || "") ? name : `file${ext}`, buf); // KiCad files become a short parts and nets summary
     else if (kind === 'pdf') { text = await pdfText(buf); if (!text) throw new Error('That PDF has no text in it (it may be a scan). Try a screenshot of it instead.'); }
     else text = await readImage(buf, MIME[ext] || mime);
     const id = `at-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -66,4 +62,4 @@ class Attachments {
   }
 }
 
-module.exports = { Attachments, pdfText, MAX_CHARS };
+module.exports = { Attachments, pdfText, MAX_CHARS, EXTENSIONS };
