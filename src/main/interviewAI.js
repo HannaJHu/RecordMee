@@ -129,7 +129,8 @@ QUESTION (${question.type}): ${question.text}
 
 ${question.draft?.full ? `AN EARLIER SAMPLE ME DID NOT LIKE (write a clearly different version, with a different opening and different wording; keep only the true facts):\n${question.draft.full}\n\n` : ''}${question.answer?.full ? `ME'S CURRENT KEPT ANSWER (ME wrote or approved this; write a fresh take that keeps ME's voice, order and favorite lines):\n${question.answer.full}\n\n` : ''}Write ME's answer for this question, using the right shape for its type.
 ${SHAPES}
-- Sound like ME talking: first person, plain words, short sentences, warm and a little excited. Pick the 2 or 3 details that matter most and leave the rest for follow-up questions. ${question.type === 'technical' ? '' : 'No more than one or two technical terms.'}
+${require('./claude').VOICE_RULES}
+- Sound like ME talking: first person, plain words, warm and a little excited. Pick the 2 or 3 details that matter most and leave the rest for follow-up questions. ${question.type === 'technical' ? '' : 'No more than one or two technical terms.'}
 - cues: 3 to 5 very short cue lines ME can glance at (a few words each), in the order ME would say them.
 - number: the one key number to mention (copied exactly), or "".
 - storyId: the id of the story used from the story bank, or "".

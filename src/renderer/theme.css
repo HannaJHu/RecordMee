@@ -562,3 +562,6 @@ body.incall .callctl:not(.gone) { display: inline-flex !important; }
 .callpick { align-items: center; gap: 12px; margin-bottom: 6px; }
 .transcriptpre { white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.5; max-height: 420px; overflow: auto; }
 #report { white-space: pre-wrap; }
+/* About me: small tabs and a one-line description under the page title */
+.pagedesc { margin: -4px 0 10px; }
+#pageTabs { margin-bottom: 8px; }

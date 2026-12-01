@@ -12,7 +12,7 @@ paintLogos();
 // ---------- your page photos ----------
 // Each page's banner can show your own photo. The bytes come from %APPDATA%\RecordMee\photos through the main process.
 const PHOTO_SLOTS = [['home', 'Home'], ['practice', 'Practice'], ['questions', 'Interview questions'], ['stories', 'My stories'],
-  ['learned', 'What I learned'], ['live', 'Live call'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background (soft and blurred)']];
+  ['learned', 'What the app learned'], ['live', 'Live call'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background (soft and blurred)']];
 const photoUrls = {}; let photoKey = '';
 async function applyPhotos(photos = {}) {
   const key = JSON.stringify(photos); if (key === photoKey) return; photoKey = key;
@@ -115,29 +115,36 @@ const PAGES = {
   tech: { title: 'Tech questions', sec: 'interview', sub: 'tech' },
   roast: { title: 'Resume roast', sec: 'interview', sub: 'roast' },
   stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
-  learned: { title: 'What I learned' },
+  learned: { title: 'My voice', group: 'voice', tab: 'What it learned' },
   live: { title: 'Live call' },
   report: { title: 'Call reports' },
-  facts: { title: 'My facts' },
-  voice: { title: 'My voice' },
-  library: { title: 'My Claude chats' },
-  background: { title: 'My files' },
+  facts: { title: 'My facts', group: 'facts', tab: 'Fact sheet' },
+  voice: { title: 'My voice', group: 'voice', tab: 'Record answers' },
+  library: { title: 'My facts', group: 'facts', tab: 'Claude chats' },
+  background: { title: 'My facts', group: 'facts', tab: 'Files and notes' },
   arena: { title: 'Compare AIs' },
   settings: { title: 'Settings' },
 };
 const ALIAS = { interview: 'practice' };
+const DESC = { facts: "What's true about you. The AI only says what is here.", voice: 'How you talk, so answers sound like you.', stories: '8 to 10 real stories that answer most questions.' };
 var page = 'home'; // var: warn() may read it before this line runs
 document.querySelectorAll('#sidenav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(name) {
   name = ALIAS[name] || name; if (!PAGES[name]) name = 'home';
   const pg = PAGES[name]; const sec = pg.sec || name; page = name;
-  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
+  document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === (pg.group || name)));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
   if (name === 'settings' && window.showSpending) window.showSpending(); // fresh numbers each time
-  // The call controls in the top bar show on Home, Live call and Last call report.
+  // The call controls in the top bar show on Home, Live call and Call reports (and on every page during a call).
   document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
   $('pageTitle').textContent = pg.title;
-  $('pageTabs').hidden = true;
+  // My facts and My voice each hold a few pages, shown as small tabs at the top.
+  const ORDER = ['facts', 'background', 'library', 'voice', 'learned'];
+  const groupPages = pg.group ? ORDER.filter((k) => PAGES[k].group === pg.group).map((k) => [k, PAGES[k]]) : [];
+  $('pageTabs').innerHTML = groupPages.map(([k, v]) => `<button data-page="${k}" class="${k === name ? 'on' : ''}">${v.tab}</button>`).join('');
+  $('pageTabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.page)));
+  $('pageTabs').hidden = !groupPages.length;
+  const desc = DESC[pg.group || name] || ''; $('pageDesc').textContent = desc; $('pageDesc').hidden = !desc;
   if (warnGo) warn(warnMsg, warnGo); // the setup banner hides on Settings itself
   if (pg.sub && window.IV) window.IV.sub(pg.sub);
   if (name === 'interviews' && window.IV) window.IV.reload();

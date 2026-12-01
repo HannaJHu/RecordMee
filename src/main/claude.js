@@ -67,15 +67,19 @@ function friendlyError(e) {
 
 // ---------- the shared, cached prefix ----------
 const VOICE_RULES = `HOW ME TALKS (match this voice):
-- Talk like ME in a real conversation: a friendly, confident engineering student. First person.
-- Short, plain sentences, mostly under 12 words. Join ideas with "so" and "also".
-- Warm and upbeat. Not salesy, not stiff, not a press release.
-- Give real details: what ME did, why, and the result with the exact number.
-- Contractions are fine because this is spoken.
-- Never use these words: leverage, delve, circle back, touch base, synergy, additionally, utilize, robust, seamless,
-  spearheaded, passionate, "quietly", or "honestly" as filler.
+- Sound like ME in a real interview: a warm, curious engineering student talking, not writing. First person.
+- Every sentence must make sense on its own and follow from the one before. Full thoughts, never fragments,
+  never a list of buzzwords. If a sentence would not make sense said out loud to a person, rewrite it.
+- Natural spoken sentences. Mix short and medium ones. Contractions are good.
+- ME shows real feeling in ME's own words: "I resonate with", "I think that's so cool", "what I find really exciting",
+  "I love", "I'm really interested in". Use them where they are true, not in every sentence.
+- ME connects things: a company detail, then a project of ME's that is like it, then what ME can bring. And ME's future goals.
+- ME's connectors: "For example,", "Also,", "So overall,", "One other thing that stood out to me", "I think".
+- Give real details: what ME did, why, and the result. Say numbers the way ME would say them out loud.
+- Never use: leverage, delve, circle back, touch base, synergy, additionally, utilize, robust, seamless, spearheaded,
+  "passionate about", "in today's world", "I'm excited to", "aligns with", "drive impact", "cutting-edge", or "honestly" as filler.
 - No dashes, no semicolons, no lists, no markdown in what ME says.
-- If ME's recorded sample answers are below, copy their rhythm, phrasing and level of detail. They beat these rules.`;
+- ME's own answers below (recorded and kept answers) are the best guide. Copy their rhythm, phrases and level of detail.`;
 
 // What the app learned about how ME talks, from practice (the "What I learned" page). ME can edit or delete these.
 function styleText(settings) {
@@ -140,13 +144,14 @@ const HEADLINE_TASK = `Write the HEADLINE only. One line, at most 12 words. It i
 in ME's voice. No quotes, no label, no markdown.`;
 
 const SCRIPT_TASK = `Write what ME says out loud right after a one-line headline that already states the key fact.
-2 to 4 sentences, about 40 to 80 words, in ME's voice. Add the how, the why, a concrete detail or result.
+4 to 7 sentences, about 90 to 160 words, in ME's voice. Add the how, the why, a concrete detail or result.
 Do not repeat the headline word for word. No label, no quotes, no markdown.
 If one of ME'S PREPARED ANSWERS fits the question, say it word for word and in full, however long it is.`;
 
 // No headline: jump right into the answer.
 const DIRECT_TASK = `Write what ME says out loud to answer, starting right away with the answer itself (no summary line first).
-3 to 5 sentences, about 60 to 110 words, in ME's voice. Lead with the key fact, then the how, the why, a concrete detail or result.
+5 to 8 sentences, about 110 to 180 words (45 to 75 seconds out loud), in ME's voice. Lead with the answer, then the how, the why,
+a concrete detail or result, and end with why it matters to ME or to them.
 If one of ME'S PREPARED ANSWERS fits the question, say it word for word and in full, however long it is. No label, no quotes, no markdown.`;
 
 // Streams from any AI (Claude, ChatGPT, Gemini, Groq) with the same prompt. Adds the cost to the running total.
@@ -314,7 +319,7 @@ ${transcript}` }],
   return text(res);
 }
 
-module.exports = {
+module.exports = { VOICE_RULES,
   answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage,
 };

@@ -7,10 +7,10 @@ const { app, safeStorage } = require('electron');
 const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain', '.kicad_pcb': 'text/plain', '.kicad_sch': 'text/plain' };
 
 const DEFAULTS = {
-  settingsVersion: 4,
+  settingsVersion: 5,
   mode: 'interview-practice', // 'interview-practice' | 'sales'
   sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
-  hideHeadline: false,       // true: captions jump right into the answer, no one-line summary first
+  hideHeadline: true,        // true: captions jump right into the answer, no one-line summary first
   alwaysAnswer: true,         // hands-free: answer by itself when they ask a question
   expandPoints: true,         // small hint with your next point when you pause mid-answer
   echoFilter: true,           // on laptop speakers, ignore their voice coming back through your mic
@@ -86,7 +86,9 @@ function getSettings() {
   // 0.5: she asked for hands-free mode, so it is switched on once. She can turn it off on the Live call page.
   if (saved.settingsVersion < 3) { saved.alwaysAnswer = true; saved.expandPoints = true; saved.settingsVersion = 3; }
   // Many laptops have no Right Ctrl key. Give everyone a second answer key, unless they already picked one.
+  // 0.7.0: answers jump right in (one AI writes the whole answer, so it reads as one clear thought). Untick to bring the headline back.
   if (saved.settingsVersion < 4) { if (!saved.triggerAccelerator) saved.triggerAccelerator = 'Ctrl+Shift+Space'; saved.settingsVersion = 4; }
+  if (saved.settingsVersion < 5) { saved.hideHeadline = true; saved.settingsVersion = 5; }
   return { ...DEFAULTS, ...saved, overlay: { ...DEFAULTS.overlay, ...(saved.overlay || {}) } };
 }
 

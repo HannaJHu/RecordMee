@@ -22,12 +22,9 @@
     <div class="navlabel">Calls</div>
     <button data-tab="report"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span>Call reports</span></button>
     <div class="navlabel">About me</div>
-    <button data-tab="stories"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>My stories</span></button>
-    <button data-tab="learned"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 14.4l-4.8 2.5.9-5.4L4.2 7.7l5.4-.8z"/></svg><span>What I learned</span></button>
     <button data-tab="facts"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>My facts</span> <i class="dot" id="dotFacts"></i></button>
+    <button data-tab="stories"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>My stories</span></button>
     <button data-tab="voice"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/></svg><span>My voice</span> <i class="dot" id="dotVoice"></i></button>
-    <button data-tab="library"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg><span>My Claude chats</span> <i class="dot" id="dotLib"></i></button>
-    <button data-tab="background"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>My files</span></button>
     <div class="navlabel">Tools</div>
     <button data-tab="arena"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Compare AIs</span></button>
     <button data-tab="settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Settings</span> <i class="dot" id="dotKeys"></i></button>
@@ -51,6 +48,7 @@
     <button id="callBtn" class="primary callctl">Start call</button>
   </div>
   <div class="seg pagetabs" id="pageTabs" hidden></div>
+  <p id="pageDesc" class="muted small pagedesc" hidden></p>
   <div id="warn" class="warn" hidden></div>
 
   <section id="tab-home" class="tab on">
@@ -222,7 +220,7 @@
   <section id="tab-learned" class="tab">
     <div class="hero art slim" data-art="learned" data-photo="learned"><div class="herotext"><h2>It learns how you talk.</h2><p>How you like to say things, saved from every practice.</p></div></div>
     <div class="card">
-      <h2>What I learned about how you talk</h2>
+      <h2>What the app learned about how you talk</h2>
       <p class="muted">After each practice, the app compares what you said with its sample answer and saves what you like to do differently. Your future sample answers and live answers follow these. Change or delete anything that's wrong.</p>
       <div id="learnedList"></div>
       <div class="row"><input id="learnedNew" placeholder="Add your own, for example: Start with the result, then explain how"><button id="learnedAdd" class="ghost">Add</button></div>
@@ -288,7 +286,7 @@
     <div class="card">
       <h2>My fact sheet</h2>
       <p class="muted">This is the most important page. The AI uses only these facts for your projects, numbers and products. Without it, answers are generic.</p>
-      <div class="row"><button id="draftFacts" class="primary">Draft it from my library</button><span id="factsState" class="muted"></span></div>
+      <div class="row"><button id="draftFacts" class="primary">Draft it from my files and chats</button><span id="factsState" class="muted"></span></div>
       <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Anything marked [check] needs your eyes.</p>
       <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..." data-attach="facts"></textarea>
       <div class="row"><button id="saveFacts" class="primary">Save fact sheet</button><span id="factsSaved" class="muted"></span></div>
@@ -321,7 +319,7 @@
   <section id="tab-library" class="tab">
     <div class="grid2">
       <div class="card">
-        <h2>Sources</h2>
+        <h2>Sources <i class="dot" id="dotLib"></i></h2>
         <p class="muted">Everything stays on this laptop. During a call, only the few pieces that match the question are sent to the AI.</p>
         <div class="row"><button id="importExport" class="primary">Import my Claude chats (.zip)</button><button id="importFolder" class="ghost">Import an unzipped folder</button></div>
         <p class="muted small">Get the export from claude.ai, Settings, Privacy, Export data. It arrives by email. If it came as several .zip files, pick them all at once (hold Ctrl and click each one). Already unzipped it? Use "Import an unzipped folder" and pick that folder.</p>
@@ -346,6 +344,17 @@
       <div class="row small"><button id="checkShown" class="ghost">Check all shown</button><button id="uncheckAll" class="ghost">Uncheck all</button><span id="packCount" class="muted"></span></div>
       <div id="packItems" class="items"></div>
     </div>
+    <div class="card">
+      <h2>Copy what Claude knows about you</h2>
+      <p class="muted">This app uses the Claude API. It can't see your claude.ai chats, projects or memory. The quickest way to copy that context over:</p>
+      <ol class="muted">
+        <li>In a claude.ai chat (inside your project if you use one), paste the prompt below.</li>
+        <li>Copy Claude's reply into your fact sheet, or into Extra notes.</li>
+        <li>Add your original files (resume PDF, spec docs) under Files and notes.</li>
+      </ol>
+      <textarea id="exportPrompt" rows="5" readonly>Write a fact sheet about me for an AI assistant that helps me live on sales calls and interviews. Include my background, school, experience, projects, skills, the products I sell with exact prices, specs and FAQs, my best stories, and anything else you know about me and my work. Use short bullet points. Only include facts, no guesses.</textarea>
+      <div class="row"><button id="copyPrompt" class="ghost">Copy prompt</button><span id="copied" class="muted"></span></div>
+    </div>
   </section>
 
   <section id="tab-background" class="tab">
@@ -357,20 +366,9 @@
     </div>
     <div class="card">
       <h2>Extra notes (optional)</h2>
-      <p class="muted">Your main facts go on My facts. Use this box for extras like product info, prices and FAQs.</p>
+      <p class="muted">Your main facts go on the Fact sheet tab. Use this box for extras like product info, prices and FAQs.</p>
       <textarea id="background" rows="20" placeholder="Product: ...&#10;Price: ...&#10;Warranty: ...&#10;Common questions: ..." data-attach="background"></textarea>
       <div class="row"><label class="file">Load a .txt or .md file<input type="file" id="bgFile" accept=".txt,.md"></label><button id="saveBg" class="primary">Save background</button><span id="bgSaved" class="muted"></span></div>
-    </div>
-    <div class="card">
-      <h2>Copy what Claude knows about you</h2>
-      <p class="muted">This app uses the Claude API. It can't see your claude.ai chats, projects or memory. The quickest way to copy that context over:</p>
-      <ol class="muted">
-        <li>In a claude.ai chat (inside your project if you use one), paste the prompt below.</li>
-        <li>Copy Claude's reply into My facts, or into Extra notes above.</li>
-        <li>Add your original files (resume PDF, spec docs) under My files.</li>
-      </ol>
-      <textarea id="exportPrompt" rows="5" readonly>Write a fact sheet about me for an AI assistant that helps me live on sales calls and interviews. Include my background, school, experience, projects, skills, the products I sell with exact prices, specs and FAQs, my best stories, and anything else you know about me and my work. Use short bullet points. Only include facts, no guesses.</textarea>
-      <div class="row"><button id="copyPrompt" class="ghost">Copy prompt</button><span id="copied" class="muted"></span></div>
     </div>
   </section>
 
