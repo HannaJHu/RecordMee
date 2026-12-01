@@ -219,6 +219,9 @@ function fill(s) {
   CHECKS.forEach((k) => { $(k).checked = Boolean(s[k]); });
   showAddons(s); renderSquad(s);
   SELECTS.forEach((k) => { $(k).value = s[k]; });
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === s.mode));
+  $('modeNote').textContent = s.mode === 'sales' ? 'Answers like a helpful seller, using your product facts and prices.' : 'Answers like you in an interview, using your stories and saved answers.';
+  $('skipSilenceRow').hidden = s.sttEngine !== 'deepgram';
   $('triggerMouseButton').value = String(s.triggerMouseButton || 0);
   $('triggerAccelerator').value = s.triggerAccelerator || ''; $('expandAccelerator').value = s.expandAccelerator || '';
   $('panicAccelerator').value = s.panicAccelerator || '';
@@ -871,6 +874,7 @@ function placeGuideButton(done) {
   document.querySelector('.sidebtns').hidden = done;
 }
 $('openArena').addEventListener('click', () => showTab('arena'));
+document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => save({ mode: b.dataset.mode })));
 
 // ---------- practice arena ----------
 const nameOf = (m) => { for (const c of Object.values(CATALOG)) if (c.labels && c.labels[m]) return c.labels[m]; return m; };

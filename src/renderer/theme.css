@@ -799,3 +799,10 @@ body[data-group="home"]:not(.incall) .topbar .callctl { display: none; }
 .ivcard > .grow { min-width: 0; }
 .ivcard .ivcardtools { flex-wrap: wrap; }
 .ivcard .ivcardtools input[type="datetime-local"] { max-width: 190px; }
+/* Settings layout fixes */
+#photosCard { grid-column: 1 / -1; }
+.photorow > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photorow > button { flex: none; }
+.modeseg { margin: 4px 0 6px; }
+#advancedBox .grid2 { align-items: start; }
+.stack { display: flex; flex-direction: column; min-width: 0; }

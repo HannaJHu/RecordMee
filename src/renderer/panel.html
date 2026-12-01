@@ -441,6 +441,8 @@
         <div class="row"><button id="openArena" class="ghost small">Compare AIs side by side</button></div>
         <label>Special words to listen for, separated by commas<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
         <label>How the app <span data-tip="Speech-to-text turns voices into words. Deepgram does it online and is very accurate. The free option runs on your laptop.">hears the call</span><select id="sttEngine"><option value="deepgram">Deepgram, most accurate ($200 free credit)</option><option value="local">On this laptop (free, works offline)</option></select></label>
+        <label class="check" id="skipSilenceRow"><input type="checkbox" id="skipSilence"> Pause Deepgram during long quiet parts to save money</label>
+        <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
       </div>
       <div class="card">
         <h2>Money spent</h2>
@@ -497,6 +499,7 @@
     <details class="advanced" id="advancedBox"><summary>Advanced</summary>
     <p class="muted small">Add-ons, your cheer squad, page photos and extra settings.</p>
     <div class="grid2">
+      <div class="stack">
       <div class="card" id="addonsCard">
         <h2>Add-ons</h2>
         <p class="muted small">Extra tools for live calls. Each one stays off until you turn it on.</p>
@@ -505,23 +508,19 @@
         <label class="check"><input type="checkbox" id="addonBrief"> <span><b>Before you join</b>. A small card on Home and Live call before an interview, with who you meet, last time's tips, your top stories and 2 questions to ask.</span></label>
         <label class="check"><input type="checkbox" id="addonRoundModes"> <span><b>Round modes</b>. Tell the app if a round is behavioral, technical or a design review, and answers take that shape. Set it on the interview page.</span></label>
       </div>
-      <div class="card" id="squadCard">
-        <h2>Cheer squad</h2>
-        <p class="muted small">When you move on to the next round, these friends walk in and cheer for you. Tap the ones you want. Pick none and they take turns.</p>
-        <label class="check"><input type="checkbox" id="squadOn"> Cheer squad on</label>
-        <div id="squadGrid" class="squadgrid"></div>
-        <h3 class="small">Your own cheerleaders</h3>
-        <p class="muted small">Add a picture or GIF. A PNG with a see-through background looks best. They stay on this laptop only.</p>
-        <div id="squadOwn" class="squadgrid own"></div>
-        <div class="row"><label class="inline small">How many walk in<select id="squadCount"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
-          <span class="grow"></span><button id="squadClear" class="ghost small">Surprise me</button><button id="squadTry" class="ghost">Try it</button></div>
-      </div>
       <div class="card">
-        <h2>Calls and speech</h2>
-        <label>Mode<select id="mode"><option value="sales">Sales or customer call</option><option value="interview-practice">Interview practice</option></select></label>
-        <p class="muted small">Interview practice is right for interviews. Sales mode makes answers sound like a salesperson.</p>
-        <label class="check"><input type="checkbox" id="skipSilence"> Save Deepgram credit during long silences (pauses after 8 seconds of quiet, keeps the last 2 seconds so nothing is cut off)</label>
-        <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
+        <h2>Words to count</h2>
+        <p class="muted">One per line. These are counted on your voice only.</p>
+        <textarea id="fillerWords" rows="8"></textarea>
+        <button id="saveFillers" class="primary">Save words</button>
+      </div>
+      </div>
+      <div class="stack">
+      <div class="card">
+        <h2>Call type</h2>
+        <div class="seg modeseg" id="modeSeg"><button data-mode="interview-practice">Interview</button><button data-mode="sales">Sales</button></div>
+        <p id="modeNote" class="muted small"></p>
+        <select id="mode" hidden><option value="sales">Sales or customer call</option><option value="interview-practice">Interview practice</option></select>
       </div>
       <div class="card">
         <h2><i data-logo="codex"></i> Use your ChatGPT plan (Codex)</h2>
@@ -538,17 +537,23 @@
           </ol>
         </details>
       </div>
+      </div>
+      <div class="card" id="squadCard">
+        <h2>Cheer squad</h2>
+        <p class="muted small">When you move on to the next round, these friends walk in and cheer for you. Tap the ones you want. Pick none and they take turns.</p>
+        <label class="check"><input type="checkbox" id="squadOn"> Cheer squad on</label>
+        <div id="squadGrid" class="squadgrid"></div>
+        <h3 class="small">Your own cheerleaders</h3>
+        <p class="muted small">Add a picture or GIF. A PNG with a see-through background looks best. They stay on this laptop only.</p>
+        <div id="squadOwn" class="squadgrid own"></div>
+        <div class="row"><label class="inline small">How many walk in<select id="squadCount"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+          <span class="grow"></span><button id="squadClear" class="ghost small">Surprise me</button><button id="squadTry" class="ghost">Try it</button></div>
+      </div>
       <div class="card" id="photosCard">
         <details class="more" id="photosFold"><summary><h2>Page photos</h2></summary>
         <p class="muted">Pick your own photo for each page. Photos stay on this laptop only. Tech questions and Resume roast use the Practice photo.</p>
         <div id="photoList" class="photolist"></div>
         </details>
-      </div>
-      <div class="card">
-        <h2>Words to count</h2>
-        <p class="muted">One per line. These are counted on your voice only.</p>
-        <textarea id="fillerWords" rows="8"></textarea>
-        <button id="saveFillers" class="primary">Save words</button>
       </div>
     </div>
     </details>
