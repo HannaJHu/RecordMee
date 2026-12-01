@@ -20,7 +20,7 @@
     <button data-tab="tech"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6-6 6-6M15 6l6 6-6 6"/></svg><span>Tech questions</span></button>
     <button data-tab="roast"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Resume roast</span></button>
     <div class="navlabel">Calls</div>
-    <button data-tab="report"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span>Last call report</span></button>
+    <button data-tab="report"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span>Call reports</span></button>
     <div class="navlabel">About me</div>
     <button data-tab="stories"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>My stories</span></button>
     <button data-tab="learned"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 14.4l-4.8 2.5.9-5.4L4.2 7.7l5.4-.8z"/></svg><span>What I learned</span></button>
@@ -473,7 +473,9 @@
   </section>
 
   <section id="tab-report" class="tab">
-    <div class="card"><h2>After-call report</h2><div id="report" class="muted">Your report shows here when a call ends.</div></div>
+    <div class="card"><div class="row callpick"><label class="inline">Call<select id="callPick"></select></label><span id="callMeta" class="muted small"></span></div>
+      <h2>Report</h2><div id="report" class="muted">Your report shows here when a call ends.</div>
+      <details id="callTranscriptBox" hidden><summary>Full transcript</summary><pre id="callTranscript" class="transcriptpre"></pre></details></div>
   </section>
 
 <dialog id="consent">

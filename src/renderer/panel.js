@@ -117,7 +117,7 @@ const PAGES = {
   stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
   learned: { title: 'What I learned' },
   live: { title: 'Live call' },
-  report: { title: 'Last call report' },
+  report: { title: 'Call reports' },
   facts: { title: 'My facts' },
   voice: { title: 'My voice' },
   library: { title: 'My Claude chats' },
@@ -142,6 +142,7 @@ function showTab(name) {
   if (pg.sub && window.IV) window.IV.sub(pg.sub);
   if (name === 'interviews' && window.IV) window.IV.reload();
   if (name === 'home') refreshHome();
+  if (name === 'report' && !reportLoading) showCalls($('callPick').value);
   if (name === 'settings' && !window.codexChecked) { window.codexChecked = true; api.codexStatus().then((r) => showCodex(r)).catch(() => {}); }
 }
 
@@ -414,10 +415,26 @@ api.onStatus((st) => {
   }
 });
 
+// ---------- call reports: the newest call shows first; pick any earlier call from the list ----------
+var reportLoading = false; // var: showTab may run before this line
+async function showCalls(pick) {
+  const list = await api.callsList();
+  const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  $('callPick').innerHTML = list.length ? list.map((c, i) => `<option value="${esc(c.id)}">${esc(when(c.startedAt))}${i === 0 ? ' (latest)' : ''}</option>`).join('') : '<option value="">No calls yet</option>';
+  if (!list.length) { $('report').textContent = 'Your report shows here when a call ends.'; $('callMeta').textContent = ''; $('callTranscriptBox').hidden = true; return; }
+  $('callPick').value = pick && list.some((c) => c.id === pick) ? pick : list[0].id;
+  showCall($('callPick').value);
+}
+async function showCall(id) {
+  const c = await api.callGet(id); if (!c) return;
+  $('report').textContent = c.report || 'No report for this call. Turn on "After-call report" in Settings to get one next time.';
+  $('callMeta').textContent = `${String(c.transcript).split(/\s+/).filter(Boolean).length.toLocaleString()} words`;
+  $('callTranscript').textContent = c.transcript || ''; $('callTranscriptBox').hidden = !c.transcript;
+}
+$('callPick').addEventListener('change', () => showCall($('callPick').value));
 api.onReport((r) => {
-  if (r.loading) { $('report').textContent = 'Writing your report...'; showTab('report'); return; }
-  $('report').textContent = `${r.text || 'Report is turned off.'}\n\nSaved to ${r.file}`;
-  showTab('report');
+  if (r.loading) { reportLoading = true; showTab('report'); $('report').textContent = 'Writing your report...'; return; }
+  reportLoading = false; showTab('report'); showCalls(r.file ? r.file.split(/[\\/]/).pop() : '');
 });
 
 api.onSettings((s) => { fill(s); refreshHome(); });

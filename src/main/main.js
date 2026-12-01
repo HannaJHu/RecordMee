@@ -702,6 +702,21 @@ function setupIPC() {
     settings = store.saveSettings({ arenaWins: wins }); both('settings', settings); return settings;
   });
   ipcMain.handle('spending:summary', () => spending.summary());
+  // Call reports: every saved call, newest first, and one call in full.
+  const callsDir = () => path.join(app.getPath('userData'), 'calls');
+  ipcMain.handle('calls:list', () => {
+    let names = []; try { names = fs.readdirSync(callsDir()).filter((f) => f.endsWith('.json')); } catch { return []; }
+    return names.sort().reverse().slice(0, 200).map((f) => {
+      try {
+        const r = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8'));
+        return { id: f, startedAt: r.startedAt, mode: r.mode || '', hasReport: Boolean(r.report), words: String(r.transcript || '').split(/\s+/).filter(Boolean).length };
+      } catch { return null; }
+    }).filter(Boolean);
+  });
+  ipcMain.handle('calls:get', (_e, id) => {
+    const f = path.join(callsDir(), path.basename(String(id || '')));
+    try { const r = JSON.parse(fs.readFileSync(f, 'utf8')); return { id: path.basename(f), startedAt: r.startedAt, mode: r.mode, report: r.report || '', transcript: r.transcript || '', stats: r.stats || null, file: f }; } catch { return null; }
+  });
   ipcMain.handle('knowledge:list', () => filesList());
   ipcMain.handle('knowledge:add', async () => {
     const r = await dialog.showOpenDialog(panel, { properties: ['openFile', 'multiSelections'],

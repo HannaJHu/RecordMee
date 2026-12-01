@@ -558,3 +558,7 @@ body.incall .callctl:not(.gone) { display: inline-flex !important; }
 /* Live call stands out in the sidebar */
 #sidenav button[data-tab="live"] { font-weight: 600; }
 #sidenav button[data-tab="live"] .ico { color: var(--warn); }
+/* Call reports */
+.callpick { align-items: center; gap: 12px; margin-bottom: 6px; }
+.transcriptpre { white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.5; max-height: 420px; overflow: auto; }
+#report { white-space: pre-wrap; }
