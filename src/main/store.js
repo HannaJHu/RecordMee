@@ -10,6 +10,7 @@ const DEFAULTS = {
   settingsVersion: 5,
   mode: 'interview-practice', // 'interview-practice' | 'sales'
   sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
+  aiPlan: '',                // money-saving switch: 'cheapest', 'balanced', 'best', or '' (picked by hand)
   hideHeadline: true,        // true: captions jump right into the answer, no one-line summary first
   alwaysAnswer: true,         // hands-free: answer by itself when they ask a question
   expandPoints: true,         // small hint with your next point when you pause mid-answer

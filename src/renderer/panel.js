@@ -134,7 +134,7 @@ function showTab(name) {
   const pg = PAGES[name]; const sec = pg.sec || name; page = name;
   document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === (pg.group || name)));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
-  if (name === 'settings' && window.showSpending) window.showSpending(); // fresh numbers each time
+  if (name === 'settings' && window.showSpending) { window.showSpending(); showPlans(); } // fresh numbers each time
   // The call controls in the top bar show on Home, Live call and Call reports (and on every page during a call).
   document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
   $('pageTitle').textContent = pg.title;
@@ -224,7 +224,23 @@ document.querySelectorAll('#techTopics input').forEach((c) => c.addEventListener
 const save = (patch) => api.saveSettings(patch).then(fill);
 
 CHECKS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).checked })));
-SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value }).then(() => { if (k === 'sttEngine') refreshKeys(); })));
+SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value, ...(/Model$/.test(k) ? { aiPlan: '' } : {}) }).then(() => { if (k === 'sttEngine') refreshKeys(); if (/Model$/.test(k)) showPlans(); })));
+// ---------- money-saving switch ----------
+const PLAN_TEXT = { cheapest: 'Free AIs first (Groq, then Gemini).', balanced: 'Claude Haiku: fast, careful, very cheap.', best: 'Claude Sonnet: the most natural answers.' };
+const perAnswerText = (usd) => (usd <= 0 ? 'free' : usd < 0.001 ? 'under 0.1 cent per answer' : `about ${(usd * 100).toFixed(usd < 0.01 ? 2 : 1)} cents per answer`);
+async function showPlans() {
+  const { plans, chosen } = await api.aiPlans();
+  document.querySelectorAll('#aiPlan button').forEach((b) => b.classList.toggle('on', b.dataset.plan === chosen));
+  const p = plans[chosen];
+  $('aiPlanNote').textContent = chosen && p && p.smart
+    ? `${PLAN_TEXT[chosen]} Answers from ${p.smartName.replace(/\s*\(.*\)$/, '').split(',')[0]}, ${perAnswerText(p.usd)}. If it runs out of credit, the backup AI answers instead.`
+    : `Pick one and the app chooses the AIs for you. Save money is ${perAnswerText(plans.cheapest.usd)}, Balanced ${perAnswerText(plans.balanced.usd)}, Best answers ${perAnswerText(plans.best.usd)}.`;
+}
+document.querySelectorAll('#aiPlan button').forEach((b) => b.addEventListener('click', async () => {
+  const r = await api.setAiPlan(b.dataset.plan);
+  if (!r.ok) { warn(r.error, 'settings'); return; }
+  showPlans();
+}));
 $('triggerMouseButton').addEventListener('change', () => save({ triggerMouseButton: Number($('triggerMouseButton').value) }));
 $('liveAuto').addEventListener('change', () => save({ alwaysAnswer: $('liveAuto').checked }));
 $('liveHideHead').addEventListener('change', () => save({ hideHeadline: $('liveHideHead').checked }));

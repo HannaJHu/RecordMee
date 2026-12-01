@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('rm', {
   hideOverlay: () => ipcRenderer.send('overlay:hide'),
   overlayRects: (r) => ipcRenderer.send('overlay:rects', r),
   spending: () => ipcRenderer.invoke('spending:summary'),
+  aiPlans: () => ipcRenderer.invoke('ai:plans'),
+  setAiPlan: (plan) => ipcRenderer.invoke('ai:plan', plan),
   callsList: () => ipcRenderer.invoke('calls:list'),
   callGet: (id) => ipcRenderer.invoke('calls:get', id),
   listKnowledge: () => ipcRenderer.invoke('knowledge:list'),

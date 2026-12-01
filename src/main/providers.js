@@ -89,8 +89,19 @@ const providerOf = (model) => {
   return 'groq';
 };
 
+// A model that isn't in the price list gets its family's price, so the money tracker never shows $0 by mistake.
+// Groq and Codex are free.
+function priceOf(model) {
+  if (PRICES[model]) return PRICES[model];
+  const m = String(model || '').toLowerCase(); const p = providerOf(model);
+  if (p === 'groq' || p === 'codex') return [0, 0];
+  if (p === 'gemini') return /lite/.test(m) ? [0.10, 0.40] : /pro/.test(m) ? [1.25, 10] : [0.30, 2.50];
+  if (p === 'claude') return /haiku/.test(m) ? PRICES['claude-haiku-5-5'] : /opus/.test(m) ? PRICES['claude-opus-5-5'] : PRICES['claude-sonnet-5-5'];
+  if (p === 'openai') return /nano/.test(m) ? PRICES['gpt-5-nano'] : PRICES['gpt-5-mini'];
+  return [0, 0];
+}
 function cost(model, inTok = 0, outTok = 0, cachedTok = 0) {
-  const [i, o] = PRICES[model] || [0, 0];
+  const [i, o] = priceOf(model);
   return ((inTok - cachedTok) * i + cachedTok * i * 0.1 + outTok * o) / 1e6;
 }
 
@@ -322,4 +333,4 @@ async function readImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png
   throw new Error(errors.length ? `Couldn't read the screenshot. ${errors[0].slice(0, 200)}` : 'Reading a screenshot needs a Claude, Gemini or ChatGPT key, or Codex. Add one in Settings.');
 }
 
-module.exports = { readImage, stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };
+module.exports = { priceOf, readImage, stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };

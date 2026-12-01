@@ -161,3 +161,14 @@ test('a screenshot is read into text by the first AI with a key (fake Gemini)', 
   await assert.rejects(readImage({ keys: {}, bytes: new Uint8Array([1]), mime: 'image/png' }), /needs a Claude, Gemini or ChatGPT key/);
   delete process.env.GEMINI_BASE_URL; server.close();
 });
+
+test('every model has a price, so the money tracker never shows $0 by mistake (free ones stay free)', () => {
+  const { priceOf, cost } = require('../src/main/providers');
+  assert.deepEqual(priceOf('gemini-3.8-flash'), [0.30, 2.50]);
+  assert.deepEqual(priceOf('gemini-3-flash-lite-preview'), [0.10, 0.40]);
+  assert.deepEqual(priceOf('gemini-3-pro'), [1.25, 10]);
+  assert.deepEqual(priceOf('claude-sonnet-6'), priceOf('claude-sonnet-5-5'));
+  assert.deepEqual(priceOf('openai/gpt-oss-120b'), [0, 0]); // Groq, free
+  assert.deepEqual(priceOf('codex'), [0, 0]);
+  assert.ok(cost('gemini-3.8-flash', 1000, 100) > 0);
+});

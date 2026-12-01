@@ -588,3 +588,6 @@ body.incall .callctl:not(.gone) { display: inline-flex !important; }
 /* Question cards: the question keeps room; the buttons move below it when space is tight */
 .qrow { flex-wrap: wrap; }
 .qrow > .grow { min-width: 280px; }
+/* Money-saving switch: three equal buttons on one line */
+#aiPlan { display: flex; width: 100%; }
+#aiPlan button { flex: 1; white-space: nowrap; padding-left: 6px; padding-right: 6px; }

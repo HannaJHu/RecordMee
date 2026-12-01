@@ -517,6 +517,33 @@ function setupIPC() {
     return out;
   };
   const writerName = (m) => providers.label(m).replace(/\s*\(.*\)$/, '');
+  // Money-saving switch: pick the AIs for live answers by how you want to spend.
+  //   cheapest: free AIs first (Groq, then Gemini).  balanced: Claude Haiku.  best: Claude Sonnet.
+  // Whatever runs out of credit, the backup AI answers instead.
+  const planModels = (plan) => {
+    const keys = aiKeys(); const cat = liveCatalog(); const has = (p) => Boolean(keys[p] && cat[p]);
+    const free = [has('groq') && cat.groq.models[0], has('gemini') && cat.gemini.models[0]].filter(Boolean);
+    const haiku = has('claude') && 'claude-haiku-5-5'; const sonnet = has('claude') && 'claude-sonnet-5-5'; const gpt = has('openai') && cat.openai.models[0];
+    const pick = (...l) => l.find(Boolean) || '';
+    const smart = plan === 'cheapest' ? pick(free[0], haiku, gpt) : plan === 'balanced' ? pick(haiku, gpt, free[0]) : pick(sonnet, gpt, haiku, free[0]);
+    const fast = plan === 'cheapest' ? pick(free[0], haiku, gpt) : pick(haiku, free[0], gpt);
+    const backup = pick(...[...free, haiku, gpt].filter((m) => m && m !== smart));
+    return { smart, fast, backup };
+  };
+  // About how much one live answer costs with a model (most of the prompt is cached after the first answer).
+  const perAnswer = (m) => providers.cost(m, 6000, 350, 5000);
+  const planInfo = () => Object.fromEntries(['cheapest', 'balanced', 'best'].map((p) => {
+    const m = planModels(p); const usd = m.smart ? perAnswer(m.smart) + (settings.hideHeadline ? 0 : perAnswer(m.fast)) : 0;
+    return [p, { ...m, smartName: m.smart ? providers.label(m.smart) : '', usd }];
+  }));
+  ipcMain.handle('ai:plans', () => ({ plans: planInfo(), chosen: settings.aiPlan || '' }));
+  ipcMain.handle('ai:plan', (_e, plan) => {
+    if (!['cheapest', 'balanced', 'best'].includes(plan)) return { ok: false, error: 'Unknown choice.' };
+    const m = planModels(plan);
+    if (!m.smart) return { ok: false, error: 'Add an AI key in Settings first (Groq and Gemini are free).' };
+    settings = store.saveSettings({ aiPlan: plan, smartModel: m.smart, fastModel: m.fast || m.smart, backupModel: m.backup || '' }); both('settings', settings);
+    return { ok: true, settings, plans: planInfo() };
+  });
   ipcMain.handle('iv:writers', () => ({ list: writers(), chosen: settings.sampleWriter || '' }));
   ipcMain.handle('codex:status', async () => {
     const found = codexFound(true);

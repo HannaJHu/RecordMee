@@ -416,6 +416,9 @@
         <label class="check"><input type="checkbox" id="alwaysAnswer"> Answer by itself when they ask a question</label>
         <label class="check"><input type="checkbox" id="coachLive"> Live coach nudges (at most 1 every 2 minutes)</label>
         <label class="check"><input type="checkbox" id="coachReport"> After-call report</label>
+        <label>How to spend on live answers</label>
+        <div class="seg" id="aiPlan"><button data-plan="cheapest">Save money</button><button data-plan="balanced">Balanced</button><button data-plan="best">Best answers</button></div>
+        <p id="aiPlanNote" class="muted small">Pick one and the app chooses the AIs for you. If one runs out of credit, the backup AI answers instead.</p>
         <label>Which AI writes your answers<select id="smartModel" class="modelpick"></select></label>
         <details><summary>More AI choices</summary>
           <label>AI for the quick first line<select id="fastModel" class="modelpick"></select></label>
