@@ -697,8 +697,8 @@ canvas.confetti { position: fixed; inset: 0; z-index: 10000; pointer-events: non
 .ivbadge { font-style: normal; font-weight: 600; font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: rgba(124,92,255,.12); color: #5B45C9; margin-left: 6px; white-space: nowrap; vertical-align: middle; }
 .ivbadge.offer { background: var(--good-soft); color: var(--good); }
 .ivbadge.closed { background: var(--line); color: var(--muted); }
-.ivcard.isdone { opacity: .55; filter: grayscale(.4); }
-.ivcard.isdone:hover { opacity: .85; }
+.ivcard.isdone > .ringwrap, .ivcard.isdone > .grow, .ivcard.isdone .ivcardbtns > :not(.doneBtn) { opacity: .55; filter: grayscale(.4); }
+.ivcard.isdone:hover > .ringwrap, .ivcard.isdone:hover > .grow, .ivcard.isdone:hover .ivcardbtns > :not(.doneBtn) { opacity: .85; }
 
 /* Add-ons: Before you join card */
 .card.brief { border-left: 3px solid var(--accent); }
@@ -810,3 +810,24 @@ body[data-group="home"]:not(.incall) .topbar .callctl { display: none; }
 /* Recap and Shorter only during a call, and the top bar may wrap on small screens */
 body:not(.incall) #recapBtn, body:not(.incall) #shorterBtn { display: none !important; }
 .topbar { flex-wrap: wrap; row-gap: 8px; }
+
+/* My interviews: the title opens the interview */
+.ivlink { all: unset; cursor: pointer; border-radius: 6px; padding: 1px 4px; margin-left: -4px; color: var(--text); }
+.ivlink b { font-weight: 700; }
+.ivlink .arrow { display: inline-block; margin-left: 6px; color: var(--accent); opacity: 0; transform: translateX(-4px); transition: opacity .15s, transform .15s; }
+.ivlink:hover, .ivlink:focus-visible { color: var(--accent); background: var(--accent-soft); text-decoration: underline; text-underline-offset: 3px; }
+.ivlink:hover .arrow, .ivlink:focus-visible .arrow { opacity: 1; transform: none; }
+.ivlink:active { background: var(--accent); color: #fff; }
+.doneBtn.isdone { background: #e3f6ea; border-color: #9fd9b4; color: #1f7a45; font-weight: 600; }
+.doneBtn.isdone:hover { background: #d3f0de; }
+[data-theme="dark"] .doneBtn.isdone { background: #1d3a2b; border-color: #2f6a48; color: #8fe0b0; }
+.ringwrap { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-right: 14px; align-self: center; flex: none; width: 64px; }
+.ivcard .ringwrap .ring { margin: 0; }
+.ringlbl { font-size: 10.5px; line-height: 1.15; color: var(--muted); text-align: center; }
+/* Interview page: back to My interviews, then recent interviews */
+.ivback { margin-right: 6px; }
+.ivrecent { margin: 0 2px 0 6px; }
+#ivList { align-items: center; }
+/* Call reports use the whole page: two columns of calls on wide screens */
+#callListView { max-width: none; }
+#callCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 4px 20px; }

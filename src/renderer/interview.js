@@ -30,10 +30,13 @@
     // Practice your current interview, unless you picked another set yourself.
     if (!psetChosen || !setObj(pset)) pset = ST.activeInterview || (ST.interviews[0] || {}).id || 'tech';
     if (!$('ivStage').options.length) $('ivStage').innerHTML = Object.entries(ST.stages).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''); // once, so Edit details keeps your pick
-    $('ivList').innerHTML = ST.interviews.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</button>`).join('')
-      + (ST.interviews.length ? '<button class="ivchip" data-iv="">+ New interview</button>' : '');
+    // Back to My interviews, then your most recent open interviews to jump between.
+    const open = ST.interviews.filter((x) => !['done', 'rejected', 'offer'].includes(x.status));
+    const recent = [...open.filter((x) => x.id === ST.activeInterview), ...open.filter((x) => x.id !== ST.activeInterview)].slice(0, 4);
+    $('ivList').innerHTML = ST.interviews.length ? `<button class="ghost small ivback" data-back="1">← My interviews</button>${recent.length ? '<span class="muted small ivrecent">Recent</span>' : ''}`
+      + recent.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</button>`).join('') : '';
+    $('ivList').querySelector('[data-back]')?.addEventListener('click', () => { if (formOnList()) cancelNew(); window.RM.showTab('interviews'); });
     $('ivList').querySelectorAll('[data-iv]').forEach((b) => b.addEventListener('click', async () => {
-      if (!b.dataset.iv) { startNew(); return; }
       editing = false; $('ivCreate').textContent = 'Create interview';
       pset = b.dataset.iv; psetChosen = false; render(await api.iv.setActive(b.dataset.iv));
     }));
@@ -552,14 +555,14 @@
       const p = ST.progress[x.id] || {};
       const roundNo = (x.rounds || []).filter((r) => r.outcome === 'next').length + 1;
       const badge = x.status === 'offer' ? '<i class="ivbadge offer">Offer 🎉</i>' : x.status === 'rejected' ? '<i class="ivbadge closed">Didn\'t move on</i>' : x.status === 'done' ? '<i class="ivbadge closed">Done</i>' : `<i class="ivbadge">Round ${roundNo} · ${esc(ST.stages[x.stage] || x.stage)}</i>`;
-      const ready = p.questions ? Math.round(100 * (0.65 * (p.kept || 0) + 0.35 * (p.practiced || 0)) / p.questions) : 0;
-      const ring = `<div class="ring" title="Ready: answers kept count most, practiced questions count too"><svg viewBox="0 0 36 36" width="46" height="46"><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--line)" stroke-width="3.5"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${(ready * 0.974).toFixed(1)} 100" transform="rotate(-90 18 18)" ${ready ? '' : 'hidden'}/></svg><b>${ready}%</b></div>`;
+      const ready = p.questions ? Math.round(100 * (p.kept || 0) / p.questions) : 0;
+      const ring = `<div class="ringwrap" title="${ready}% of questions have an answer you kept"><div class="ring"><svg viewBox="0 0 36 36" width="46" height="46"><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--line)" stroke-width="3.5"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${(ready * 0.974).toFixed(1)} 100" transform="rotate(-90 18 18)" ${ready ? '' : 'hidden'}/></svg><b>${ready}%</b></div><span class="ringlbl">answers ready</span></div>`;
       return `<div class="ivcard ${x.status === 'done' || x.status === 'rejected' ? 'isdone' : ''}">${ring}<div class="grow">
-          <div class="t">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}<b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''} ${badge}</div>
+          <div class="t">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}<button class="ivlink" data-openq="${x.id}" title="Open this interview"><b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''}<span class="arrow" aria-hidden="true">→</span></button> ${badge}</div>
           <div class="muted small">${esc(whenText(x.when))} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
           <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
             <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to Google Calendar</button></div></div>
-        <div class="ivcardbtns"><button class="primary" data-join="${x.id}">Join call</button><button class="ghost" data-openq="${x.id}">Open</button><button class="ghost" data-openp="${x.id}">Practice</button><button class="ghost" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Turn into PDF</button>${x.status === 'offer' || x.status === 'rejected' ? '' : `<button class="ghost doneBtn" data-done="${x.id}">${x.status === 'done' ? 'Reopen' : 'Mark as done'}</button>`}</div></div>`;
+        <div class="ivcardbtns"><button class="primary" data-join="${x.id}">Join call</button><button class="ghost" data-openp="${x.id}">Practice</button><button class="ghost" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Turn into PDF</button>${x.status === 'offer' || x.status === 'rejected' ? '' : `<button class="ghost doneBtn ${x.status === 'done' ? 'isdone' : ''}" data-done="${x.id}" title="${x.status === 'done' ? 'Click to open it again' : 'Move it to the bottom as finished'}">${x.status === 'done' ? '✓ Done' : 'Mark as done'}</button>`}</div></div>`;
     }).join('') : `<p class="muted">${ST.interviews.length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
     const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
     $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));
@@ -601,14 +604,26 @@
     $('liveNotes').innerHTML = parts.length ? `<p class="muted small">From ${esc(L.company)}</p>${parts.join('')}` : '';
   }
   $('liveIv').addEventListener('change', async () => { render(await api.iv.setLive($('liveIv').value)); });
-  $('ivNewFromList').addEventListener('click', () => { go('questions'); startNew(); });
+  $('ivNewFromList').addEventListener('click', () => window.IV.startNew());
 
   // ---------- new interview ----------
   function clearForm() { ['ivCompany', 'ivRole', 'ivPosting', 'ivInterviewer', 'ivWhen'].forEach((k) => { $(k).value = ''; }); }
+  // The new-interview form opens on My interviews (or on this page when you have no interviews yet).
+  const formOnList = () => $('ivNew').parentElement === $('ivNewSlot');
+  function placeForm(onList) {
+    const home = onList ? $('ivNewSlot') : $('ivSetup');
+    if ($('ivNew').parentElement !== home) home.insertBefore($('ivNew'), home.firstChild);
+    $('ivCancel').hidden = !onList && !($('ivCreate').textContent === 'Save details');
+  }
   function startNew() {
     editing = true; clearForm(); $('ivCreate').textContent = 'Create interview';
+    const onList = Boolean(ST && ST.interviews.length);
+    placeForm(onList); $('ivNew').hidden = false;
+    if (onList) window.RM.showTab('interviews'); else go('questions');
     if (ST) render(); $('ivCompany').focus(); window.refreshAttach && window.refreshAttach('posting');
   }
+  function cancelNew() { editing = false; $('ivCreate').textContent = 'Create interview'; placeForm(false); render(); }
+  $('ivCancel').addEventListener('click', cancelNew);
   document.querySelectorAll('#ivSubnav button').forEach((b) => b.addEventListener('click', () => sub(b.dataset.sub)));
   $('ivCreate').addEventListener('click', async () => {
     const company = $('ivCompany').value.trim(); if (!company) { $('ivCompany').focus(); return; }
@@ -616,7 +631,9 @@
     const isEdit = $('ivCreate').textContent === 'Save details' && iv();
     if (isEdit) data.id = iv().id;
     editing = false; $('ivCreate').textContent = 'Create interview';
+    const wasOnList = formOnList(); placeForm(false);
     const st = await api.iv.save(data); pset = st.activeInterview; psetChosen = false; render(st);
+    if (wasOnList) go('questions'); // open the interview you just made
     window.refreshAttach && window.refreshAttach('posting');
     if (!isEdit) $('ivGuess').click(); // start with likely questions right away, so practice can begin
   });
@@ -627,7 +644,7 @@
     const cur = iv(); editing = true;
     $('ivCompany').value = cur.company; $('ivStage').value = cur.stage; $('ivRole').value = cur.role || '';
     $('ivPosting').value = cur.posting || ''; $('ivInterviewer').value = cur.interviewer || ''; $('ivWhen').value = cur.when || '';
-    $('ivCreate').textContent = 'Save details'; render(); window.refreshAttach && window.refreshAttach('posting');
+    $('ivCreate').textContent = 'Save details'; placeForm(false); $('ivCancel').hidden = false; render(); window.refreshAttach && window.refreshAttach('posting');
   });
 
   // Used by the sidebar and the Home screen.
@@ -637,6 +654,8 @@
     postingId: () => ($('ivCreate').textContent === 'Save details' && iv() ? iv().id : ''),
     joinCall: (id) => joinCall(id),
     reload: async (ivId) => { const st = await api.iv.state(); if (ivId) { pset = ivId; psetChosen = false; } render(st); },
+    // Leaving for another interview page cancels a half-made new interview, so pages never get stuck on the empty form.
+    leaveNew: () => { if (editing && formOnList()) cancelNew(); else if (editing && $('ivCreate').textContent === 'Save details') cancelNew(); },
     startNew: () => { if (!ST) { api.iv.state().then((st) => { ST = st; startNew(); }); return; } startNew(); },
   };
   sub('practice');

@@ -97,6 +97,7 @@
   </section>
 
   <section id="tab-interviews" class="tab">
+    <div id="ivNewSlot"></div>
     <div class="card">
       <div class="row ivlisthead"><input id="ivSearch" type="search" placeholder="Search by company, role or notes"><button id="ivNewFromList" class="primary">+ New interview</button></div>
       <p class="muted small">Each interview keeps its own questions, answers and notes. Set a date to add it to your calendar. <span id="ivTally"></span></p>
@@ -113,6 +114,7 @@
         <label>Company<input id="ivCompany" placeholder="SpaceX"></label>
         <label>Which interview<select id="ivStage"></select></label>
         <button id="ivCreate" class="primary big">Create interview</button>
+        <button id="ivCancel" class="ghost" hidden>Cancel</button>
       </div>
       <details><summary>More details (optional, makes questions fit better)</summary>
         <label>Date and time<input id="ivWhen" type="datetime-local"></label>

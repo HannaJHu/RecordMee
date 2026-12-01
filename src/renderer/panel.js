@@ -176,6 +176,7 @@ document.querySelectorAll('#sidenav button').forEach((b) => b.addEventListener('
 function showTab(name) {
   name = ALIAS[name] || name; if (!PAGES[name]) name = 'home';
   const pg = PAGES[name]; const sec = pg.sec || name; page = name;
+  if (sec === 'interview' && window.IV && window.IV.leaveNew) window.IV.leaveNew();
   if ((sec === 'home' || sec === 'live') && S && S.addonBrief) renderBrief();
   document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === (pg.group || name)));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
@@ -1017,7 +1018,7 @@ async function refreshHomeExtras() {
 document.querySelectorAll('#upSeg button').forEach((b) => b.addEventListener('click', () => {
   upMode = b.dataset.up; document.querySelectorAll('#upSeg button').forEach((x) => x.classList.toggle('on', x === b)); refreshHomeExtras();
 }));
-$('homeNewIv').addEventListener('click', () => { showTab('questions'); window.IV && window.IV.startNew(); });
+$('homeNewIv').addEventListener('click', () => { window.IV && window.IV.startNew(); });
 try { if (localStorage.getItem('rmTipHidden') === '1') $('homeTip').hidden = true; } catch { /* ignore */ }
 $('tipClose').addEventListener('click', () => { $('homeTip').hidden = true; try { localStorage.setItem('rmTipHidden', '1'); } catch { /* ignore */ } });
 $('themeBtn').addEventListener('click', () => save({ theme: (S && S.theme === 'dark') ? 'light' : 'dark' }));
