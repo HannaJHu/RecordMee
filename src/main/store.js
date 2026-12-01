@@ -7,7 +7,7 @@ const { app, safeStorage } = require('electron');
 const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/plain', '.json': 'text/plain', '.kicad_pcb': 'text/plain', '.kicad_sch': 'text/plain' };
 
 const DEFAULTS = {
-  settingsVersion: 3,
+  settingsVersion: 4,
   mode: 'interview-practice', // 'interview-practice' | 'sales'
   sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
   alwaysAnswer: true,         // hands-free: answer by itself when they ask a question
@@ -38,7 +38,7 @@ const DEFAULTS = {
   setupDone: false,                // the setup guide was finished or skipped
   triggerRightCtrl: true,     // tap Right Ctrl alone (needs uiohook-napi)
   triggerMouseButton: 0,      // 0 = off, 4 or 5 = mouse side button, 3 = middle
-  triggerAccelerator: '',     // optional extra key, e.g. 'F9' or 'Scroll Lock'
+  triggerAccelerator: 'Ctrl+Shift+Space', // second answer key (many laptops have no Right Ctrl)
   panicAccelerator: 'Ctrl+Shift+H', // hide/show overlay
   hideFromShare: true,
   showButton: true,
@@ -84,6 +84,8 @@ function getSettings() {
   if (!saved.settingsVersion) { delete saved.model; delete saved.answerLength; saved.sttEngine = 'deepgram'; saved.settingsVersion = 2; }
   // 0.5: she asked for hands-free mode, so it is switched on once. She can turn it off on the Live call page.
   if (saved.settingsVersion < 3) { saved.alwaysAnswer = true; saved.expandPoints = true; saved.settingsVersion = 3; }
+  // Many laptops have no Right Ctrl key. Give everyone a second answer key, unless they already picked one.
+  if (saved.settingsVersion < 4) { if (!saved.triggerAccelerator) saved.triggerAccelerator = 'Ctrl+Shift+Space'; saved.settingsVersion = 4; }
   return { ...DEFAULTS, ...saved, overlay: { ...DEFAULTS.overlay, ...(saved.overlay || {}) } };
 }
 

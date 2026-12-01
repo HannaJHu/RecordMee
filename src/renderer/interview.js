@@ -444,9 +444,8 @@
           <div class="t">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}<b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''}</div>
           <div class="muted small">${esc(whenText(x.when))} · ${esc(ST.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
           <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
-            <button class="ghost" data-cal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to my calendar</button>
-            <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Google Calendar</button></div></div>
-        <div class="ivcardbtns"><button class="primary" data-openq="${x.id}">Open</button><button class="ghost" data-openp="${x.id}">Practice</button></div></div>`;
+            <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to Google Calendar</button></div></div>
+        <div class="ivcardbtns"><button class="primary" data-join="${x.id}">Join call</button><button class="ghost" data-openq="${x.id}">Open</button><button class="ghost" data-openp="${x.id}">Practice</button></div></div>`;
     }).join('') : `<p class="muted">${ST.interviews.length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
     const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
     $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));
@@ -455,10 +454,15 @@
       const st = await api.iv.save({ id: el.dataset.when, when: el.value }); render(st);
     }));
     const cal = (b, kind) => b.addEventListener('click', async () => { const r = await api.iv.calendar(b.dataset[kind === 'google' ? 'gcal' : 'cal'], kind); if (!r.ok) warn(r.error); });
-    $('ivCards').querySelectorAll('[data-cal]').forEach((b) => cal(b, 'file'));
+    $('ivCards').querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => joinCall(b.dataset.join)));
     $('ivCards').querySelectorAll('[data-gcal]').forEach((b) => cal(b, 'google'));
   }
   $('ivSearch').addEventListener('input', renderCards);
+  // Join call: this interview's answers come first, then the call starts (one click, plus the consent check).
+  async function joinCall(id) {
+    render(await api.iv.setLive(id)); go('live');
+    if (!document.body.classList.contains('incall')) $('callBtn').click();
+  }
   // Live call page: pick the interview this call is for (same as "This call is happening now").
   function renderLivePick() {
     const live = ST.liveInterview || '';
@@ -498,6 +502,7 @@
     sub,
     // Which interview the Relevant notes box belongs to: the one you're editing, or '' for a new one.
     postingId: () => ($('ivCreate').textContent === 'Save details' && iv() ? iv().id : ''),
+    joinCall: (id) => joinCall(id),
     reload: async (ivId) => { const st = await api.iv.state(); if (ivId) { pset = ivId; psetChosen = false; } render(st); },
     startNew: () => { if (!ST) { api.iv.state().then((st) => { ST = st; startNew(); }); return; } startNew(); },
   };

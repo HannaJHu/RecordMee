@@ -552,3 +552,9 @@ select.writerpick { width: auto; max-width: 260px; }
 .ivcardtools { flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .ivcardtools input { width: auto; }
 .ivcardbtns { display: flex; flex-direction: column; gap: 6px; }
+
+/* During a call the call controls stay on every page */
+body.incall .callctl:not(.gone) { display: inline-flex !important; }
+/* Live call stands out in the sidebar */
+#sidenav button[data-tab="live"] { font-weight: 600; }
+#sidenav button[data-tab="live"] .ico { color: var(--warn); }

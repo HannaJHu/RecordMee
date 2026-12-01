@@ -79,7 +79,7 @@ function setupLoopback() {
 
 function setupTriggers() {
   triggers.setup(settings, {
-    onTrigger: () => askAnswer('manual'),
+    onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
     onPanic: () => { if (!overlay) return; overlay.isVisible() ? overlay.hide() : overlay.showInactive(); },
     onStatus: (notes) => send(panel, 'status', { triggers: notes, hasHook: triggers.hasHook() }),
   });
@@ -296,14 +296,19 @@ async function askAnswer(source) {
   if (needed.length) { both('answer', { state: 'error', text: needed[0] === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
-  if (source !== 'auto') { call.flushing = true; try { call.turns.flush('them'); } finally { call.flushing = false; } }
-  const heard = call.turns.lastThem()?.text || '';
+  if (source !== 'auto') { call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; } }
+  let heard = call.turns.lastThem()?.text || '';
   const transcript = call.turns.recent(150);
   // Your kept answers that are close to this question come first, so the AI can reuse your words.
   const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...findNotes()];
 
   // Your kept cue card for this question, if you prepared one in the Interview tab. Shows instantly, no AI call.
-  const prepared = interviews && interviews.matchAnswer(heard);
+  let prepared = interviews && interviews.matchAnswer(heard);
+  // Their voice can land in your mic (laptop speakers, or their sound wasn't captured), so it shows as yours.
+  // When you tap, also try the latest lines from either side, newest first.
+  if (!prepared && interviews && source !== 'auto') {
+    for (const t of call.turns.transcript.slice(-4).reverse()) { prepared = interviews.matchAnswer(t.text); if (prepared) { heard = t.text; break; } }
+  }
   if (prepared) {
     const a = prepared.answer;
     call.answering?.abort(); call.answering = null;
