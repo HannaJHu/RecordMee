@@ -245,3 +245,126 @@ aside > .ghost.small { padding: 4px 10px; }
 .learned input { flex: 1; }
 .learnednote { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: 14px; }
 body[data-group="voice"] .callctl.meter { display: inline-flex; }
+.points { margin-top: 12px; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--accent-soft); }
+.points ol { margin: 0; padding-left: 20px; }
+.points li { margin: 4px 0; font-weight: 500; }
+.scores { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.score { flex: 1; min-width: 92px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--card); }
+.score b { font: 600 22px var(--serif); display: block; } .score b i { font: 400 12px var(--sans, inherit); color: var(--muted); font-style: normal; }
+.score span { font-size: 12px; color: var(--muted); }
+.score.s1, .score.s2 { border-color: #f2c6cf; } .score.s4, .score.s5 { border-color: var(--mark); }
+.bestline { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.bestline:last-child { border-bottom: 0; }
+
+/* ===================== 0.5.7 look =====================
+   From the design review: a serif display face on a plain sans body, one dusty purple, hairline borders,
+   tiny shadows, colored icon tiles in the sidebar only, a photo-style banner, subtle grain, real app logos. */
+:root {
+  --bg: #F7F6FB; --side: #F1EFF8; --card: #FFFFFF; --surface-2: #F1EFF8;
+  --text: #1F1B2E; --ink-2: #4A4560; --muted: #6E6987;
+  --line: #E6E2F0; --line-strong: #D6D0E6;
+  --accent: #6B4FB8; --accent-soft: #ECE6FB; --accent-hover: #5A40A3;
+  --sky: #2F8FD8; --sky-soft: #E3F1FC; --ice: #CFE6F7; --lilac: #E4DAF8; --mark: #D7EAF9;
+  --radius: 14px; --radius-sm: 10px; --radius-xs: 6px;
+  --shadow: 0 1px 2px rgba(31, 27, 46, .04);
+  --raised: 0 8px 24px -12px rgba(31, 27, 46, .18);
+  --hi: inset 0 1px 0 rgba(255, 255, 255, .7);
+  --serif: "Sitka Banner", "Sitka Heading", Constantia, Georgia, serif;
+  --num: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif;
+}
+:root[data-theme="dark"] {
+  --bg: #14121B; --side: #110F18; --card: #1C1926; --surface-2: #24202F;
+  --text: #EFEBF8; --ink-2: #C6C0D9; --muted: #9B95B2;
+  --line: #2E2A3C; --line-strong: #3D3850;
+  --accent: #B7A2F4; --accent-soft: #2B2442; --accent-hover: #C9B8F7;
+  --sky: #7CC3F7; --sky-soft: #1B2B3B; --ice: #1E3346; --lilac: #2D2545; --mark: #1D3042;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3); --hi: inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+/* Grain: a whisper of texture so flat colors don't look generated */
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .035;
+  background-image: url("img/grain.svg"); }
+:root[data-theme="dark"] body::before { opacity: .05; }
+aside, .content { position: relative; z-index: 1; }
+
+/* Type: serif headlines at normal weight, size does the work */
+h1, h2, .ivq, .hero h2 { font-family: var(--serif); font-weight: 400; letter-spacing: -0.01em; }
+.topbar h1 { font-size: 32px; }
+.card h2 { font-size: 20px; }
+.stat b, .timer, .score b { font-family: var(--num); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* Cards: hairline border first, tiny shadow, inner highlight */
+.card { border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow), var(--hi); background: var(--card); }
+
+/* Buttons */
+button.primary { background: var(--accent); color: #fff; border: 0; border-radius: var(--radius-sm); font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 1px 2px rgba(31,27,46,.2); transition: background .12s ease; }
+button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+:root[data-theme="dark"] button.primary { color: #14121B; }
+button.ghost { background: var(--card); border: 1px solid var(--line-strong); color: var(--text); border-radius: var(--radius-sm); transition: background .12s ease, border-color .12s ease; }
+button.ghost:hover:not(:disabled) { background: var(--surface-2); }
+button.light { background: #fff; color: #1F1B2E; border: 0; border-radius: var(--radius-sm); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+button.light:hover { background: #F1EFF8; }
+:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+
+/* Sidebar: soft ground, a colored tile per section */
+aside { background: var(--side); border-right: 1px solid var(--line); }
+aside nav button { color: var(--ink-2); border: 1px solid transparent; border-radius: 8px; }
+aside nav button:hover { background: var(--surface-2); color: var(--text); }
+aside nav button.on { background: var(--card); color: var(--text); font-weight: 600; border-color: var(--line); box-shadow: var(--shadow); }
+aside nav button .ico { box-sizing: content-box; width: 14px; height: 14px; padding: 4px; border-radius: var(--radius-xs); stroke-width: 1.7;
+  background: var(--tile, var(--surface-2)); color: var(--tile-ink, var(--muted)); opacity: 1; }
+aside nav [data-tab="home"] { --tile: var(--accent-soft); --tile-ink: var(--accent); }
+aside nav [data-tab="practice"], aside nav [data-tab="questions"], aside nav [data-tab="tech"], aside nav [data-tab="roast"], aside nav [data-tab="stories"] { --tile: var(--lilac); --tile-ink: #5B3FA6; }
+aside nav [data-tab="learned"] { --tile: #FBEAF3; --tile-ink: #B0457E; }
+aside nav [data-tab="live"], aside nav [data-tab="report"] { --tile: var(--sky-soft); --tile-ink: var(--sky); }
+aside nav [data-tab="facts"], aside nav [data-tab="voice"], aside nav [data-tab="library"], aside nav [data-tab="background"] { --tile: var(--ice); --tile-ink: #1F6FB0; }
+aside nav [data-tab="arena"] { --tile: #E7F0FB; --tile-ink: #3A62B8; }
+:root[data-theme="dark"] aside nav [data-tab="practice"], :root[data-theme="dark"] aside nav [data-tab="questions"], :root[data-theme="dark"] aside nav [data-tab="tech"],
+:root[data-theme="dark"] aside nav [data-tab="roast"], :root[data-theme="dark"] aside nav [data-tab="stories"] { --tile-ink: #C9B8F7; }
+:root[data-theme="dark"] aside nav [data-tab="learned"] { --tile: #3A2233; --tile-ink: #F2A7CF; }
+:root[data-theme="dark"] aside nav [data-tab="facts"], :root[data-theme="dark"] aside nav [data-tab="voice"], :root[data-theme="dark"] aside nav [data-tab="library"],
+:root[data-theme="dark"] aside nav [data-tab="background"] { --tile-ink: #8CC8F5; }
+:root[data-theme="dark"] aside nav [data-tab="arena"] { --tile: #1F2740; --tile-ink: #9DB6F2; }
+
+/* Segmented controls */
+.seg { background: var(--surface-2); border-radius: var(--radius-sm); padding: 3px; border: 0; }
+.seg button { border-radius: 8px; font-weight: 600; font-size: 13px; color: var(--muted); }
+.seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(31,27,46,.08); }
+
+/* Banners: a painted sky until real photos arrive (img/hero-*.jpg) */
+.hero.art { position: relative; display: flex; align-items: flex-end; gap: 20px; min-height: 176px; padding: 26px 28px; margin-bottom: 16px;
+  border-radius: 20px; overflow: hidden; color: #fff; border: 0; box-shadow: 0 1px 2px rgba(31,27,46,.08);
+  background:
+    radial-gradient(120% 90% at 85% 10%, rgba(255, 214, 236, .55) 0%, rgba(255, 214, 236, 0) 45%),
+    radial-gradient(80% 120% at 70% 100%, rgba(120, 196, 255, .65) 0%, rgba(120, 196, 255, 0) 60%),
+    radial-gradient(90% 100% at 10% 0%, rgba(98, 72, 190, .95) 0%, rgba(98, 72, 190, 0) 70%),
+    linear-gradient(120deg, #3B2C78 0%, #5A47A8 40%, #4C8FD6 100%); }
+.hero.art::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .18; mix-blend-mode: overlay;
+  background-image: url("img/grain.svg"); }
+.hero.art[data-art="practice"] { background:
+    radial-gradient(90% 120% at 90% 0%, rgba(255, 226, 199, .45) 0%, rgba(255, 226, 199, 0) 50%),
+    radial-gradient(100% 100% at 0% 100%, rgba(140, 205, 255, .7) 0%, rgba(140, 205, 255, 0) 60%),
+    linear-gradient(110deg, #4A3A92 0%, #6A56B8 45%, #7FB8E8 100%); }
+.hero.art.slim { min-height: 112px; padding: 20px 26px; }
+.hero.art .herotext { position: relative; z-index: 1; flex: 1; text-shadow: 0 1px 2px rgba(20, 16, 40, .25); }
+.hero.art h2 { color: #fff; font-size: 30px; margin: 0 0 6px; }
+.hero.art.slim h2 { font-size: 24px; }
+.hero.art p { color: rgba(255, 255, 255, .86); margin: 0; max-width: 520px; }
+.hero.art button { position: relative; z-index: 1; }
+.hero.art .iconbtn { position: absolute; top: 10px; right: 12px; color: rgba(255,255,255,.85); background: transparent; border: 0; }
+.works { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 12px; color: rgba(255,255,255,.8); }
+.works i { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 7px; background: rgba(255,255,255,.92); }
+.works i svg, .works i .logo { width: 16px; height: 16px; }
+
+/* Logos */
+i[data-logo] { display: inline-flex; vertical-align: -3px; font-style: normal; }
+.logo.tile { display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: #fff; font-family: var(--num); line-height: 1; }
+.logo.tile b { font-weight: 600; }
+label i[data-logo] { margin-right: 4px; }
+.aipick { display: inline-flex; align-items: center; gap: 6px; margin: 0 14px 6px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); }
+
+/* Stat card numbers */
+.stat b { font-size: 30px; }
+
+/* Small screens: banner text stays readable */
+@media (max-width: 1100px) { .hero.art h2 { font-size: 24px; } .hero.art { min-height: 150px; } }

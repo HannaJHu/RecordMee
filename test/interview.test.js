@@ -131,3 +131,13 @@ test('tech questions, resume roast and style learning prompts (fake AI that chec
   assert.match(lastPrompt, /Uses one number per answer/); // knows what it already learned
   server.close();
 });
+
+test('best lines bank: keeps real sentences, skips short ones and repeats, newest 20', () => {
+  const { addBestLine } = require('../src/main/interviews');
+  let bank = addBestLine([], 'I cut the hover current from 8 A to 3 A by retuning the coil.', 'Biggest result?');
+  assert.equal(bank.length, 1);
+  assert.equal(addBestLine(bank, 'Too short.'), null);
+  assert.equal(addBestLine(bank, 'i cut the hover current from 8 a to 3 a by retuning the coil.'), null);
+  for (let i = 0; i < 25; i++) bank = addBestLine(bank, `Line number ${i} is a real full sentence here.`) || bank;
+  assert.equal(bank.length, 20);
+});

@@ -161,4 +161,11 @@ function mergeStyleNotes(have = [], list, from = '') {
   return { all: [...have, ...fresh].slice(-30), fresh };
 }
 
-module.exports = { mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };
+// Your best sentence from a practice try goes into a bank every AI copies. No repeats; newest 20 kept.
+function addBestLine(have = [], line, q = '') {
+  const t = String(line || '').trim();
+  if (t.split(/\s+/).length < 5 || t.length > 300 || have.some((b) => b.line.toLowerCase() === t.toLowerCase())) return null;
+  return [...have, { q: String(q).slice(0, 160), line: t, at: new Date().toISOString() }].slice(-20);
+}
+
+module.exports = { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };

@@ -54,12 +54,13 @@
   <section id="tab-home" class="tab on">
     <div class="homegrid">
       <div class="homemain">
-        <div class="card hero" id="homeTip">
-          <div class="grow">
+        <div class="hero art" id="homeTip" data-art="home">
+          <div class="herotext">
             <h2>Ready for your next call?</h2>
-            <p class="muted" style="margin:0">Put on headphones and click Start call. Answers show up by themselves when they ask a question. You can also tap Right Ctrl or the round AI button.</p>
+            <p>Put on headphones and click Start call. Answers show up by themselves when they ask a question.</p>
+            <div class="works"><span>Works with</span><i data-logo="zoom"></i><i data-logo="meet"></i><i data-logo="teams"></i><i data-logo="discord"></i></div>
           </div>
-          <button id="homeStart" class="primary big">Start call</button>
+          <button id="homeStart" class="light big">Start call</button>
           <button id="tipClose" class="iconbtn" title="Hide this">×</button>
         </div>
 
@@ -128,6 +129,9 @@
     </div>
 
       <div id="sub-practice" class="ivsub on">
+        <div class="hero art slim" data-art="practice">
+          <div class="herotext"><h2>Say it out loud. Get one fix.</h2><p>Every try teaches the app how you talk.</p></div>
+        </div>
         <div class="card">
           <div class="row"><label class="inline">Practice from<select id="ivSet"></select></label></div>
           <div id="ivEmpty" class="empty" hidden></div>
@@ -140,7 +144,9 @@
             <button id="ivRec" class="primary big">Start answering</button>
             <span id="ivTimer" class="timer">0:00</span>
             <button id="ivNext" class="ghost">Next question</button>
+            <button id="ivPoints" class="ghost">Give me talking points</button>
           </div>
+          <div id="ivPointsBox" class="points" hidden></div>
           <div class="row"><span class="meter"><i>Mic</i><b id="ivMeter"></b></span><span id="ivLive" class="muted small"></span></div>
           </div>
         </div>
@@ -199,6 +205,11 @@
       <p class="muted">After each practice, the app compares what you said with its sample answer and saves what you like to do differently. Your future sample answers and live answers follow these. Change or delete anything that's wrong.</p>
       <div id="learnedList"></div>
       <div class="row"><input id="learnedNew" placeholder="Add your own, for example: Start with the result, then explain how"><button id="learnedAdd" class="ghost">Add</button></div>
+    </div>
+    <div class="card">
+      <h2>My best lines</h2>
+      <p class="muted">Your best sentence from each practice is saved here. Every AI copies how you say things from these. Delete any you don't like.</p>
+      <div id="bestList"></div>
     </div>
   </section>
 
@@ -337,17 +348,17 @@
       <div class="card">
         <h2>Keys</h2>
         <p class="muted">Keys are encrypted on this laptop. They are never shown again after you save.</p>
-        <label>Claude API key <span id="kA" class="muted"></span><input id="keyAnthropic" type="password" placeholder="sk-ant-..."></label>
-        <label>Deepgram key <span id="kD" class="muted"></span><input id="keyDeepgram" type="password" placeholder="Deepgram API key"></label>
-        <label>Gemini key <span id="kG" class="muted"></span><input id="keyGemini" type="password" placeholder="Gemini API key"></label>
+        <label><i data-logo="claude"></i> Claude API key <span id="kA" class="muted"></span><input id="keyAnthropic" type="password" placeholder="sk-ant-..."></label>
+        <label><i data-logo="deepgram"></i> Deepgram key <span id="kD" class="muted"></span><input id="keyDeepgram" type="password" placeholder="Deepgram API key"></label>
+        <label><i data-logo="gemini"></i> Gemini key <span id="kG" class="muted"></span><input id="keyGemini" type="password" placeholder="Gemini API key"></label>
         <label>This Gemini key is from<select id="geminiKind"><option value="studio">Google AI Studio (your Google AI Pro credit)</option><option value="vertex">Google Cloud express mode (free 90 days)</option></select></label>
-        <label>ChatGPT (OpenAI) API key <span id="kO" class="muted"></span><input id="keyOpenai" type="password" placeholder="sk-..."></label>
-        <label>Groq key (free) <span id="kQ" class="muted"></span><input id="keyGroq" type="password" placeholder="gsk_..."></label>
+        <label><i data-logo="openai"></i> ChatGPT (OpenAI) API key <span id="kO" class="muted"></span><input id="keyOpenai" type="password" placeholder="sk-..."></label>
+        <label><i data-logo="groq"></i> Groq key (free) <span id="kQ" class="muted"></span><input id="keyGroq" type="password" placeholder="gsk_..."></label>
         <div class="row"><button id="saveKeys" class="primary">Save keys</button><button id="testKeys" class="ghost">Test my keys</button></div>
         <div id="keyTest" class="small"></div>
       </div>
       <div class="card">
-        <h2>Codex with your ChatGPT plan</h2>
+        <h2><i data-logo="codex"></i> Codex with your ChatGPT plan</h2>
         <p class="muted">Interview prep can run on your ChatGPT plan instead of a paid API key. It's slower, so live calls still use your other AIs.</p>
         <label class="check"><input type="checkbox" id="useCodex"> Use Codex first for interview prep (questions, sample answers, practice feedback)</label>
         <div id="codexState" class="small">Not checked yet.</div>
@@ -435,6 +446,7 @@
   <div class="foot"><button id="gBack" class="ghost">Back</button><span id="gStep" class="muted small"></span><span class="grow"></span><button id="gSkip" class="ghost">Skip for now</button><button id="gNext" class="primary">Next</button></div>
 </dialog>
 
+<script src="logos.js"></script>
 <script src="echo.js"></script>
 <script src="capture.js"></script>
 <script src="panel.js"></script>

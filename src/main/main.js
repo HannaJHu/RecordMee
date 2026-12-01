@@ -13,7 +13,7 @@ const { Library } = require('./library');
 const providers = require('./providers');
 const codex = require('./codex');
 const updater = require('./updater');
-const { mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
+const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
 const stats = require('./stats');
 let interviews = null;
@@ -533,12 +533,20 @@ function setupIPC() {
     if (fresh.length) { settings = store.saveSettings({ styleNotes: all }); both('settings', settings); }
     return fresh.map((n) => n.text);
   };
+  ipcMain.handle('iv:points', wrap(async (_e, setId, qId) => {
+    const q = interviews.question(setId, qId); if (!q) throw new Error('That question was removed.');
+    const notes = library.search(q.text, { limit: 5, maxChars: 6000 });
+    const stories = interviews.data.stories.filter((s) => s.kept !== false);
+    return await interviewAI.talkingPoints({ ...prepModels(), settings, interview: interviews.get(setId), question: q, notes, stories });
+  }));
   ipcMain.handle('iv:keep', (_e, ivId, qId, answer) => { interviews.keepAnswer(ivId, qId, answer); return ivState(); });
   ipcMain.handle('iv:grade', wrap(async (_e, ivId, qId, transcript, seconds) => {
     const iv = interviews.get(ivId); const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
     const r = await interviewAI.grade({ ...prepModels(), settings, interview: iv, question: q, transcript, seconds });
     interviews.addAttempt(ivId, qId, { transcript, seconds, beats: r.beats, fix: r.fix });
     const learnedNow = learnStyle(r.styleNotes, q.text);
+    const best = addBestLine(settings.bestLines || [], r.goodLine, q.text);
+    if (best) { settings = store.saveSettings({ bestLines: best }); both('settings', settings); }
     // Count filler words in this try, for free, on this laptop.
     const counter = new WordCounter(settings.fillerWords); counter.add(transcript);
     return { result: { ...r, fillers: counter.snapshot().filler, learnedNow }, state: ivState() };

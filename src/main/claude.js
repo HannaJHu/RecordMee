@@ -79,7 +79,9 @@ const VOICE_RULES = `HOW ME TALKS (match this voice):
 // What the app learned about how ME talks, from practice (the "What I learned" page). ME can edit or delete these.
 function styleText(settings) {
   const notes = (settings.styleNotes || []).filter((n) => n && n.text);
-  return notes.length ? `HOW ME LIKES TO SAY THINGS (learned from ME's practice, follow these):\n${notes.map((n) => `- ${n.text}`).join('\n')}` : '';
+  const lines = (settings.bestLines || []).slice(-10).map((b) => `- ${b.line}`).join('\n');
+  return [notes.length ? `HOW ME LIKES TO SAY THINGS (learned from ME's practice, follow these):\n${notes.map((n) => `- ${n.text}`).join('\n')}` : '',
+    lines ? `ME'S BEST LINES FROM PRACTICE (copy this phrasing):\n${lines}` : ''].filter(Boolean).join('\n\n');
 }
 
 function systemBlocks(settings) {

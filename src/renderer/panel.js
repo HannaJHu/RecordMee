@@ -4,6 +4,11 @@ const api = window.rm;
 let S = null; let inCall = false;
 let factsDirty = false; // the fact sheet box has changes that are not saved yet
 
+// ---------- logos ----------
+// Fills every <i data-logo="..."> with the real app logo (logos.js).
+function paintLogos(root = document) { root.querySelectorAll('[data-logo]').forEach((el) => { if (!el.dataset.done) { el.innerHTML = window.Logos ? Logos.logo(el.dataset.logo, Number(el.dataset.size) || 18) : ''; el.dataset.done = '1'; } }); }
+paintLogos();
+
 // ---------- pages ----------
 // One page per item in the sidebar. Practice pages share one section; interview.js shows the right part.
 const PAGES = {
@@ -71,7 +76,7 @@ function fill(s) {
     const v = $(`${k}V`); if (v) v.textContent = s.overlay[k];
   }
   $('showRules').checked = Boolean(s.overlay.showRules);
-  renderLearned(s.styleNotes || []);
+  renderLearned(s.styleNotes || []); renderBest(s.bestLines || []);
   if (document.activeElement !== $('resumeText')) $('resumeText').value = s.resumeText || '';
   document.querySelectorAll('#techTopics input').forEach((c) => { c.checked = (s.techTopics || []).includes(c.value); });
 }
@@ -86,6 +91,11 @@ function renderLearned(list) {
     save({ styleNotes: (S.styleNotes || []).map((n) => (n.id === id ? { ...n, text } : n)).filter((n) => n.text) });
   }));
   $('learnedList').querySelectorAll('[data-ldel]').forEach((b) => b.addEventListener('click', () => save({ styleNotes: (S.styleNotes || []).filter((n) => n.id !== b.dataset.ldel) })));
+}
+function renderBest(list) {
+  $('bestList').innerHTML = list.length ? list.slice().reverse().map((b, i) => `<div class="bestline"><div class="grow"><div>“${esc(b.line)}”</div><div class="qsrc">${esc(b.q || '')}</div></div><button class="ghost" data-bdel="${list.length - 1 - i}">Delete</button></div>`).join('')
+    : '<p class="muted">Nothing yet. Your best line from each practice shows up here.</p>';
+  $('bestList').querySelectorAll('[data-bdel]').forEach((b) => b.addEventListener('click', () => save({ bestLines: (S.bestLines || []).filter((_, i) => i !== Number(b.dataset.bdel)) })));
 }
 $('learnedAdd').addEventListener('click', () => {
   const text = $('learnedNew').value.trim(); if (!text) return;
@@ -475,7 +485,7 @@ function renderArenaPicks() {
   const chosen = new Set(saved.length ? saved : keyed.map(([, c]) => c.models[0]));
   const missing = Object.entries(CATALOG).filter(([p]) => p !== 'codex' && !KEYS[keyName[p]]).map(([, c]) => c.name);
   $('arenaModels').innerHTML = offer.map((m) =>
-    `<label class="check" style="margin:0 14px 0 0"><input type="checkbox" value="${esc(m)}" ${chosen.has(m) ? 'checked' : ''}> ${esc(nameOf(m))}</label>`).join('')
+    `<label class="check aipick"><input type="checkbox" value="${esc(m)}" ${chosen.has(m) ? 'checked' : ''}> ${window.Logos ? Logos.logo(Logos.forProvider[providerOf(m)], 18) : ''} ${esc(nameOf(m))}</label>`).join('')
     + (missing.length ? `<p class="muted small" style="width:100%">To try ${esc(missing.join(', '))}, add a key in Settings.</p>` : '');
   $('arenaModels').querySelectorAll('input').forEach((c) => c.addEventListener('change', () => {
     save({ arenaModels: [...$('arenaModels').querySelectorAll('input:checked')].map((x) => x.value) });

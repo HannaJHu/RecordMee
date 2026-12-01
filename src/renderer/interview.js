@@ -83,9 +83,19 @@
     const q = question();
     $('ivQ').textContent = q ? q.text : '';
     $('ivQMeta').textContent = q ? `${TYPE_NAMES[q.type] || q.type} · aim for ${fmt(target(q)[0])} to ${fmt(target(q)[1])}${q.answer?.approved ? ' · you kept an answer for this' : q.draft ? ' · has a sample answer' : ''}` : '';
-    $('ivRec').disabled = !q;
+    $('ivRec').disabled = !q; $('ivPoints').disabled = !q;
+    $('ivPointsBox').hidden = true; $('ivPointsBox').innerHTML = '';
   }
   $('ivSet').addEventListener('change', () => { if (recording) return; pset = $('ivSet').value; psetChosen = true; currentQ = ''; $('ivResult').innerHTML = ''; renderPractice(); });
+
+  // Talking points before you answer: a few cue words, in order.
+  $('ivPoints').addEventListener('click', async () => {
+    const q = question(); if (!q) return;
+    $('ivPointsBox').hidden = false; $('ivPointsBox').innerHTML = '<span class="muted">Thinking of talking points...</span>';
+    const r = await api.iv.points(pset, q.id);
+    if (!r.ok) { $('ivPointsBox').hidden = true; warn(r.error); return; }
+    $('ivPointsBox').innerHTML = `<ol>${r.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>${r.number ? `<p class="small">Key number: <b>${esc(r.number)}</b></p>` : ''}<p class="muted small">Glance at these, then answer in your own words.</p>`;
+  });
 
   // ---------- reading aloud (free, built into Windows) ----------
   function speak(text) {
@@ -152,7 +162,10 @@
     const timeNote = seconds < lo ? `a bit short (${fmt(seconds)}, aim for ${fmt(lo)} to ${fmt(hi)})` : seconds > hi ? `a bit long (${fmt(seconds)}, aim for ${fmt(lo)} to ${fmt(hi)})` : `a good length (${fmt(seconds)})`;
     const fillers = Object.entries(r.fillers || {}).map(([w, n]) => `${w} ${n}`).join(', ');
     const sample = q.answer?.full || q.draft?.full || '';
+    const SC = { answered: 'Answered it', structure: 'Structure', specific: 'Specific', impact: 'Impact', delivery: 'Delivery' };
+    const scores = r.scores && typeof r.scores === 'object' ? Object.entries(SC).filter(([k]) => r.scores[k]) : [];
     $('ivResult').innerHTML = `<div class="card">
+      ${scores.length ? `<div class="scores">${scores.map(([k, n]) => { const v = Math.max(1, Math.min(5, Math.round(Number(r.scores[k]) || 0))); return `<div class="score s${v}"><b>${v}<i>/5</i></b><span>${n}</span></div>`; }).join('')}</div>` : ''}
       <div class="beats">${(r.beats || []).map((b) => `<span class="beat ${b.hit ? 'hit' : ''}">${b.hit ? '✓' : '○'} ${esc(b.name)}</span>`).join('')}</div>
       ${r.goodLine ? `<p class="muted small" style="margin:12px 0 4px">Your best line</p><div class="goodline">${esc(r.goodLine)}</div>` : ''}
       ${r.praise ? `<p>${esc(r.praise)}</p>` : ''}

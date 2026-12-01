@@ -40,6 +40,7 @@ const meText = (settings, notes = [], stories = []) => [
   `ME'S FACT SHEET:\n${settings.factSheet?.trim() || '(empty)'}`,
   (settings.voiceSamples || []).length ? `ME'S RECORDED SAMPLE ANSWERS (how ME really talks):\n${settings.voiceSamples.map((s) => `Q: ${s.q}\nME: ${s.a}`).join('\n\n')}` : '',
   (settings.styleNotes || []).length ? `HOW ME LIKES TO SAY THINGS (learned from practice):\n${settings.styleNotes.map((n) => `- ${n.text}`).join('\n')}` : '',
+  (settings.bestLines || []).length ? `ME'S BEST LINES FROM PRACTICE (copy this phrasing and rhythm):\n${settings.bestLines.slice(-15).map((b) => `- ${b.line}`).join('\n')}` : '',
   settings.resumeText?.trim() ? `ME'S RESUME:\n${settings.resumeText.trim().slice(0, 6000)}` : '',
   stories.length ? `ME'S STORY BANK:\n${stories.map((s) => `[${s.id}] ${s.title}: S ${s.situation} | T ${s.task} | A ${s.action} | R ${s.result} | number ${s.number || '-'}`).join('\n')}` : '',
   notes.length ? `LIBRARY NOTES (ME's past chats and prep):\n${notes.map((n, i) => `[note ${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}` : '',
@@ -149,6 +150,7 @@ ${transcript}
 
 Coach this try using the coaching rules.
 - beats: the parts this question type needs (for STAR: Situation, Task, Action, Result; for intro: Present, Past, Future; for technical: Answer, Reasoning, Assumptions, Tradeoffs, Check), each marked hit true or false.
+- scores: rate 1 to 5 each, honestly and strictly (3 = fine, 5 = could not be better): answered (did ME answer the actual question), structure (right shape for the type), specific (real project, actions, numbers), impact (clear result and why it mattered), delivery (length, filler words, clarity).
 - goodLine: ME's single best sentence, copied word for word from the answer.
 - praise: one honest sentence about what worked.
 - fix: the ONE most important thing to fix next time. Short and concrete.
@@ -156,8 +158,22 @@ Coach this try using the coaching rules.
 - changed: the sentences you changed or added in "better", copied exactly (empty if none).
 - styleNotes: compare ME's answer with the sample answer (if there is one) and with ME's usual style. List 0 to 3 NEW, short, lasting observations about how ME likes to say things that future sample answers should copy (for example "Starts with the result, then explains how" or "Says 'so basically' instead of 'additionally'"). Only real patterns, not one-off content. Skip anything already in the learned list. Empty if nothing new.
 ${roast ? '- This is a RESUME ROAST: judge whether ME defended the resume line with personal ownership, proof for numbers, and how it worked. beats: Ownership, Proof, How it worked, Result.\n' : ''}- followUp: ${technical ? 'a probing "why" or "what if" question about ME\'s reasoning (for example what if the load doubles).' : 'one natural follow-up the interviewer would ask next (for example "Which part did you fully own?").'}
-Return JSON: {"beats":[{"name":"...","hit":true}],"goodLine":"...","praise":"...","fix":"...","better":"...","changed":["..."],"styleNotes":["..."],"followUp":"..."}` });
+Return JSON: {"beats":[{"name":"...","hit":true}],"goodLine":"...","praise":"...","fix":"...","better":"...","changed":["..."],"styleNotes":["..."],"scores":{"answered":3,"structure":3,"specific":3,"impact":3,"delivery":3},"followUp":"..."}` });
   return { ...r.json, model: r.model };
 }
 
-module.exports = { techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };
+// Talking points before ME answers: 3 or 4 short bullets from ME's own facts, in the order to say them.
+async function talkingPoints({ keys, models, geminiKind, settings, interview, question, notes = [], stories = [] }) {
+  const technical = question.type === 'technical';
+  const r = await ask({ keys, models, geminiKind, maxTokens: 600, system: SYSTEM, user: `${meText(settings, notes, stories)}
+
+${interview && interview.company ? `INTERVIEW:\n${aboutInterview(interview)}\n` : ''}
+QUESTION (${question.type}): ${question.text}
+
+Give ME 3 or 4 talking points for this question, in the order ME should say them. Each is a few words, like a cue card.
+${technical ? 'For a technical question, give the key ideas to cover (definition, principle, example, tradeoff), correct from engineering knowledge.' : "Use only ME's real facts and stories. Copy numbers exactly; if unknown write [check]."}
+Return JSON: {"points":["..."],"number":"the one key number or empty"}` });
+  return { points: (r.json.points || []).filter(Boolean).slice(0, 5), number: r.json.number || '', model: r.model };
+}
+
+module.exports = { talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };

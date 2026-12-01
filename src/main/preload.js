@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('rm', {
     grade: (ivId, qId, transcript, seconds) => ipcRenderer.invoke('iv:grade', ivId, qId, transcript, seconds),
     followUp: (ivId, text) => ipcRenderer.invoke('iv:followUp', ivId, text),
     drill: (kind) => ipcRenderer.invoke('iv:drill', kind),
+    points: (setId, qId) => ipcRenderer.invoke('iv:points', setId, qId),
     prepare: (ivId) => ipcRenderer.invoke('iv:prepare', ivId),
   },
   updateCheck: () => ipcRenderer.invoke('update:check'),
