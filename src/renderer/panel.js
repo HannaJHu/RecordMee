@@ -37,6 +37,39 @@ function renderPhotoList(photos = {}) {
   $('photoList').querySelectorAll('[data-unpick]').forEach((b) => b.addEventListener('click', () => api.photoClear(b.dataset.unpick)));
 }
 
+// ---------- screenshots into text boxes ----------
+// Any box marked data-shot gets an "Add a screenshot" button, and you can paste a screenshot into it (Ctrl+V).
+// An AI copies the text out of the picture once; after that, every AI can use it.
+function insertText(box, text) {
+  const at = box.selectionStart ?? box.value.length;
+  const add = `${box.value && at > 0 && !box.value.slice(0, at).endsWith('\n') ? '\n\n' : ''}${text}\n`;
+  box.value = box.value.slice(0, at) + add + box.value.slice(at);
+  box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true }));
+}
+document.querySelectorAll('textarea[data-shot]').forEach((box) => {
+  const row = document.createElement('div'); row.className = 'row shotrow';
+  row.innerHTML = '<button type="button" class="ghost small">Add a screenshot</button><span class="muted small">Or paste one here with Ctrl+V. The text is copied in.</span>';
+  const label = box.closest('label') || box; label.after(row);
+  const note = row.querySelector('span');
+  const busy = (t) => { note.textContent = t; };
+  row.querySelector('button').addEventListener('click', async () => {
+    busy('Reading the screenshot...');
+    const r = await api.imagePickText();
+    if (r.canceled) { busy('Or paste one here with Ctrl+V. The text is copied in.'); return; }
+    if (!r.ok) { busy(''); warn(r.error); return; }
+    insertText(box, r.text); busy(`Added the text (read by ${r.model}). Check it, then save.`);
+  });
+  box.addEventListener('paste', async (e) => {
+    const item = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith('image/'));
+    if (!item) return; // normal text paste
+    e.preventDefault();
+    const file = item.getAsFile(); busy('Reading the screenshot...');
+    const r = await api.imageText(new Uint8Array(await file.arrayBuffer()), file.type);
+    if (!r.ok) { busy(''); warn(r.error); return; }
+    insertText(box, r.text); busy(`Added the text (read by ${r.model}). Check it, then save.`);
+  });
+});
+
 // ---------- pages ----------
 // One page per item in the sidebar. Practice pages share one section; interview.js shows the right part.
 const PAGES = {
@@ -149,6 +182,7 @@ SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).va
 $('triggerMouseButton').addEventListener('change', () => save({ triggerMouseButton: Number($('triggerMouseButton').value) }));
 $('liveAuto').addEventListener('change', () => save({ alwaysAnswer: $('liveAuto').checked }));
 $('liveExpand').addEventListener('change', () => save({ expandPoints: $('liveExpand').checked }));
+$('resetCaptions').addEventListener('click', () => save({ overlay: { x: null, y: null, width: 620, lines: 3, buttonX: null, buttonY: null } }));
 $('liveEcho').addEventListener('change', () => save({ echoFilter: $('liveEcho').checked }));
 $('keyterms').addEventListener('change', () => save({ keyterms: $('keyterms').value }));
 $('dailyCapUSD').addEventListener('change', () => save({ dailyCapUSD: Number($('dailyCapUSD').value) || 0 }));

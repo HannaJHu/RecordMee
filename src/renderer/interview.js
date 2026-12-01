@@ -34,6 +34,7 @@
     const cur = iv();
     $('ivNew').hidden = Boolean(cur) && !editing;
     $('ivMain').hidden = !cur || editing;
+    const qTools = document.querySelector('#sub-questions > .card'); if (qTools) qTools.hidden = !cur || editing; // no question tools until the interview is saved
     if (cur) {
       $('ivTitle').textContent = `${cur.company}${cur.role ? `, ${cur.role}` : ''}`;
       $('ivProgress').textContent = progressText(cur.stage, ST.progress[cur.id] || {});

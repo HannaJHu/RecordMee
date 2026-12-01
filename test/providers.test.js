@@ -142,3 +142,22 @@ test('error messages show the real reason, not raw code', () => {
   assert.match(m, /Gemini couldn't handle that request/);
   assert.doesNotMatch(m, /[{}]/);
 });
+
+test('a screenshot is read into text by the first AI with a key (fake Gemini)', async () => {
+  const http = require('http');
+  let body = null;
+  const server = http.createServer((req, res) => {
+    let b = ''; req.on('data', (c) => { b += c; });
+    req.on('end', () => { body = { url: req.url, json: JSON.parse(b) }; res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Summer EE Intern\nCAD experience' }] } }] })); });
+  });
+  await new Promise((r) => server.listen(0, r));
+  process.env.GEMINI_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+  const { readImage } = require('../src/main/providers');
+  const r = await readImage({ keys: { gemini: 'k' }, bytes: new Uint8Array([137, 80, 78, 71]), mime: 'image/png' });
+  assert.equal(r.text, 'Summer EE Intern\nCAD experience');
+  assert.match(body.url, /:generateContent$/);
+  assert.equal(body.json.contents[0].parts[0].inline_data.mime_type, 'image/png');
+  await assert.rejects(readImage({ keys: {}, bytes: new Uint8Array([1]), mime: 'image/png' }), /needs a Claude, Gemini or ChatGPT key/);
+  delete process.env.GEMINI_BASE_URL; server.close();
+});

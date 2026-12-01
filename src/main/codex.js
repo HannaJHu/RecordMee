@@ -89,7 +89,7 @@ const resume = () => { pausedUntil = 0; pauseWhy = ''; };
 const paused = () => (Date.now() < pausedUntil ? pauseWhy : '');
 
 // Runs one prompt. Resolves with { text }. Codex replies all at once at the end, not word by word.
-function run({ found, system, user, signal, timeoutMs = 120000 }) {
+function run({ found, system, user, signal, images = [], timeoutMs = 120000 }) {
   if (paused()) return Promise.reject(new Error(paused()));
   return new Promise((resolve, reject0) => {
     const reject = (e) => {
@@ -102,7 +102,8 @@ function run({ found, system, user, signal, timeoutMs = 120000 }) {
     const dir = path.join(os.tmpdir(), 'recordmee-codex'); // an empty folder: nothing for it to read or change
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
     const args = ['exec', '--experimental-json', '--skip-git-repo-check', '--sandbox', 'read-only',
-      '-c', 'approval_policy=never', '-c', 'model_reasoning_effort=low', '-c', 'web_search=disabled', '-'];
+      '-c', 'approval_policy=never', '-c', 'model_reasoning_effort=low', '-c', 'web_search=disabled',
+      ...images.flatMap((f) => ['--image', f]), '-'];
     let child;
     // found.pre: extra leading arguments (only the tests use it, to run a stand-in script through Node)
     try { child = spawn(found.exe, [...(found.pre || []), ...args], { cwd: dir, env: envFor(found), windowsHide: true }); }

@@ -132,10 +132,20 @@ document.querySelectorAll('.hit').forEach((el) => {
 });
 
 let dragging = null;
+// Tell the app where the clickable parts are. The app watches the mouse itself and turns clicks on only over them.
+// (Windows doesn't always send mouse-enter to a see-through window, which made the captions impossible to drag.)
+function sendRects() {
+  const rects = [...document.querySelectorAll('.hit')].filter((el) => (el.offsetParent !== null || el === box) && !(el.id === 'nudge' && !el.classList.contains('show')))
+    .map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height)
+    .map((r) => ({ x: r.left - 12, y: r.top - 12, w: r.width + 24, h: r.height + 24 })); // a little extra room to grab the edges
+  window.rm.overlayRects?.({ rects, dragging: Boolean(dragging) });
+}
+setInterval(sendRects, 400); addEventListener('resize', sendRects);
 function startDrag(e, kind, el) {
   e.preventDefault(); const r = el.getBoundingClientRect();
   dragging = { kind, el, sx: e.clientX, sy: e.clientY, x: r.left, y: r.top, w: r.width, lines: o.lines, moved: false };
   box.classList.add('editing');
+  sendRects();
 }
 $('grip').addEventListener('mousedown', (e) => startDrag(e, 'move', box));
 view.addEventListener('mousedown', (e) => startDrag(e, 'move', box));
@@ -155,7 +165,7 @@ addEventListener('mousemove', (e) => {
 });
 addEventListener('mouseup', (e) => {
   if (!dragging) return;
-  const d = dragging; dragging = null; box.classList.remove('editing');
+  const d = dragging; dragging = null; box.classList.remove('editing'); sendRects();
   if (d.el === ask && !d.moved) { window.rm.trigger(); return; }
   if (d.el === ask) window.rm.saveOverlay({ buttonX: parseInt(ask.style.left, 10), buttonY: parseInt(ask.style.top, 10) });
   else if (d.moved) window.rm.saveOverlay({ x: parseInt(box.style.left, 10), y: parseInt(box.style.top, 10), width: parseInt(box.style.width, 10), lines: o.lines });

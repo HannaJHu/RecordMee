@@ -33,7 +33,7 @@ async function ask({ keys, models, geminiKind, system, user, maxTokens = 2000 })
 const aboutInterview = (iv) => [
   `Company: ${iv.company}`, iv.role && `Role: ${iv.role}`, `Stage: ${STAGES[iv.stage] || iv.stage}`,
   iv.interviewer && `Interviewer (name and title only): ${iv.interviewer}`,
-  iv.posting && `Job posting:\n${String(iv.posting).slice(0, 6000)}`,
+  iv.posting && `Relevant notes (job posting, research, rough notes):\n${String(iv.posting).slice(0, 14000)}`,
 ].filter(Boolean).join('\n');
 
 const meText = (settings, notes = [], stories = []) => [

@@ -623,6 +623,24 @@ function setupIPC() {
     const photos = { ...(settings.photos || {}) }; delete photos[slot];
     settings = store.saveSettings({ photos }); both('settings', settings); return { ok: true };
   });
+  // Screenshot to text: pick image files (or paste one), and an AI copies the text out of it.
+  ipcMain.handle('image:pickText', async () => {
+    const r = await dialog.showOpenDialog(panel, { title: 'Pick screenshots', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+    if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+    const parts = []; let model = '';
+    try {
+      for (const f of r.filePaths.slice(0, 6)) {
+        const ext = path.extname(f).toLowerCase().replace('.', '').replace('jpg', 'jpeg');
+        const out = await providers.readImage({ keys: aiKeys(), geminiKind: settings.geminiKind, bytes: fs.readFileSync(f), mime: `image/${ext}` });
+        parts.push(out.text); model = out.model;
+      }
+    } catch (e) { return { ok: false, error: claude.friendlyError(e) }; }
+    return { ok: true, text: parts.join('\n\n'), model };
+  });
+  ipcMain.handle('image:text', async (_e, bytes, mime) => {
+    try { const out = await providers.readImage({ keys: aiKeys(), geminiKind: settings.geminiKind, bytes, mime }); return { ok: true, ...out }; }
+    catch (e) { return { ok: false, error: claude.friendlyError(e) }; }
+  });
   ipcMain.handle('knowledge:remove', (_e, name) => { store.removeKnowledge(name); return store.listKnowledge(); });
   // Free local speech model
   ipcMain.handle('model:status', () => ({ ready: localstt.modelReady(modelsRoot()), sizeMB: localstt.MODEL.sizeMB }));
@@ -710,6 +728,16 @@ function setupIPC() {
   });
   ipcMain.on('trigger', () => askAnswer('button'));
   ipcMain.on('overlay:mouse', (_e, inside) => overlay?.setIgnoreMouseEvents(!inside, { forward: true }));
+  // Steadier than mouse-enter on Windows: watch the cursor and allow clicks only over the captions and the AI button.
+  let hit = { rects: [], dragging: false }; let lastInside = null;
+  ipcMain.on('overlay:rects', (_e, r) => { hit = r || hit; });
+  setInterval(() => {
+    if (!overlay || overlay.isDestroyed() || !overlay.isVisible()) { lastInside = null; return; }
+    const p = screen.getCursorScreenPoint(); const b = overlay.getBounds();
+    const x = p.x - b.x; const y = p.y - b.y;
+    const inside = hit.dragging || hit.rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    if (inside !== lastInside) { lastInside = inside; overlay.setIgnoreMouseEvents(!inside, { forward: true }); }
+  }, 80);
   ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); });
   ipcMain.on('overlay:dismiss', () => both('answer', { state: 'clear' }));
   // The X on the captions: clear and hide them. They come back with the next answer (Right Ctrl or the panel).

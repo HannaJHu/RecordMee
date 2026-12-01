@@ -486,3 +486,5 @@ a { color: #2A74AE; } :root[data-theme="dark"] a { color: var(--sky); }
 .warn span { flex: 1; } .warn[hidden] { display: none; }
 .warn button { flex: none; padding: 5px 12px; }
 .photorow > span.grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shotrow { margin: -4px 0 10px; gap: 10px; align-items: center; }
+.shotrow button { padding: 4px 12px; }

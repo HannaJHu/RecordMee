@@ -274,4 +274,51 @@ function label(model) {
 }
 const isFree = (model) => ['gemini', 'groq', 'codex'].includes(providerOf(model));
 
-module.exports = { stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };
+// Reads the text out of a screenshot, once, so every AI can use it afterwards.
+// Tries Claude, then Gemini, then ChatGPT, then Codex (slow, but free on a ChatGPT plan).
+const READ_PROMPT = 'Copy all the text in this screenshot exactly, as plain text. Keep lists, headings and line breaks. If something is a table, keep one row per line. No comments, no summary, only the text.';
+async function readImage({ keys, geminiKind = 'studio', bytes, mime = 'image/png' }) {
+  const data = Buffer.from(bytes).toString('base64'); const errors = [];
+  if (keys.claude) {
+    try {
+      const r = await claudeClient(keys.claude).messages.create({ model: 'claude-haiku-5-5', max_tokens: 4000,
+        messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data } }, { type: 'text', text: READ_PROMPT }] }] });
+      const text = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+      if (text) return { text, model: 'Claude Haiku' };
+    } catch (e) { errors.push(`Claude: ${e.message}`); }
+  }
+  if (keys.gemini) {
+    try {
+      const url = geminiUrl(CATALOG.gemini.models[0], geminiKind).replace(':streamGenerateContent?alt=sse', ':generateContent');
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': keys.gemini },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data } }, { text: READ_PROMPT }] }] }) });
+      await checkOk(res, 'Gemini');
+      const j = await res.json();
+      const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+      if (text) return { text, model: 'Gemini' };
+    } catch (e) { errors.push(`Gemini: ${e.message}`); }
+  }
+  if (keys.openai) {
+    try {
+      const res = await fetch(`${process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'}/responses`, { method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${keys.openai}` },
+        body: JSON.stringify({ model: CATALOG.openai.models[0], input: [{ role: 'user', content: [{ type: 'input_image', image_url: `data:${mime};base64,${data}` }, { type: 'input_text', text: READ_PROMPT }] }] }) });
+      await checkOk(res, 'OpenAI');
+      const j = await res.json();
+      const text = (j.output || []).flatMap((o) => o.content || []).map((c) => c.text || '').join('').trim();
+      if (text) return { text, model: 'ChatGPT' };
+    } catch (e) { errors.push(`OpenAI: ${e.message}`); }
+  }
+  if (keys.codex) {
+    try {
+      const fs = require('fs'); const os = require('os'); const path = require('path');
+      const file = path.join(os.tmpdir(), `recordmee-shot-${Date.now()}.${mime.split('/')[1] || 'png'}`);
+      fs.writeFileSync(file, Buffer.from(bytes));
+      try { const r = await codex.run({ found: keys.codex, system: READ_PROMPT, user: 'The screenshot is attached.', images: [file] }); if (r.text.trim()) return { text: r.text.trim(), model: 'Codex' }; }
+      finally { try { fs.unlinkSync(file); } catch { /* gone */ } }
+    } catch (e) { errors.push(`Codex: ${e.message}`); }
+  }
+  throw new Error(errors.length ? `Couldn't read the screenshot. ${errors[0].slice(0, 200)}` : 'Reading a screenshot needs a Claude, Gemini or ChatGPT key, or Codex. Add one in Settings.');
+}
+
+module.exports = { readImage, stream, providerOf, CATALOG, PRICES, cost, readSSE, listModels, rankModels, label, isFree };
