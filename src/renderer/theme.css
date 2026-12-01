@@ -750,3 +750,29 @@ canvas.confetti { position: fixed; inset: 0; z-index: 10000; pointer-events: non
 .squadtile.ownpic { cursor: default; }
 .squadtile .sqpick { border: 0; background: none; padding: 0; cursor: pointer; }
 .squadtile .sqpick img { width: 72px; height: 78px; object-fit: contain; }
+
+/* 0.8.0 tidy-up: folds, Advanced, sidebar updates */
+details.more > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 8px 0 4px; list-style: none; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "▸ "; }
+details.more[open] > summary::before { content: "▾ "; }
+details.more > summary h2 { display: inline; color: var(--text); font-size: inherit; }
+details.card.more > summary { font-size: 1.15rem; margin: 0; }
+details.card.more > summary h2 { font-size: 1.15rem; }
+#photosFold > summary h2 { font-size: 1.15rem; }
+details.advanced { margin-top: 18px; }
+details.advanced > summary { cursor: pointer; font-family: var(--serif, Georgia, serif); font-size: 1.35rem; padding: 10px 2px; list-style: none; color: var(--text); }
+details.advanced > summary::-webkit-details-marker { display: none; }
+details.advanced > summary::after { content: " ▸"; color: var(--muted); font-size: .9rem; }
+details.advanced[open] > summary::after { content: " ▾"; }
+.subcard { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.sideupdate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 14px 4px; }
+.sideupdate #updateState:empty { display: none; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; }
+.linkbtn:hover { color: var(--accent); }
+.iconbtn.speak { position: static; padding: 2px 6px; }
+.iconbtn.speak:hover { color: var(--accent); }
+/* One clear Start call on Home: the big button. The top bar ones come back during a call. */
+body[data-group="home"]:not(.incall) .topbar .callctl { display: none; }
+.photolist .photorow { flex-wrap: wrap; }
+#squadCard { grid-column: 1 / -1; }

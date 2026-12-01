@@ -270,7 +270,7 @@ document.querySelectorAll('#techTopics input').forEach((c) => c.addEventListener
 const save = (patch) => api.saveSettings(patch).then(fill);
 
 CHECKS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).checked })));
-SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value, ...(/Model$/.test(k) ? { aiPlan: '' } : {}) }).then(() => { if (k === 'sttEngine') refreshKeys(); if (/Model$/.test(k)) showPlans(); })));
+SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value, ...(/Model$/.test(k) ? { aiPlan: '' } : {}) }).then(() => { if (k === 'sttEngine') { refreshKeys(); modelState(); } if (/Model$/.test(k)) showPlans(); })));
 // ---------- money-saving switch ----------
 const PLAN_TEXT = { cheapest: 'Free AIs first (Groq, then Gemini).', balanced: 'Claude Haiku: fast, careful, very cheap.', best: 'Claude Sonnet: the most natural answers.' };
 const perAnswerText = (usd) => (usd <= 0 ? 'free' : usd < 0.001 ? 'under 0.1 cent per answer' : `about ${(usd * 100).toFixed(usd < 0.01 ? 2 : 1)} cents per answer`);
@@ -489,7 +489,7 @@ api.onAnswer((a) => {
   if (a.state === 'body') { bodyText += a.text; showAnswer(); }
   if (a.state === 'done') {
     const check = a.unchecked && a.unchecked.length ? `\nCheck these numbers: ${a.unchecked.join(', ')}` : '';
-    showAnswer(`\n\n(first word in ${(a.firstMs / 1000).toFixed(1)}s)${check}${a.partial ? `\n${a.partial}` : ''}`);
+    if (check || a.partial) showAnswer(`\n${check}${a.partial ? `\n${a.partial}` : ''}`);
   }
   if (a.state === 'fallback') $('answer').textContent = `${a.text ? `From your notes: ${a.text}` : 'Nothing in your notes matches.'}\n\n(${a.reason || 'offline'})`;
   if (a.state === 'error') $('answer').textContent = a.text;
@@ -696,6 +696,7 @@ function showCatalog(cat) {
   const seen = {}; const named = cat.packs.map((p) => { seen[p.name] = (seen[p.name] || 0) + 1; return { ...p, shown: seen[p.name] > 1 ? `${p.name} (${seen[p.name]})` : p.name }; });
   $('activePack').innerHTML = `<option value="">All my chats (best for most calls)</option>${named.map((p) => `<option value="${esc(p.id)}">Only the topic ${esc(p.shown)}</option>`).join('')}`;
   $('activePack').value = cat.activePack || '';
+  $('activePack').closest('label').hidden = !named.length; $('packNote').hidden = !named.length;
   const act = named.find((p) => p.id === cat.activePack);
   $('packNote').textContent = act ? `Only the chats in your "${act.shown}" topic are searched during calls. Topics are made on My facts, Claude chats.` : 'Live answers search all your imported Claude chats. You can narrow it to one topic here.';
   const pick = $('packPick').value;
@@ -759,7 +760,8 @@ api.lib.catalog().then(showCatalog);
 async function modelState() {
   const m = await api.modelStatus();
   $('modelState').textContent = m.ready ? 'Installed. Speech-to-text can run free on this laptop.' : `Not installed (one-time ${m.sizeMB} MB download).`;
-  $('dlModel').hidden = m.ready;
+  $('dlModel').hidden = m.ready || !S || S.sttEngine !== 'local';
+  $('modelState').hidden = !S || S.sttEngine !== 'local';
 }
 $('dlModel').addEventListener('click', async () => {
   $('dlModel').disabled = true;
@@ -839,6 +841,8 @@ function refreshHome() {
   const card = $('setupCard'); const main = card.parentElement;
   if (needed) { $('setupTitle').textContent = 'Start here'; if (main.firstElementChild !== card) main.insertBefore(card, main.firstElementChild); }
   else { $('setupTitle').textContent = 'Your setup'; if (main.lastElementChild !== card) main.appendChild(card); }
+  card.hidden = !needed; // all set: the checklist goes away (Settings, Look and help, Setup guide brings it back)
+  placeGuideButton(!needed);
   $('readiness').innerHTML = items.map((x, i) => `<div class="step ${x.ok ? 'ok' : x.optional ? '' : 'todo'}"><span class="icon">${x.ok ? '✓' : i + 1}</span>
     <span class="grow"><b>${esc(x.title)}${x.optional ? ' <span class="muted small">(optional)</span>' : ''}</b><span class="muted small">${esc(x.text)}</span></span>
     ${x.ok ? '' : `<button class="ghost" data-go="${x.tab}">Set up</button>`}</div>`).join('');
@@ -848,6 +852,13 @@ function refreshHome() {
 }
 $('homeStart').addEventListener('click', () => $('callBtn').click());
 $('openGuide').addEventListener('click', () => window.Guide && window.Guide.open(0));
+// The Setup guide button sits in the sidebar until you are set up, then moves to Settings.
+function placeGuideButton(done) {
+  const b = $('openGuide'); const home = done ? $('lookHelpRow') : document.querySelector('.sidebtns');
+  if (b.parentElement !== home) home.appendChild(b);
+  document.querySelector('.sidebtns').hidden = done;
+}
+$('openArena').addEventListener('click', () => showTab('arena'));
 
 // ---------- practice arena ----------
 const nameOf = (m) => { for (const c of Object.values(CATALOG)) if (c.labels && c.labels[m]) return c.labels[m]; return m; };
@@ -942,7 +953,7 @@ $('codexTest').addEventListener('click', async () => {
 
 // ---------- updates ----------
 function showUpdate(u) {
-  $('updateState').textContent = u.message || `You have version ${u.current}.`;
+  $('updateState').textContent = u.status === 'ready' ? 'An update is ready.' : (u.message && u.message.length < 40 ? u.message : '');
   $('updateInstall').hidden = u.status !== 'ready';
   $('version').textContent = `Version ${u.current}${u.status === 'ready' ? ` (${u.latest} ready)` : ''}`;
 }

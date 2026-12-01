@@ -20,13 +20,8 @@
     {
       title: 'Welcome to RecordMee',
       html: () => `<p class="lead">RecordMee listens to your calls and shows you what to say, in your own voice. Let's set it up together. It takes about 10 minutes.</p>
-        <p><b>What will you use it for?</b></p>
-        <div class="choices">
-          <label class="choice"><input type="radio" name="gmode" value="interview-practice"> Job and internship interviews</label>
-          <label class="choice"><input type="radio" name="gmode" value="sales"> Sales and customer calls</label>
-        </div><p class="muted small">You can switch any time in Settings.</p>`,
-      after: () => { const m = window.RM.S?.mode || 'interview-practice'; const r = document.querySelector(`input[name=gmode][value="${m}"]`); if (r) r.checked = true; },
-      next: async () => { const r = document.querySelector('input[name=gmode]:checked'); if (r) await window.RM.save({ mode: r.value }); return true; },
+        <p class="muted small">You can come back to this guide any time in Settings.</p>`,
+      next: async () => true,
     },
     {
       title: 'Connect Claude',

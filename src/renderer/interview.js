@@ -557,6 +557,8 @@
     $('liveIv').innerHTML = `<option value="">No interview (use all my saved answers)</option>${ST.interviews.map((x) => `<option value="${x.id}" ${x.id === live ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</option>`).join('')}`;
     const p = live && ST.progress[live];
     $('liveIvState').textContent = p ? `${p.kept} of ${p.questions} answers ready` : '';
+    const prepIv = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
+    $('livePrepCard').hidden = !prepIv || !(prepIv.questions || []).some((q) => !q.answer?.approved && !q.draft?.cues?.length);
     // Your notes, rules and questions to ask, right where you are during the call.
     const L = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
     const parts = L ? [L.notes && `<h3>Notes</h3><p>${esc(L.notes).replace(/\n/g, '<br>')}</p>`, L.rules && `<h3>Rules for my answers</h3><p>${esc(L.rules).replace(/\n/g, '<br>')}</p>`,

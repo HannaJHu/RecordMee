@@ -204,7 +204,7 @@ window.rm.onAnswer((a) => {
   else if (a.state === 'done') {
     done = true; ask.classList.remove('busy'); markUnchecked(a.unchecked);
     const warn = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';
-    timing.textContent = a.partial === 'recap' ? '' : `first word ${(a.firstMs / 1000).toFixed(1)}s${warn}${a.partial ? ` · ${a.partial}` : ''}`;
+    timing.textContent = a.partial === 'recap' ? '' : [a.partial, warn.replace(/^ · /, '')].filter(Boolean).join(' · ');
     showChips();
     showState(); if (mode() === 'auto') setTimeout(startAuto, 800);
   } else if (a.state === 'fallback') {
