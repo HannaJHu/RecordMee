@@ -719,7 +719,7 @@ function setupIPC() {
     if (/^###\s*(Q|Ask):/m.test(String(text))) { const r = interviews.importGuide(ivId, text); return { ...ivState(), imported: r }; }
     interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState();
   });
-  ipcMain.handle('iv:outcome', (_e, ivId, outcome, nextStage) => { interviews.setOutcome(ivId, outcome, nextStage); return ivState(); });
+  ipcMain.handle('iv:outcome', (_e, ivId, outcome, nextStage) => { if (outcome === 'undo') interviews.undoOutcome(ivId); else interviews.setOutcome(ivId, outcome, nextStage); return ivState(); });
   ipcMain.handle('iv:askThem', wrap(async (_e, ivId) => {
     const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
     const r = await interviewAI.askThemQuestions({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), avoid: (iv.askThem || []).map((x) => x.text) });
@@ -926,7 +926,9 @@ function setupIPC() {
     const { f, r } = readCall(id); const was = r.outcome || '';
     r.outcome = outcome; fs.writeFileSync(f, JSON.stringify(r, null, 2));
     const iv = interviews.get(r.ivId);
-    if (iv && outcome && outcome !== was) {
+    if (iv && !outcome && was) interviews.undoOutcome(iv.id); // you took the choice back
+    else if (iv && outcome && outcome !== was) {
+      if (was) interviews.undoOutcome(iv.id); // changed your mind: replace the earlier choice
       const keys = Object.keys(STAGES); const next = keys[Math.min(keys.indexOf(iv.stage) + 1, keys.length - 1)];
       interviews.setOutcome(iv.id, outcome, outcome === 'next' ? (STAGES[stage] ? stage : next === iv.stage ? 'final' : next) : undefined);
     }
@@ -978,7 +980,7 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
     const all = []; let used = '';
     for (let i = 0; i < lines.length; i += 250) {
       const part = lines.slice(i, i + 250); let got = null; let last = null;
-      const ask = user.replace(/\n(\d+\. [\s\S]*)Return JSON only/, `\n${part.map((l, j) => `${j + 1}. ${l.text}`).join('\n')}\nReturn JSON only`).replace(/exactly \d+ items/, `exactly ${part.length} items`);
+      const ask = user.replace(/\n(\d+\. [\s\S]*)Return JSON only/, () => `\n${part.map((l, j) => `${j + 1}. ${l.text}`).join('\n')}\nReturn JSON only`).replace(/exactly \d+ items/, () => `exactly ${part.length} items`); // a function, so "$1,000" stays as typed
       for (const model of models) {
         try {
           const out = await providers.stream({ model, keys, geminiKind, system: 'You label speakers in transcripts. Reply with JSON only.', user: ask, maxTokens: 2500, timeoutMs: 90000 });

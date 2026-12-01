@@ -30,3 +30,22 @@ test('old calls tied to an interview count as real', () => {
   assert.equal(callKind({}), 'practice');
   assert.equal(callKind({ ivId: 'iv1', kind: 'practice' }), 'practice');
 });
+
+test('undo takes back the last round', () => {
+  const ivs = fresh(); const iv = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' });
+  ivs.setOutcome(iv.id, 'next', 'final');
+  assert.equal(ivs.get(iv.id).stage, 'final');
+  ivs.undoOutcome(iv.id);
+  assert.equal(ivs.get(iv.id).stage, 'recruiter');
+  assert.equal(ivs.get(iv.id).rounds.length, 0);
+  ivs.setOutcome(iv.id, 'rejected'); ivs.undoOutcome(iv.id);
+  assert.equal(ivs.get(iv.id).status, 'active');
+});
+
+test('saving notes does not switch the interview you are on', () => {
+  const ivs = fresh();
+  const a = ivs.upsertInterview({ company: 'Tesla', stage: 'recruiter' });
+  const b = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  ivs.upsertInterview({ id: a.id, notes: 'Bring up the PCB.' });
+  assert.equal(ivs.data.activeInterview, b.id);
+});

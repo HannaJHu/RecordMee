@@ -89,7 +89,7 @@ class Interviews {
   upsertInterview(iv) {
     const old = iv.id && this.get(iv.id);
     // Small changes (status, date, round type) don't switch which interview you are working on.
-    const small = old && Object.keys(iv).every((k) => ['id', 'status', 'when', 'roundType'].includes(k));
+    const small = old && Object.keys(iv).every((k) => ['id', 'status', 'when', 'roundType', 'notes', 'rules', 'askThem'].includes(k));
     const prevActive = this.data.activeInterview;
     if (old) Object.assign(old, iv, { questions: old.questions });
     else this.data.interviews.unshift({ id: id('iv'), questions: [], createdAt: new Date().toISOString(), ...iv, questions: [] });
@@ -108,6 +108,12 @@ class Interviews {
   // Adds questions, skipping ones already there. source: 'mine' | 'ai' | 'followup' | 'heard'
   // How a round went. 'next' moves the interview to the next stage (answers and notes carry over);
   // 'rejected' and 'offer' close it out. Every round is kept in iv.rounds.
+  // Undo the last round: back to the stage it was, open again.
+  undoOutcome(ivId) {
+    const iv = this.get(ivId); if (!iv || !(iv.rounds || []).length) return null;
+    const last = iv.rounds.pop(); iv.stage = last.stage; iv.status = 'active';
+    this.save(); return iv;
+  }
   setOutcome(ivId, outcome, nextStage) {
     const iv = this.get(ivId); if (!iv || !['next', 'rejected', 'offer'].includes(outcome)) return null;
     if (outcome !== 'next' && iv.status === outcome) return iv; // already saved: don't add the same round twice

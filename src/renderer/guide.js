@@ -20,7 +20,7 @@
     {
       title: 'Welcome to RecordMee',
       html: () => `<p class="lead">RecordMee listens to your calls and shows you what to say, in your own voice. Let's set it up together. It takes about 10 minutes.</p>
-        <p class="muted small">You can come back to this guide any time in Settings.</p>`,
+        <p class="muted small">You can open this guide again any time with the Setup guide button.</p>`,
       next: async () => true,
     },
     {
@@ -81,7 +81,7 @@
     {
       title: 'Your fact sheet',
       html: () => `<p class="lead">This is the most important step. It holds your projects, exact numbers and products. The AI never guesses a number that isn't here.</p>
-        <ol><li>Open <b>My facts</b>.</li><li>Click <b>Draft it from my library</b>. It reads your chats and files (a few cents).</li>
+        <ol><li>Open <b>My facts</b>.</li><li>Click <b>Draft it from my files and chats</b>. It reads your chats and files (a few cents).</li>
         <li>Fix any wrong numbers, then click <b>Save fact sheet</b>.</li></ol>`,
       next: async () => true,
     },
@@ -95,7 +95,7 @@
     {
       title: "You're ready",
       html: () => `<p class="lead">Here's how to use it on a call.</p>
-        <ol><li>Put on <b>headphones</b>.</li><li>Optional: pick which notes to use at the top. Then click <b>Start call</b>.</li>
+        <ol><li>Put on <b>headphones</b>.</li><li>Optional: on the Live call page, pick which interview this call is for. Then click <b>Start call</b>.</li>
         <li>When they ask something, tap <b>Right Ctrl</b> or click the round <b>AI</b> button. It makes no sound.</li>
         <li>A bold line shows first. Your full answer follows below it. Yellow wavy numbers mean "double check".</li>
         <li>Before a real call, share your screen in a test Zoom. Make sure the captions don't show. Share a <b>window</b>, not your whole screen.</li></ol>

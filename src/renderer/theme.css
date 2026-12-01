@@ -831,3 +831,13 @@ body:not(.incall) #recapBtn, body:not(.incall) #shorterBtn { display: none !impo
 /* Call reports use the whole page: two columns of calls on wide screens */
 #callListView { max-width: none; }
 #callCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 4px 20px; }
+
+/* 0.8.2 sweep */
+aside nav .dot.todo { background: #E0A33A; } /* to do: warm amber, clearly not the green "done" */
+@media (max-width: 1150px) { #spend { display: none; } .topbar .long { display: none; } }
+#tab-settings .grid2 { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
+.spendtop { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+/* During a call, the transcript and answer come first on Live call */
+body.incall #tab-live.on { display: flex; flex-direction: column; }
+body.incall #tab-live > .grid { order: -1; }
+body.incall #tab-live > .hero { display: none; }

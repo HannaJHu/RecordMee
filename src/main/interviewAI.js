@@ -27,7 +27,7 @@ async function ask({ keys, models, geminiKind, system, user, maxTokens = 2000 })
       return { json: parseJson(r.text), model, usd: r.usd || 0 };
     } catch (e) { last = e; }
   }
-  throw last || new Error('No AI key works yet. Add a Groq or Gemini key in Settings.');
+  throw last || new Error('No AI key works yet. Add your Claude API key in Settings, or a free Groq or Gemini key.');
 }
 
 const aboutInterview = (iv) => [

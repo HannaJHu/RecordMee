@@ -50,6 +50,7 @@
       $('ivTitle').textContent = `${cur.company}${cur.role ? `, ${cur.role}` : ''}`;
       $('ivProgress').textContent = progressText(cur.stage, ST.progress[cur.id] || {});
       $('ivRoundType').value = cur.roundType || '';
+      $('ivPdfTop').hidden = !cur.questions.length;
       renderQuestions(cur, $('ivQList'), cur.id);
       const live = ST.liveInterview === cur.id;
       $('ivLiveNow').textContent = live ? '● Live now (click to stop)' : 'This call is happening now';
@@ -117,6 +118,7 @@
     $('ivNextCard').hidden = !items.length;
     $('ivNextList').innerHTML = items.slice(0, 5).map((x) => `<button class="nextq" data-nextq="${x.q.id}"><b>${esc(x.q.text)}</b><span class="muted small">${esc(x.why)}</span></button>`).join('');
     $('ivNextList').querySelectorAll('[data-nextq]').forEach((b) => b.addEventListener('click', () => {
+      if (recording) return;
       currentQ = b.dataset.nextq; $('ivPick').value = currentQ; $('ivResult').innerHTML = ''; showQuestion();
       if ($('ivAutoRead').checked) speak(question().text); $('ivQ').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }));
@@ -398,7 +400,11 @@
       ...rounds.map((r) => `${ST.stages[r.stage] || r.stage} ${STATUS[r.outcome]}`).reverse().slice(0, 2),
       cur.status === 'offer' ? '🎉 Offer' : cur.status === 'rejected' ? 'Closed' : ''].filter(Boolean).join(' · ');
     $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => { b.hidden = done && b.dataset.outcome !== cur.status; b.classList.toggle('on', done ? b.dataset.outcome === cur.status : false); b.disabled = done; });
+    $('ivUndo').hidden = !rounds.length;
+    if (pickFor !== cur.id) $('ivNextPick').hidden = true; // the picker belongs to the interview you opened it on
   }
+  let pickFor = '';
+  $('ivUndo').addEventListener('click', async () => { const cur = iv(); if (cur) { $('ivNextPick').hidden = true; render(await api.iv.outcome(cur.id, 'undo')); } });
   $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => b.addEventListener('click', async () => {
     const cur = iv(); if (!cur) return;
     if (b.dataset.outcome !== 'next') {
@@ -408,7 +414,7 @@
     }
     const keys = Object.keys(ST.stages); const next = keys[Math.min(keys.indexOf(cur.stage) + 1, keys.length - 1)];
     $('ivNextStage').innerHTML = keys.map((k) => `<option value="${k}" ${k === next ? 'selected' : ''}>${esc(ST.stages[k])}</option>`).join('');
-    $('ivNextPick').hidden = false;
+    $('ivNextPick').hidden = false; pickFor = cur.id;
   }));
   $('ivNextCancel').addEventListener('click', () => { $('ivNextPick').hidden = true; });
   // Next round: same interview, answers and notes carry over, then likely questions for the new round.

@@ -166,7 +166,7 @@ const PAGES = {
   voice: { title: 'My voice', group: 'voice', tab: 'Record answers' },
   library: { title: 'My facts', group: 'facts', tab: 'Claude chats' },
   background: { title: 'My facts', group: 'facts', tab: 'Files and notes' },
-  arena: { title: 'Compare AIs' },
+  arena: { title: 'Compare AIs', group: 'settings' }, // opened from Settings
   settings: { title: 'Settings' },
 };
 const ALIAS = { interview: 'practice' };
@@ -203,6 +203,7 @@ function showTab(name) {
 // The banner at the top. Setup problems get a button that goes to Settings; it hides while you're on Settings.
 let warnMsg = ''; let warnGo = '';
 function warn(msg, go = '') {
+  if (!go && /in Settings/.test(msg || '')) go = 'settings'; // every "in Settings" message gets the button
   warnMsg = msg || ''; warnGo = go;
   const onSettings = page === 'settings' && go === 'settings';
   $('warn').hidden = !warnMsg || onSettings;
@@ -560,8 +561,9 @@ function renderCallCards() {
 let CALL = null;
 async function showCall(id) {
   const c = await api.callGet(id);
-  if (!c) { CALL = null; $('callTitle').textContent = 'Damaged call file'; $('report').textContent = 'This call file could not be read. Your other calls are fine.'; $('callMeta').textContent = ''; ['callRename', 'callPdfBtn', 'callAnalyzeBtn', 'callTranscriptBox', 'callAnalysis'].forEach((x) => { $(x).hidden = true; }); return; }
-  CALL = c;
+  if (!c) { CALL = null; $('callTitle').textContent = 'Damaged call file'; $('report').textContent = 'This call file could not be read. Your other calls are fine.'; $('callMeta').textContent = ''; ['callRename', 'callPdfBtn', 'callAnalyzeBtn', 'callTranscriptBox', 'callAnalysis', 'callLengths', 'callKindRow', 'callOutcome', 'callNextPick'].forEach((x) => { $(x).hidden = true; }); return; }
+  CALL = c; $('callNextPick').hidden = true; $('callOutcome').hidden = false;
+  $('callKindRow').hidden = c.mode === 'sales'; // real or practice is only for interviews
   $('callTitle').textContent = c.title; ['callRename', 'callPdfBtn', 'callAnalyzeBtn'].forEach((x) => { $(x).hidden = false; }); $('callRenameRow').hidden = true;
   renderAnalysis(c.analysis); renderOutcome(c); renderKind(c);
   $('report').classList.toggle('muted', !c.report);
@@ -674,7 +676,7 @@ api.onReport((r) => {
     // A brand-new call: don't show the last call's name, buttons or transcript while its report is written.
     reportLoading = true; showTab('report'); CALL = null; callView(true);
     $('callTitle').textContent = 'New call'; $('callMeta').textContent = ''; $('report').textContent = 'Writing your report...';
-    ['callRename', 'callRenameRow', 'callPdfBtn', 'callAnalyzeBtn', 'callTranscriptBox', 'callAnalysis'].forEach((x) => { $(x).hidden = true; });
+    ['callRename', 'callRenameRow', 'callPdfBtn', 'callAnalyzeBtn', 'callTranscriptBox', 'callAnalysis', 'callLengths', 'callKindRow', 'callOutcome', 'callNextPick'].forEach((x) => { $(x).hidden = true; });
     return;
   }
   reportLoading = false; showTab('report'); showCalls(r.file ? r.file.split(/[\\/]/).pop() : '', true);
@@ -1001,7 +1003,8 @@ async function refreshHomeExtras() {
   // Upcoming = interviews you're still preparing. Past = ones where every question has a kept answer.
   const past = (x) => x.when && new Date(x.when) < new Date(Date.now() - 3 * 3600000);
   // Ready = the date has passed, or (no date set) every question has a kept answer. A future date is always upcoming.
-  const done = (x) => past(x) || (!x.when && x.questions.length && x.questions.every((q) => q.answer?.approved));
+  const closed = (x) => ['done', 'rejected', 'offer'].includes(x.status);
+  const done = (x) => closed(x) || past(x);
   const at = (x) => (x.when ? +new Date(x.when) : Infinity);
   const list = iv.interviews.filter((x) => (upMode === 'past' ? done(x) : !done(x))).sort((a, b) => at(a) - at(b));
   $('upList').innerHTML = list.length ? list.map((x) => {
@@ -1009,10 +1012,10 @@ async function refreshHomeExtras() {
     return `<div class="up"><span class="bar2"></span><span class="ava">${esc(x.company[0] || '?')}</span>
       <span class="grow"><div class="t">${esc(x.company)}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${x.when ? `${esc(new Date(x.when).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ` : ''}${esc(iv.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready · ${p.tries || 0} practice tries</div></span>
       ${upMode === 'past' ? '' : `<button class="primary" data-join="${x.id}">Join call</button>`}<button class="ghost" data-open="${x.id}">${upMode === 'past' ? 'Review' : 'Practice'}</button></div>`;
-  }).join('') : `<p class="muted">${upMode === 'past' ? 'No interviews with every answer ready yet.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
+  }).join('') : `<p class="muted">${upMode === 'past' ? 'No finished interviews yet. Ones you mark done, or whose date has passed, show here.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
   $('upList').querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => window.IV && window.IV.joinCall(b.dataset.join)));
   $('upList').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.open); window.IV && await window.IV.reload(b.dataset.open); showTab('practice'); }));
-  $('recentList').innerHTML = st.recent.length ? st.recent.map((r) => `<div class="item"><span class="when">${esc(ago(r.at))}</span><span class="what"><b>${r.kind === 'practice' ? 'Practiced: ' : ''}${esc(r.title)}</b><span>${esc(r.detail)}</span></span></div>`).join('')
+  $('recentList').innerHTML = st.recent.length ? st.recent.map((r) => `<div class="item"><span class="when">${esc(ago(r.at))}</span><span class="what"><b>${r.kind === 'practice' ? 'Practiced · ' : ''}${esc(r.title)}</b><span>${esc(r.detail)}</span></span></div>`).join('')
     : 'Nothing yet. Practice a question or start a call.';
 }
 document.querySelectorAll('#upSeg button').forEach((b) => b.addEventListener('click', () => {

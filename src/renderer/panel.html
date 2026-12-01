@@ -44,7 +44,7 @@
     <span class="meter callctl gone"><i>You</i><b id="lvMe"></b></span>
     <span class="meter callctl gone"><i>Them</i><b id="lvThem"></b></span>
     <span id="spend" class="muted small callctl"></span>
-    <button id="expandBtn" class="ghost callctl" title="A fuller answer to their last question, from all your data (Ctrl+Shift+E)">Expand my answer</button>
+    <button id="expandBtn" class="ghost callctl" title="A fuller answer to their last question, from all your data (Ctrl+Shift+E)">Expand<span class="long"> my answer</span></button>
     <button id="recapBtn" class="ghost callctl" hidden title="Show what they just asked">What they asked</button>
     <button id="shorterBtn" class="ghost callctl" hidden title="Say the last answer in 2 or 3 sentences">Shorter</button>
     <button id="askBtn" class="ghost callctl">Answer now</button>
@@ -144,6 +144,7 @@
           <button class="ghost small" data-outcome="next">Got the next round</button>
           <button class="ghost small" data-outcome="rejected">Didn't get it</button>
           <button class="ghost small" data-outcome="offer">Got an offer</button>
+          <button id="ivUndo" class="linkbtn small" hidden title="Take back the last round you marked">Undo last</button>
           <span id="ivNextPick" hidden><select id="ivNextStage"></select><button id="ivNextGo" class="primary small">Start preparing</button><button id="ivNextCancel" class="ghost small">Cancel</button></span>
         </div>
       </div>
@@ -257,7 +258,7 @@
 
   <section id="tab-arena" class="tab">
     <div class="card">
-      <h2>Compare AIs</h2>
+      <h2>Ask every AI the same question</h2>
       <p class="muted">Ask the same question to each AI you have a key for. See which one is fastest and sounds most like you, then use it for your answers. Free ones cost nothing.</p>
       <label>Question<input id="arenaQ" placeholder="What was the hardest technical problem you solved?"></label>
       <div class="row" id="arenaModels"></div>
@@ -442,7 +443,7 @@
         </details>
         <div class="row"><button id="openArena" class="ghost small">Compare AIs side by side</button></div>
         <label>Special words to listen for, separated by commas<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
-        <label>How the app <span data-tip="Speech-to-text turns voices into words. Deepgram does it online and is very accurate. The free option runs on your laptop.">hears the call</span><select id="sttEngine"><option value="deepgram">Deepgram, most accurate ($200 free credit)</option><option value="local">On this laptop (free, works offline)</option></select></label>
+        <label>How the app <span data-tip="Speech-to-text turns voices into words. Deepgram does it online and is very accurate. The free option runs on your laptop.">hears the call</span><select id="sttEngine"><option value="deepgram">Deepgram (most accurate)</option><option value="local">On this laptop (free)</option></select></label>
         <label class="check" id="skipSilenceRow"><input type="checkbox" id="skipSilence"> Pause Deepgram during long quiet parts to save money</label>
         <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
       </div>
