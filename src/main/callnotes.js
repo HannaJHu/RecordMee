@@ -12,8 +12,12 @@ function summaryLine(report) {
 }
 
 // A name for a call: the one you gave it, else the first question asked, else "Call".
+// Real interview or Practice. Older calls without a tag count as practice unless they were tied to an interview.
+const callKind = (rec) => (rec.kind === 'real' || rec.kind === 'practice' ? rec.kind : 'practice');
+
 function autoTitle(rec) {
   if (rec.title && String(rec.title).trim()) return String(rec.title).trim();
+  if (rec.name && String(rec.name).trim() && rec.name !== 'Practice call') return String(rec.name).trim();
   // First item under "Questions they asked", numbered or bulleted, skipping your own "(You asked)" ones
   const sec = String(rec.report || '').match(/Questions they asked\**:?\**\s*\n([\s\S]*?)(\n\s*\n|$)/i);
   const item = sec && sec[1].split('\n').map((l) => l.match(/^\s*(?:\d+[.)]|[-*•])\s*(.+)$/)).find((m) => m && !/^\(?You asked/i.test(m[1]));
@@ -55,4 +59,4 @@ function callHtml(rec, title, turnsOf = turns) {
   </body></html>`;
 }
 
-module.exports = { summaryLine, autoTitle, turns, callHtml };
+module.exports = { summaryLine, autoTitle, turns, callHtml, callKind };

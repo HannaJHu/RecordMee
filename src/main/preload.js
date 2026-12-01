@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('rm', {
   callAnalyze: (id) => ipcRenderer.invoke('calls:analyze', id),
   callOutcome: (id, outcome, stage) => ipcRenderer.invoke('calls:outcome', id, outcome, stage),
   callTally: () => ipcRenderer.invoke('calls:tally'),
+  callTag: (id, kind) => ipcRenderer.invoke('calls:tag', id, kind),
   callPdf: (id) => ipcRenderer.invoke('calls:pdf', id),
   onCallAnalyzed: (fn) => ipcRenderer.on('callAnalyzed', (_e, d) => fn(d)),
   listKnowledge: () => ipcRenderer.invoke('knowledge:list'),

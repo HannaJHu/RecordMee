@@ -360,11 +360,16 @@
     $('ivRoundState').textContent = [`Round ${rounds.filter((r) => r.outcome === 'next').length + 1}: ${ST.stages[cur.stage] || cur.stage}`,
       ...rounds.map((r) => `${ST.stages[r.stage] || r.stage} ${STATUS[r.outcome]}`).reverse().slice(0, 2),
       cur.status === 'offer' ? '🎉 Offer' : cur.status === 'rejected' ? 'Closed' : ''].filter(Boolean).join(' · ');
-    $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => { b.hidden = done; });
+    const last = (cur.rounds || [])[cur.rounds ? cur.rounds.length - 1 : -1];
+    $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => { b.hidden = done && b.dataset.outcome !== cur.status; b.classList.toggle('on', done ? b.dataset.outcome === cur.status : false); });
   }
   $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => b.addEventListener('click', async () => {
     const cur = iv(); if (!cur) return;
-    if (b.dataset.outcome !== 'next') { render(await api.iv.outcome(cur.id, b.dataset.outcome)); return; }
+    if (b.dataset.outcome !== 'next') {
+      render(await api.iv.outcome(cur.id, b.dataset.outcome));
+      if (b.dataset.outcome === 'offer') window.celebrate && window.celebrate({ title: 'You got the job!', text: `Congratulations on ${cur.company}! You earned every bit of this.` });
+      return;
+    }
     const keys = Object.keys(ST.stages); const next = keys[Math.min(keys.indexOf(cur.stage) + 1, keys.length - 1)];
     $('ivNextStage').innerHTML = keys.map((k) => `<option value="${k}" ${k === next ? 'selected' : ''}>${esc(ST.stages[k])}</option>`).join('');
     $('ivNextPick').hidden = false;
@@ -373,7 +378,10 @@
   // Next round: same interview, answers and notes carry over, then likely questions for the new round.
   $('ivNextGo').addEventListener('click', async () => {
     const cur = iv(); if (!cur) return; $('ivNextPick').hidden = true;
-    render(await api.iv.outcome(cur.id, 'next', $('ivNextStage').value)); go('questions'); $('ivGuess').click();
+    const stage = $('ivNextStage').value;
+    render(await api.iv.outcome(cur.id, 'next', stage)); go('questions');
+    window.celebrate && window.celebrate({ title: 'Congratulations!', text: `You made it to the ${ST.stages[stage] || 'next round'} at ${cur.company}. All that prep paid off!` });
+    $('ivGuess').click();
   });
   // ---------- questions I'll ask them ----------
   function renderAsk(cur) {
@@ -506,15 +514,17 @@
     const term = $('ivSearch').value.trim().toLowerCase();
     const at = (x) => (x.when ? +new Date(x.when) : Infinity);
     const list = ST.interviews.filter((x) => !term || [x.company, x.role, ST.stages[x.stage], x.notes, x.interviewer].join(' ').toLowerCase().includes(term))
-      .sort((a, b) => at(a) - at(b));
+      .sort((a, b) => ((a.status === 'done' || a.status === 'rejected') - (b.status === 'done' || b.status === 'rejected')) || at(a) - at(b));
     $('ivCards').innerHTML = list.length ? list.map((x) => {
       const p = ST.progress[x.id] || {};
-      return `<div class="ivcard"><div class="grow">
-          <div class="t">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}<b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''}</div>
-          <div class="muted small">${esc(whenText(x.when))} · ${(x.rounds || []).some((r) => r.outcome === 'next') ? `Round ${(x.rounds || []).filter((r) => r.outcome === 'next').length + 1}, ` : ''}${esc(ST.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready${x.status === 'offer' ? ' · 🎉 Offer' : x.status === 'rejected' ? ' · Closed' : ''}</div>
+      const roundNo = (x.rounds || []).filter((r) => r.outcome === 'next').length + 1;
+      const badge = x.status === 'offer' ? '<i class="ivbadge offer">Offer 🎉</i>' : x.status === 'rejected' ? '<i class="ivbadge closed">Didn\'t move on</i>' : x.status === 'done' ? '<i class="ivbadge closed">Done</i>' : `<i class="ivbadge">Round ${roundNo} · ${esc(ST.stages[x.stage] || x.stage)}</i>`;
+      return `<div class="ivcard ${x.status === 'done' || x.status === 'rejected' ? 'isdone' : ''}"><div class="grow">
+          <div class="t">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}<b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''} ${badge}</div>
+          <div class="muted small">${esc(whenText(x.when))} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
           <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
             <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to Google Calendar</button></div></div>
-        <div class="ivcardbtns"><button class="primary" data-join="${x.id}">Join call</button><button class="ghost" data-openq="${x.id}">Open</button><button class="ghost" data-openp="${x.id}">Practice</button><button class="ghost" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Turn into PDF</button></div></div>`;
+        <div class="ivcardbtns"><button class="primary" data-join="${x.id}">Join call</button><button class="ghost" data-openq="${x.id}">Open</button><button class="ghost" data-openp="${x.id}">Practice</button><button class="ghost" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Turn into PDF</button><button class="ghost doneBtn" data-done="${x.id}">${x.status === 'done' ? 'Reopen' : 'Mark as done'}</button></div></div>`;
     }).join('') : `<p class="muted">${ST.interviews.length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
     const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
     $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));
@@ -523,6 +533,10 @@
       const st = await api.iv.save({ id: el.dataset.when, when: el.value }); render(st);
     }));
     const cal = (b, kind) => b.addEventListener('click', async () => { const r = await api.iv.calendar(b.dataset[kind === 'google' ? 'gcal' : 'cal'], kind); if (!r.ok) warn(r.error); });
+    $('ivCards').querySelectorAll('[data-done]').forEach((b) => b.addEventListener('click', async () => {
+      const x = ST.interviews.find((i) => i.id === b.dataset.done); if (!x) return;
+      render(await api.iv.save({ id: x.id, status: x.status === 'done' ? 'active' : 'done' }));
+    }));
     $('ivCards').querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true; const t = b.textContent; b.textContent = 'Making it...';
       const r = await api.iv.pdf(b.dataset.pdf); b.disabled = false; b.textContent = t; if (!r.ok) warn(r.error);

@@ -11,7 +11,7 @@ paintLogos();
 
 // ---------- your page photos ----------
 // Each page's banner can show your own photo. The bytes come from %APPDATA%\RecordMee\photos through the main process.
-const PHOTO_SLOTS = [['home', 'Home'], ['practice', 'Practice'], ['questions', 'Interview questions'], ['stories', 'My stories'],
+const PHOTO_SLOTS = [['celebrate', 'Celebration (your own GIF or video when you move on)'], ['home', 'Home'], ['practice', 'Practice'], ['questions', 'Interview questions'], ['stories', 'My stories'],
   ['learned', 'What the app learned'], ['live', 'Live call'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background (soft and blurred)']];
 const photoUrls = {}; let photoKey = '';
 async function applyPhotos(photos = {}) {
@@ -472,9 +472,14 @@ async function showCalls(pick, open = false) {
 // One small card per call, newest first. Search looks at the name, the summary and the date.
 function renderCallCards() {
   const term = $('callSearch').value.trim().toLowerCase();
-  const list = CALLS.filter((c) => !term || `${c.title} ${c.summary} ${callWhen(c.startedAt)}`.toLowerCase().includes(term));
+  const minW = Number($('fWords').value) || 0; const from = $('fFrom').value; const to = $('fTo').value;
+  const list = CALLS.filter((c) => (!term || `${c.title} ${c.summary} ${callWhen(c.startedAt)}`.toLowerCase().includes(term))
+    && ((c.kind === 'real' && $('fReal').checked) || (c.kind !== 'real' && $('fPractice').checked))
+    && (c.words || 0) >= minW && (!from || String(c.startedAt).slice(0, 10) >= from) && (!to || String(c.startedAt).slice(0, 10) <= to));
+  const filtered = minW || from || to || !$('fReal').checked || !$('fPractice').checked;
+  $('callFilterBtn').textContent = filtered ? 'Filters on' : 'Filters'; $('callFilterBtn').classList.toggle('active', filtered);
   $('callCards').innerHTML = list.length ? list.map((c, i) => `<button class="callcard ${c.id === callId ? 'on' : ''}" data-call="${esc(c.id)}">
-      <b>${esc(c.title)}</b><span class="muted small">${esc(callWhen(c.startedAt))}${CALLS[0].id === c.id ? ' · latest' : ''}${c.broken ? '' : ` · ${c.words.toLocaleString()} words`}${c.outcome ? ` · ${{ next: 'Moved on', rejected: "Didn't move on", offer: 'Got the job 🎉' }[c.outcome]}` : ''}</span>
+      <b>${esc(c.title)} <i class="tag ${c.kind === 'real' ? 'real' : 'practice'}">${c.kind === 'real' ? 'Real interview' : 'Practice'}</i></b><span class="muted small">${esc(callWhen(c.startedAt))}${CALLS[0].id === c.id ? ' · latest' : ''}${c.broken ? '' : ` · ${c.words.toLocaleString()} words`}${c.outcome ? ` · ${{ next: 'Moved on', rejected: "Didn't move on", offer: 'Got the job 🎉' }[c.outcome]}` : ''}</span>
       ${c.summary ? `<span class="small sum">${esc(c.summary)}</span>` : ''}</button>`).join('')
     : `<p class="muted small">${CALLS.length ? 'No calls match that search.' : 'No calls yet. Your calls show here after they end.'}</p>`;
   $('callCards').querySelectorAll('[data-call]').forEach((b) => {
@@ -487,7 +492,7 @@ async function showCall(id) {
   if (!c) { CALL = null; $('callTitle').textContent = 'Damaged call file'; $('report').textContent = 'This call file could not be read. Your other calls are fine.'; $('callMeta').textContent = ''; ['callRename', 'callPdfBtn', 'callAnalyzeBtn', 'callTranscriptBox', 'callAnalysis'].forEach((x) => { $(x).hidden = true; }); return; }
   CALL = c;
   $('callTitle').textContent = c.title; ['callRename', 'callPdfBtn', 'callAnalyzeBtn'].forEach((x) => { $(x).hidden = false; }); $('callRenameRow').hidden = true;
-  renderAnalysis(c.analysis); renderOutcome(c);
+  renderAnalysis(c.analysis); renderOutcome(c); renderKind(c);
   $('report').classList.toggle('muted', !c.report);
   $('report').innerHTML = c.report ? window.mdLite(c.report) : '<p>No report for this call. Turn on "After-call report" in Settings to get one next time.</p>';
   $('callMeta').textContent = `${callWhen(c.startedAt)} · ${String(c.transcript).split(/\s+/).filter(Boolean).length.toLocaleString()} words`;
@@ -538,9 +543,17 @@ function renderOutcome(c) {
   document.querySelectorAll('#callOutcome [data-co]').forEach((b) => b.classList.toggle('on', Boolean(c) && b.dataset.co === c.outcome));
   $('callOutcomeNote').textContent = c && c.outcome ? (c.analysis ? OUTCOME_NOTE[c.outcome] : `${OUTCOME_NOTE[c.outcome]} Click Smart analyze so the app can learn from it.`.replace('and the app learned what worked. ', '')) : '';
 }
+// Real interview or Practice (set by itself when the call started; tap to change)
+function renderKind(c) { document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.classList.toggle('on', Boolean(c) && b.dataset.kind === c.kind)); }
+document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.addEventListener('click', async () => {
+  if (!CALL) return; const r = await api.callTag(CALL.id, b.dataset.kind); if (!r.ok) { warn(r.error); return; }
+  CALL.kind = b.dataset.kind; renderKind(CALL); const c = CALLS.find((x) => x.id === CALL.id); if (c) c.kind = CALL.kind;
+}));
 async function setCallOutcome(next, stage) {
   const r = await api.callOutcome(CALL.id, next, stage); if (!r.ok) { warn(r.error); return; }
   $('callNextPick').hidden = true; CALL.outcome = next; renderOutcome(CALL); window.IV && window.IV.reload(); showTally();
+  if (next === 'next') { const st = await api.iv.state(); const iv = st.interviews.find((x) => x.id === CALL.ivId); window.celebrate({ title: 'Congratulations!', text: iv ? `You made it to the ${st.stages[iv.stage] || 'next round'} at ${iv.company}. All that prep paid off!` : 'You made it to the next round. All that prep paid off!' }); }
+  if (next === 'offer') window.celebrate({ title: 'You got the job!', text: 'Congratulations! You earned every bit of this.' });
 }
 document.querySelectorAll('#callOutcome [data-co]').forEach((b) => b.addEventListener('click', async () => {
   if (!CALL) return; const next = CALL.outcome === b.dataset.co ? '' : b.dataset.co; // tap again to undo
@@ -569,6 +582,10 @@ $('callRenameSave').addEventListener('click', saveRename);
 $('callRenameCancel').addEventListener('click', () => { $('callRenameRow').hidden = true; });
 $('callRenameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveRename(); if (e.key === 'Escape') $('callRenameRow').hidden = true; });
 $('callSearch').addEventListener('input', renderCallCards);
+$('callFilterBtn').addEventListener('click', () => { $('callFilters').hidden = !$('callFilters').hidden; });
+['fReal', 'fPractice', 'fWords', 'fFrom', 'fTo'].forEach((id) => $(id).addEventListener('input', renderCallCards));
+$('fClear').addEventListener('click', () => { $('fReal').checked = true; $('fPractice').checked = true; $('fWords').value = ''; $('fFrom').value = ''; $('fTo').value = ''; renderCallCards(); });
+['brandHome', 'brandName'].forEach((id) => $(id).addEventListener('click', () => showTab('home')));
 api.onReport((r) => {
   if (r.loading) {
     // A brand-new call: don't show the last call's name, buttons or transcript while its report is written.

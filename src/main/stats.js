@@ -44,7 +44,8 @@ function summary({ interviews, callsDir, fillerWords = [], today }) {
     const s = c.stats || {};
     totalWords += s.totalWords || 0; speakSeconds += (s.talkMs?.me || 0) / 1000; days.push(day(c.startedAt));
     fillers += s.fillerTotal || 0;
-    activity.push({ kind: 'call', at: c.startedAt, title: c.mode === 'interview-practice' ? 'Interview call' : 'Call', detail: `${s.totalWords || 0} words you said${s.fillerTotal ? ` · ${s.fillerTotal} filler words` : ''}` });
+    const { autoTitle, callKind } = require('./callnotes');
+    activity.push({ kind: 'call', at: c.startedAt, title: callKind(c) === 'real' ? autoTitle(c) : (autoTitle(c) === 'Interview call' || autoTitle(c) === 'Call' ? 'Practice call' : `Practice · ${autoTitle(c)}`), detail: `${s.totalWords || 0} words you said${s.fillerTotal ? ` · ${s.fillerTotal} filler words` : ''}` });
   }
   activity.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const kept = sets.reduce((n, iv) => n + iv.questions.filter((q) => q.answer?.approved).length, 0);

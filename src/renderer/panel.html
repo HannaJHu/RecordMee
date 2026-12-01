@@ -9,7 +9,7 @@
 <body data-group="home">
 <div id="backdrop" data-photo="background" aria-hidden="true"></div>
 <aside>
-  <div class="brand"><img src="../../build/icon.png" alt=""><b>RecordMee</b><button id="navToggle" class="navtoggle" title="Collapse the sidebar (Ctrl+B)" aria-label="Collapse the sidebar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 10l-2 2 2 2"/></svg></button></div>
+  <div class="brand"><img src="../../build/icon.png" alt="" id="brandHome" title="Home"><b id="brandName" title="Home">RecordMee</b><button id="navToggle" class="navtoggle" title="Collapse the sidebar (Ctrl+B)" aria-label="Collapse the sidebar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 10l-2 2 2 2"/></svg></button></div>
   <nav id="sidenav">
     <button data-tab="home" class="on"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
     <button data-tab="live"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a5 5 0 0 0 0 8M16 8a5 5 0 0 1 0 8"/></svg><span>Live call</span></button>
@@ -56,7 +56,7 @@
       <div class="homemain">
         <div class="hero art" id="homeTip" data-art="home" data-photo="home">
           <div class="herotext">
-            <h2>Ready for your next call?</h2>
+            <h2>Ready for your <span class="ombre">next call</span>?</h2>
             <p>Put on headphones and click Start call. Answers show up by themselves when they ask a question.</p>
             <div class="works"><span>Works with</span><i data-logo="zoom"></i><i data-logo="meet"></i><i data-logo="teams"></i><i data-logo="discord"></i></div>
           </div>
@@ -263,7 +263,7 @@
   </section>
 
   <section id="tab-live" class="tab">
-    <div class="hero art slim" data-art="live" data-photo="live"><div class="herotext"><h2>Answers while you talk.</h2><p>Put on headphones, then click Start call.</p></div></div>
+    <div class="hero art slim" data-art="live" data-photo="live"><div class="herotext"><h2>Answers while <span class="ombre">you talk</span>.</h2><p>Put on headphones, then click Start call.</p></div></div>
     <div class="card">
       <h2>Which interview is this call</h2>
       <div class="row"><select id="liveIv"></select><span id="liveIvState" class="muted small"></span></div>
@@ -503,7 +503,16 @@
 
   <section id="tab-report" class="tab">
     <div class="card" id="callListView">
-      <div class="row calllisthead"><input id="callSearch" type="search" placeholder="Search your calls"><span id="callTally" class="muted small"></span></div>
+      <div class="row calllisthead"><input id="callSearch" type="search" placeholder="Search your calls"><button id="callFilterBtn" class="filterbtn">Filters</button></div>
+      <div id="callFilters" class="callfilters" hidden>
+        <label class="check"><input type="checkbox" id="fReal" checked> Real interviews</label>
+        <label class="check"><input type="checkbox" id="fPractice" checked> Practice</label>
+        <label class="inline small">At least<input id="fWords" type="number" min="0" step="50" placeholder="0"> words</label>
+        <label class="inline small">From<input id="fFrom" type="date"></label>
+        <label class="inline small">To<input id="fTo" type="date"></label>
+        <button id="fClear" class="ghost small">Clear</button>
+      </div>
+      <p id="callTally" class="muted small"></p>
       <select id="callPick" hidden></select>
       <div id="callCards" class="callcards"></div>
     </div>
@@ -514,6 +523,8 @@
           <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" class="ghost small">Make into PDF</button><button id="callAnalyzeBtn" class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Smart analyze</button></div>
         <div class="row" id="callRenameRow" hidden><input id="callRenameInput" placeholder="Name this call"><button id="callRenameSave" class="primary small">Save</button><button id="callRenameCancel" class="ghost small">Cancel</button></div>
         <div id="callMeta" class="muted small"></div>
+        <div class="outcomerow" id="callKindRow"><span class="muted small">This was a</span>
+          <div class="seg" id="callKind"><button data-kind="real">Real interview</button><button data-kind="practice">Practice</button></div></div>
         <div class="outcomerow" id="callOutcome"><span class="muted small">How did it go?</span>
           <div class="seg"><button data-co="next">Moved on</button><button data-co="rejected">Didn't move on</button><button data-co="offer">Got the job</button></div>
           <span id="callNextPick" hidden>Next round<select id="callNextStage"></select><button id="callNextGo" class="primary small">Save</button></span>
@@ -543,6 +554,7 @@
 <script src="logos.js"></script>
 <script src="echo.js"></script>
 <script src="mdlite.js"></script>
+<script src="celebrate.js"></script>
 <script src="capture.js"></script>
 <script src="panel.js"></script>
 <script src="guide.js"></script>

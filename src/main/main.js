@@ -17,7 +17,7 @@ const { fileText } = require('./filetext');
 const spending = require('./spending');
 const { qaHtml } = require('./qapdf');
 const { calendarEvent } = require('./calendar');
-const { autoTitle, summaryLine, turns, callHtml } = require('./callnotes');
+const { autoTitle, summaryLine, turns, callHtml, callKind } = require('./callnotes');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -107,6 +107,8 @@ function startCall() {
   call = {
     startedAt: Date.now(), counter, coachLog: [], lastNudge: 0, answering: null, usdAtStart: claude.usage.usd,
     turns: new Turns(onTurn), streams: {}, meSpeakingAt: 0, flushing: false,
+    // A call started for a chosen interview (Join call, or This call is happening now) is a real interview; else practice.
+    ivAtStart: interviews && interviews.data.liveInterview && interviews.data.liveInterview !== 'none' && interviews.get(interviews.data.liveInterview) ? interviews.data.liveInterview : '',
   };
   try { library.build(true); } catch (e) { send(panel, 'status', { library: `Library error: ${e.message}` }); }
   const onSegment = (seg) => {
@@ -148,7 +150,11 @@ async function stopCall() {
   const transcript = ended.turns.full();
   if (!transcript) return;
   const stats = ended.counter.snapshot(15);
-  const record = { startedAt: new Date(ended.startedAt).toISOString(), mode: settings.mode, transcript, stats, coachLog: ended.coachLog, ivId: interviews ? interviews.liveId() : '' };
+  const realIv = ended.ivAtStart && interviews ? interviews.get(ended.ivAtStart) : null;
+  const record = { startedAt: new Date(ended.startedAt).toISOString(), mode: settings.mode, transcript, stats, coachLog: ended.coachLog,
+    ivId: realIv ? realIv.id : (interviews ? interviews.liveId() : ''), kind: realIv ? 'real' : 'practice',
+    // A clear name: "ASP Recruiter or HR screen", or "Practice call"
+    name: realIv ? `${realIv.company} ${STAGES[realIv.stage] || realIv.stage}` : 'Practice call' };
   const dir = path.join(app.getPath('userData'), 'calls');
   const file = path.join(dir, `${record.startedAt.replace(/[:.]/g, '-')}.json`);
   // Save the transcript right away, so closing the app while the report is written doesn't lose the call.
@@ -845,7 +851,7 @@ function setupIPC() {
     return names.sort().reverse().slice(0, 300).map((f) => {
       try {
         const r = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8'));
-        return { id: f, startedAt: r.startedAt, mode: r.mode || '', title: autoTitle(r), named: Boolean(r.title), summary: summaryLine(r.report), outcome: r.outcome || '',
+        return { id: f, startedAt: r.startedAt, mode: r.mode || '', title: autoTitle(r), named: Boolean(r.title), summary: summaryLine(r.report), outcome: r.outcome || '', kind: callKind(r),
           hasReport: Boolean(r.report), words: String(r.transcript || '').split(/\s+/).filter(Boolean).length };
       } catch { // a damaged file still shows, so a call never disappears without a word
         const t = (f.match(/^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)/) || []); return { id: f, startedAt: t[1] ? `${t[1]}T${t[2]}:${t[3]}:00Z` : new Date(0).toISOString(), title: 'Damaged call file', broken: true, summary: 'This file could not be read.', words: 0 };
@@ -853,7 +859,7 @@ function setupIPC() {
     }).filter(Boolean);
   });
   ipcMain.handle('calls:get', (_e, id) => {
-    try { const { f, r } = readCall(id); return { id: path.basename(f), startedAt: r.startedAt, mode: r.mode, title: autoTitle(r), report: r.report || '', transcript: r.transcript || '', speakers: r.speakers || null, analysis: r.analysis || null, outcome: r.outcome || '', ivId: r.ivId || '', stats: r.stats || null, file: f }; } catch { return null; }
+    try { const { f, r } = readCall(id); return { id: path.basename(f), startedAt: r.startedAt, mode: r.mode, title: autoTitle(r), report: r.report || '', transcript: r.transcript || '', speakers: r.speakers || null, analysis: r.analysis || null, outcome: r.outcome || '', ivId: r.ivId || '', kind: callKind(r), stats: r.stats || null, file: f }; } catch { return null; }
   });
   // How did it go? Marks the call, moves the interview to its next round (or closes it), and updates what the AI
   // learned across all your interviews: what worked in ones that moved on, and what to avoid from ones that didn't.
@@ -868,6 +874,11 @@ function setupIPC() {
     }
     settings = store.saveSettings({ interviewLessons: lessonsFromCalls() }); both('settings', settings);
     return { ok: true, state: ivState(), lessons: settings.interviewLessons };
+  });
+  // Real interview or Practice: set by itself when the call starts, and you can change it.
+  ipcMain.handle('calls:tag', (_e, id, kind) => {
+    if (!['real', 'practice'].includes(kind)) return { ok: false, error: 'Unknown tag.' };
+    const { f, r } = readCall(id); r.kind = kind; fs.writeFileSync(f, JSON.stringify(r, null, 2)); return { ok: true };
   });
   ipcMain.handle('calls:tally', () => {
     const t = { next: 0, rejected: 0, offer: 0 };
@@ -934,14 +945,17 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
     return { files: filesList(), skipped };
   });
   // Your own page photos. Copied into %APPDATA%\RecordMee\photos, so they stay on this laptop only.
-  const PHOTO_SLOTS = ['home', 'practice', 'live', 'questions', 'stories', 'learned', 'facts', 'settings', 'background'];
+  const PHOTO_SLOTS = ['home', 'practice', 'live', 'questions', 'stories', 'learned', 'facts', 'settings', 'background', 'celebrate'];
   const photoDir = () => path.join(app.getPath('userData'), 'photos');
-  const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+  // The celebration slot also takes a GIF or a short video (your own congratulations animation).
+  const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm' };
   ipcMain.handle('photo:pick', async (_e, slot) => {
     if (!PHOTO_SLOTS.includes(slot)) return { ok: false };
-    const r = await dialog.showOpenDialog(panel, { title: 'Pick a photo', properties: ['openFile'], filters: [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] });
+    const exts = slot === 'celebrate' ? ['gif', 'mp4', 'webm', 'png', 'jpg', 'jpeg', 'webp'] : ['jpg', 'jpeg', 'png', 'webp'];
+    const r = await dialog.showOpenDialog(panel, { title: slot === 'celebrate' ? 'Pick your celebration GIF or video' : 'Pick a photo', properties: ['openFile'], filters: [{ name: slot === 'celebrate' ? 'GIF, video or picture' : 'Photos', extensions: exts }] });
     if (r.canceled || !r.filePaths[0]) return { ok: false };
-    const ext = path.extname(r.filePaths[0]).toLowerCase(); if (!MIME[ext]) return { ok: false, error: 'Pick a JPG, PNG or WEBP photo.' };
+    const ext = path.extname(r.filePaths[0]).toLowerCase(); if (!MIME[ext] || !exts.includes(ext.slice(1))) return { ok: false, error: 'Pick a JPG, PNG or WEBP photo.' };
+    if (fs.statSync(r.filePaths[0]).size > 40 * 1024 * 1024) return { ok: false, error: 'That file is over 40 MB. Try a shorter clip.' };
     fs.mkdirSync(photoDir(), { recursive: true });
     const name = `${slot}-${Date.now().toString(36)}${ext}`;
     fs.copyFileSync(r.filePaths[0], path.join(photoDir(), name));

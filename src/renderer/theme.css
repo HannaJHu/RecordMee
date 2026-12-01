@@ -659,3 +659,43 @@ body.navmini aside nav button .ico { width: 18px; height: 18px; }
 .calllisthead #callSearch { flex: 1; }
 #callNextPick { display: inline-flex; gap: 6px; align-items: center; }
 #callNextPick select { width: auto; }
+/* Ombre highlighter under a word (like a marker stroke) */
+.ombre { background-image: linear-gradient(90deg, rgba(155,135,245,.38), rgba(91,184,240,.34) 55%, rgba(255,143,177,.34)); background-repeat: no-repeat;
+  background-size: 100% 0.42em; background-position: 0 88%; padding: 0 .08em; border-radius: .2em; }
+/* Celebration */
+canvas.confetti { position: fixed; inset: 0; z-index: 10000; pointer-events: none; }
+.celebrate { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(30, 24, 48, .28); backdrop-filter: blur(2px); animation: celebFade .3s ease both; }
+.celebrate.out { animation: celebFadeOut .35s ease both; }
+.celebrate-card { width: min(460px, 88vw); background: var(--card); color: var(--text); border-radius: 24px; padding: 30px 30px 24px; text-align: center;
+  box-shadow: 0 30px 80px rgba(40, 24, 90, .35), 0 0 0 1px rgba(155,135,245,.25); animation: celebPop .65s cubic-bezier(.2, 1.4, .35, 1) both; position: relative; overflow: hidden; }
+.celebrate-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 6px; background: linear-gradient(90deg, #9B87F5, #5BB8F0, #4FD1C5, #FFB86B, #FF8FB1); }
+.celebrate-card h2 { font: 400 40px/1.15 var(--serif, Georgia, serif); margin: 10px 0 8px; }
+.celebrate-card p { color: var(--ink-2, var(--muted)); font-size: 16px; margin: 0 0 18px; }
+.celebrate-badge { display: inline-block; animation: celebBadge 1.4s ease-in-out .5s infinite alternate; }
+.celebrate-media img, .celebrate-media video { max-width: 100%; max-height: 240px; border-radius: 16px; display: block; margin: 0 auto; }
+@keyframes celebPop { 0% { transform: translateY(40px) scale(.7); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes celebFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes celebFadeOut { to { opacity: 0; } }
+@keyframes celebBadge { from { transform: scale(1) rotate(-4deg); } to { transform: scale(1.08) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .celebrate-card, .celebrate-badge { animation: none; } }
+/* Outcome buttons: the one you picked turns green */
+.outcomerow .seg button.on, .ivround button.on { background: var(--good-soft, #E3F5EA); color: var(--good, #1E7A46); border-color: transparent; font-weight: 600; }
+.outcomerow .seg button[data-co="rejected"].on, .ivround button[data-outcome="rejected"].on { background: var(--line); color: var(--muted); }
+
+/* Logo goes Home */
+#brandHome, #brandName { cursor: pointer; }
+/* Call tags and filters */
+.tag { font-style: normal; font-weight: 500; font-size: 11px; padding: 1px 7px; border-radius: 999px; margin-left: 4px; vertical-align: middle; white-space: nowrap; }
+.tag.real { background: rgba(91,184,240,.18); color: #2B6F99; }
+.tag.practice { background: var(--line); color: var(--muted); }
+.filterbtn { border: 0; border-radius: 999px; padding: 7px 16px; font-weight: 600; color: #fff; cursor: pointer; background: linear-gradient(90deg, #7C5CFF, #5BB8F0); }
+.filterbtn.active { box-shadow: 0 0 0 3px rgba(124,92,255,.25); }
+.callfilters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 10px 12px; margin: 8px 0; border-radius: 12px; background: rgba(91,184,240,.08); border: 1px solid rgba(91,184,240,.25); }
+.callfilters input[type=number] { width: 80px; } .callfilters input[type=date] { width: auto; }
+.callfilters label.inline { display: inline-flex; gap: 6px; align-items: center; }
+/* My interviews: round badge, done cards grayed */
+.ivbadge { font-style: normal; font-weight: 600; font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: rgba(124,92,255,.12); color: #5B45C9; margin-left: 6px; white-space: nowrap; vertical-align: middle; }
+.ivbadge.offer { background: var(--good-soft); color: var(--good); }
+.ivbadge.closed { background: var(--line); color: var(--muted); }
+.ivcard.isdone { opacity: .55; filter: grayscale(.4); }
+.ivcard.isdone:hover { opacity: .85; }
