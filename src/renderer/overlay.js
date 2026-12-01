@@ -90,7 +90,7 @@ function moveTo(next) {
   if (done && pos >= spans.length) { clearTimeout(clearTimer); clearTimer = setTimeout(clear, 12000); }
 }
 
-function clear() { answer = ''; pos = 0; setText(''); $('heard').textContent = ''; timing.textContent = ''; stopAuto(); }
+function clear() { answer = ''; pos = 0; setText(''); $('heard').textContent = ''; timing.textContent = ''; stopAuto(); $('chips').hidden = true; }
 
 function showState() {
   stateEl.classList.toggle('paused', paused);
@@ -184,11 +184,15 @@ track.addEventListener('click', (e) => {
 });
 
 // ---------- events from the app ----------
+// Add-on chips: Recap and Shorter, small buttons under the answer.
+$('chipRecap').addEventListener('click', () => window.rm.recap());
+$('chipShorter').addEventListener('click', () => window.rm.shorter());
+const showChips = () => { $('chips').hidden = !(S && S.addonChips) || !answer; };
 window.rm.onAnswer((a) => {
   clearTimeout(clearTimer);
   if (a.state === 'start') {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
-    stopAuto(); ask.classList.add('busy'); setText('');
+    stopAuto(); ask.classList.add('busy'); setText(''); $('chips').hidden = true;
     $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');
@@ -200,7 +204,8 @@ window.rm.onAnswer((a) => {
   else if (a.state === 'done') {
     done = true; ask.classList.remove('busy'); markUnchecked(a.unchecked);
     const warn = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';
-    timing.textContent = `first word ${(a.firstMs / 1000).toFixed(1)}s${warn}${a.partial ? ` · ${a.partial}` : ''}`;
+    timing.textContent = a.partial === 'recap' ? '' : `first word ${(a.firstMs / 1000).toFixed(1)}s${warn}${a.partial ? ` · ${a.partial}` : ''}`;
+    showChips();
     showState(); if (mode() === 'auto') setTimeout(startAuto, 800);
   } else if (a.state === 'fallback') {
     done = true; ask.classList.remove('busy'); tag = 'from your notes';

@@ -351,10 +351,19 @@ async function readMyFiles() {
 }
 const filesList = () => store.listKnowledge().map((f) => ({ ...f, chars: filesText.chars[f.name] ?? null }));
 // Live answers: your settings plus the rules you wrote for the interview this call is for.
+// Round modes (add-on): shape live answers for the kind of round.
+const ROUND_SHAPES = {
+  behavioral: 'THIS IS A BEHAVIORAL ROUND: answer experience questions as a short story (what happened, what ME did, the result with a number, what ME learned).',
+  technical: "THIS IS A TECHNICAL ROUND: give the direct answer first, then the reasoning step by step, the key equation with units, and any assumption. Tie it to ME's project where it fits.",
+  design: 'THIS IS A DESIGN REVIEW ROUND: state the goal and limits, the design choice, the tradeoffs ME weighed, and how ME would test it.',
+};
 function liveSettings() {
   const base = aiSettings({ live: true });
   const iv = interviews && interviews.get(interviews.liveId());
-  return iv && iv.rules ? { ...base, background: joinText(`RULES ME SET FOR THIS INTERVIEW (${iv.company}). Always follow them:\n${iv.rules}`, base.background) } : base;
+  if (!iv) return base;
+  const shape = settings.addonRoundModes ? ROUND_SHAPES[iv.roundType] || '' : '';
+  const rules = iv.rules ? `RULES ME SET FOR THIS INTERVIEW (${iv.company}). Always follow them:\n${iv.rules}` : '';
+  return shape || rules ? { ...base, background: joinText(joinText(shape, rules), base.background) } : base;
 }
 // live: a shorter slice of your files, so live answers stay fast (the library search adds the best bits).
 function aiSettings({ live = false } = {}) {
@@ -403,10 +412,13 @@ async function askAnswer(source) {
 
   // Your kept cue card for this question, if you prepared one in the Interview tab. Shows instantly, no AI call.
   const expand = source === 'expand';
-  let prepared = !expand && interviews && interviews.matchAnswer(heard);
+  const shorter = source === 'shorter';
+  const points = settings.addonCueCards && settings.cueMode === 'points';
+  if (shorter && !call.lastAnswer) { both('answer', { state: 'error', text: 'There is no answer to shorten yet.' }); return; }
+  let prepared = !expand && !shorter && interviews && interviews.matchAnswer(heard);
   // Their voice can land in your mic (laptop speakers, or their sound wasn't captured), so it shows as yours.
   // When you tap, also try the latest lines from either side, newest first.
-  if (!prepared && !expand && interviews && source !== 'auto') {
+  if (!prepared && !expand && !shorter && interviews && source !== 'auto') {
     for (const t of call.turns.transcript.slice(-4).reverse()) { prepared = interviews.matchAnswer(t.text); if (prepared) { heard = t.text; break; } }
   }
   if (prepared) {
@@ -415,7 +427,8 @@ async function askAnswer(source) {
     both('answer', { state: 'start', source, heard });
     if (!settings.hideHeadline) both('answer', { state: 'head', text: a.cues[0] || prepared.question.text });
     // Your own full answer, word for word, so you can read it out. Just the key points if there is no full answer.
-    const rest = a.full ? a.full : [...a.cues.slice(1), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
+    const rest = a.full && !points ? a.full : [...(points ? a.cues : a.cues.slice(1)), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
+    call.lastAnswer = rest;
     if (rest) both('answer', { state: 'body', text: rest });
     both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: prepared.prepared ? 'prepared before the call (not reviewed yet)' : 'your own kept answer' });
     return;
@@ -430,6 +443,7 @@ async function askAnswer(source) {
   const said = settings.avoidRepeats === false ? '' : alreadySaid(call);
   const { head, body } = claude.answer({
     keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand,
+    task: shorter ? claude.shorterTask(call.lastAnswer) : points && !expand ? claude.POINTS_TASK : '',
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
   });
@@ -475,6 +489,7 @@ async function askAnswer(source) {
   }
   // Flag numbers that are not in your fact sheet, notes, samples or the call itself.
   const unchecked = claude.uncheckedNumbers(`${headText} ${bodyText}`, sourcesFor(notes, transcript));
+  if (call && (headText || bodyText)) call.lastAnswer = `${headText} ${bodyText}`.trim();
   both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked,
     partial: h.status === 'rejected' || b.status === 'rejected' ? claude.friendlyError((h.reason || b.reason)) : '' });
   pushStats();
@@ -846,6 +861,33 @@ function setupIPC() {
   // Call reports: every saved call, newest first, and one call in full.
   const callsDir = () => path.join(app.getPath('userData'), 'calls');
   const readCall = (id) => { const f = path.join(callsDir(), path.basename(String(id || ''))); return { f, r: JSON.parse(fs.readFileSync(f, 'utf8')) }; };
+  // Before you join (add-on): the interview picked for this call, or one starting within about 2 hours.
+  // Company, round, who you meet, tips from your last call for it, your top 3 stories and 2 questions to ask.
+  ipcMain.handle('iv:brief', () => {
+    if (!interviews) return null;
+    const open = (x) => x && !['rejected', 'offer', 'done'].includes(x.status);
+    const now = Date.now();
+    let iv = interviews.get(interviews.liveId());
+    let soon = false;
+    if (!open(iv)) {
+      iv = interviews.data.interviews.filter((x) => open(x) && x.when).map((x) => ({ x, t: +new Date(x.when) }))
+        .filter(({ t }) => t - now < 2 * 3600e3 && now - t < 3600e3).sort((a, b) => a.t - b.t)[0]?.x;
+      soon = Boolean(iv);
+    }
+    if (!iv) return null;
+    let tips = [];
+    try {
+      const files = fs.readdirSync(callsDir()).filter((f) => f.endsWith('.json')).sort().reverse();
+      for (const f of files.slice(0, 200)) {
+        let r; try { r = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8')); } catch { continue; }
+        if (r.ivId === iv.id && r.analysis?.improve?.length) { tips = r.analysis.improve.slice(0, 3); break; }
+      }
+    } catch { /* no calls yet */ }
+    const st = interviews.data.stories || [];
+    const stories = [...st.filter((x) => x.kept), ...st.filter((x) => !x.kept)].slice(0, 3).map((x) => ({ title: x.title, number: x.number || '' }));
+    return { id: iv.id, company: iv.company, stage: STAGES[iv.stage] || iv.stage, interviewer: iv.interviewer || '', when: iv.when || '', soon,
+      tips, stories, askThem: (iv.askThem || []).slice(0, 2).map((x) => x.text) };
+  });
   ipcMain.handle('calls:list', () => {
     let names = []; try { names = fs.readdirSync(callsDir()).filter((f) => f.endsWith('.json')); } catch { return []; }
     return names.sort().reverse().slice(0, 300).map((f) => {
@@ -1098,6 +1140,18 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
   });
   ipcMain.on('trigger', () => askAnswer('button'));
   ipcMain.on('expand', () => askAnswer('expand'));
+  ipcMain.on('shorter', () => askAnswer('shorter'));
+  // Recap: show what they just asked, from the transcript (no AI, instant).
+  ipcMain.on('recap', () => {
+    if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
+    call.flushing = true; try { call.turns.flush('them'); } finally { call.flushing = false; }
+    const all = call.turns.transcript || [];
+    const last = [...all].reverse().find((t) => t.speaker === 'them') || [...all].reverse().find((t) => /\?\s*$/.test(t.text)) || all[all.length - 1];
+    if (overlay && !overlay.isVisible()) overlay.showInactive();
+    both('answer', { state: 'start', source: 'recap', heard: last?.text || '' });
+    both('answer', { state: 'body', text: last ? `They asked: ${last.text}` : 'Nothing heard yet.' });
+    both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: 'recap' });
+  });
   ipcMain.on('overlay:mouse', (_e, inside) => overlay?.setIgnoreMouseEvents(!inside, { forward: true }));
   // Steadier than mouse-enter on Windows: watch the cursor and allow clicks only over the captions and the AI button.
   let hit = { rects: [], dragging: false }; let lastInside = null;

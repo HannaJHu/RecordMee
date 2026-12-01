@@ -10,6 +10,8 @@ const DEFAULTS = {
   settingsVersion: 5,
   mode: 'interview-practice', // 'interview-practice' | 'sales'
   sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
+  addonCueCards: false, addonChips: false, addonBrief: false, addonRoundModes: false, // add-ons, off until you turn them on
+  cueMode: 'full',           // cue card mode: 'full' answer or 'points'
   interviewLessons: { worked: [], avoid: [] }, // learned from calls you marked moved on / didn't move on
   learnFromCalls: true,      // after each call, learn your voice from it and add the questions asked to the interview
   avoidRepeats: true,        // live answers bring new examples instead of repeating what you already said in the call

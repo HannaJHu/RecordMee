@@ -46,6 +46,7 @@
     if (cur) {
       $('ivTitle').textContent = `${cur.company}${cur.role ? `, ${cur.role}` : ''}`;
       $('ivProgress').textContent = progressText(cur.stage, ST.progress[cur.id] || {});
+      $('ivRoundType').value = cur.roundType || '';
       renderQuestions(cur, $('ivQList'), cur.id);
       const live = ST.liveInterview === cur.id;
       $('ivLiveNow').textContent = live ? '● Live now (click to stop)' : 'This call is happening now';
@@ -583,6 +584,7 @@
     window.refreshAttach && window.refreshAttach('posting');
     if (!isEdit) $('ivGuess').click(); // start with likely questions right away, so practice can begin
   });
+  $('ivRoundType').addEventListener('change', async () => { const cur = iv(); if (cur) render(await api.iv.save({ id: cur.id, roundType: $('ivRoundType').value })); });
   $('ivEdit').addEventListener('click', () => {
     const cur = iv(); editing = true;
     $('ivCompany').value = cur.company; $('ivStage').value = cur.stage; $('ivRole').value = cur.role || '';

@@ -159,6 +159,14 @@ const DIRECT_TASK = `Write what ME says out loud to answer, starting right away 
 a concrete detail or result, and end with why it matters to ME or to them.
 If one of ME'S PREPARED ANSWERS fits the question, say it word for word and in full, however long it is. No label, no quotes, no markdown.`;
 
+// Cue card mode (add-on): 3 short key points ME can glance at and say in ME's own words.
+const POINTS_TASK = `Write 3 key points ME can glance at while answering THEM's latest question, in the order ME would say them.
+Each is 3 to 8 words, in ME's words, with the one key number where it fits. If one of ME'S PREPARED ANSWERS fits, take the points from it.
+Put them on one line separated by " · ". No numbering, no label, no quotes, no markdown.`;
+// Shorter (add-on chip): the last answer in 2 or 3 spoken sentences.
+const shorterTask = (prev) => `Here is the answer ME was just shown:\n<<${prev}>>\nRewrite it shorter: 2 or 3 spoken sentences, about 35 to 60 words, same facts and numbers, in ME's voice, leading with the point.
+No label, no quotes, no markdown.`;
+
 // The Expand button: ME is mid-answer (or stuck) and wants more to say.
 const EXPAND_TASK = `THEM's latest question is in the transcript, and ME may have started answering it (ME's latest lines).
 Write a fuller answer ME can say next, in ME's voice. If ME already started, pick up from where ME is and add what's missing:
@@ -182,7 +190,9 @@ async function streamAny({ keys, settings, model, maxTokens, notes, transcript, 
 // Starts the headline and the script together. Each streams into its own callback.
 // keys: { claude, openai, gemini, groq }
 // expand: the Expand button. One fuller answer that picks up from what ME has said so far.
-function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false }) {
+function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false, task = '' }) {
+  // A special ask (key points, shorter): one stream with that task.
+  if (task) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 500, notes, transcript, task, onText: onBody, signal, said }) };
   if (expand) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 900, notes, transcript, task: EXPAND_TASK, onText: onBody, signal, said }) };
   // Headline hidden in Settings: one stream, straight into the answer (also a little faster and cheaper).
   if (settings.hideHeadline) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: DIRECT_TASK, onText: onBody, signal, said }) };
@@ -333,7 +343,7 @@ ${transcript}` }],
   return text(res);
 }
 
-module.exports = { VOICE_RULES,
+module.exports = { POINTS_TASK, shorterTask, VOICE_RULES,
   answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage,
 };

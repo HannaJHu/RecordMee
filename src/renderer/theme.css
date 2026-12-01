@@ -699,3 +699,12 @@ canvas.confetti { position: fixed; inset: 0; z-index: 10000; pointer-events: non
 .ivbadge.closed { background: var(--line); color: var(--muted); }
 .ivcard.isdone { opacity: .55; filter: grayscale(.4); }
 .ivcard.isdone:hover { opacity: .85; }
+
+/* Add-ons: Before you join card */
+.card.brief { border-left: 3px solid var(--accent); }
+.brief .brieftop { margin: 4px 0 10px; }
+.brief .briefgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.brief h3 { font-size: 13px; margin: 0 0 4px; font-weight: 600; }
+.brief ul { margin: 0; padding-left: 18px; }
+.brief li { margin: 2px 0; font-size: 13px; }
+#addonsCard .check span b { font-weight: 600; }

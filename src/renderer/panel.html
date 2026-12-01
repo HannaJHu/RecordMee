@@ -44,6 +44,8 @@
     <span class="meter callctl gone"><i>Them</i><b id="lvThem"></b></span>
     <span id="spend" class="muted small callctl"></span>
     <button id="expandBtn" class="ghost callctl" title="A fuller answer to their last question, from all your data (Ctrl+Shift+E)">Expand my answer</button>
+    <button id="recapBtn" class="ghost callctl" hidden title="Show what they just asked">What they asked</button>
+    <button id="shorterBtn" class="ghost callctl" hidden title="Say the last answer in 2 or 3 sentences">Shorter</button>
     <button id="askBtn" class="ghost callctl">Answer now</button>
     <button id="callBtn" class="primary callctl">Start call</button>
   </div>
@@ -69,6 +71,7 @@
             <span class="grow"></span><button id="homeNewIv" class="ghost">+ New interview</button></div>
           <div id="upList" class="uplist"></div>
         </div>
+        <div class="card brief" id="homeBrief" hidden></div>
 
         <div class="card">
           <div class="cardhead"><h2 style="margin:0">Recent activity</h2></div>
@@ -133,6 +136,7 @@
           <button data-sub="stories">My stories</button>
         </div>
         <button id="ivLiveNow" class="ghost" title="Live answers use this interview's saved answers first">This call is happening now</button>
+        <label class="inline small" id="ivRoundTypeWrap" hidden>Round type<select id="ivRoundType"><option value="">Mixed</option><option value="behavioral">Behavioral</option><option value="technical">Technical</option><option value="design">Design review</option></select></label>
         <button id="ivEdit" class="ghost">Edit details</button>
         <div class="ivround" id="ivRound">
           <span id="ivRoundState" class="muted small"></span>
@@ -271,6 +275,7 @@
       <label class="inline">Claude chats to search<select id="activePack"><option value="">All my chats</option></select></label>
       <p id="packNote" class="muted small"></p>
     </div>
+    <div class="card brief" id="liveBrief" hidden></div>
     <div class="card" id="liveNotesCard" hidden>
       <h2>My notes for this call</h2>
       <div id="liveNotes" class="livenotes"></div>
@@ -281,6 +286,7 @@
       <label class="check"><input type="checkbox" id="avoidRepeats"> Don't repeat what I already said in this call (new examples, unless they ask me to go deeper)</label>
       <label class="check"><input type="checkbox" id="liveHideHead"> Hide the headline (jump right into the answer)</label>
       <label class="check"><input type="checkbox" id="liveExpand"> Show my next point when I pause</label>
+      <div class="row" id="cueModeRow" hidden><span class="small">Captions show</span><div class="seg" id="cueMode"><button data-cue="full">My full answer</button><button data-cue="points">Key points only</button></div></div>
       <label class="check"><input type="checkbox" id="liveEcho"> I'm on laptop speakers (ignore their voice in my mic)</label>
       <p class="muted small">You can still tap Right Ctrl or the round AI button any time for an answer right now.</p>
       <p class="muted small">Drag the captions by their text, and resize them from the bottom-right corner. Click the × on the captions to close them until the next answer.</p>
@@ -431,6 +437,14 @@
         <h2>Page photos</h2>
         <p class="muted">Pick your own photo for each page. Photos stay on this laptop only. Tech questions and Resume roast use the Practice photo.</p>
         <div id="photoList" class="photolist"></div>
+      </div>
+      <div class="card" id="addonsCard">
+        <h2>Add-ons</h2>
+        <p class="muted small">Extra tools for live calls. Each one stays off until you turn it on.</p>
+        <label class="check"><input type="checkbox" id="addonCueCards"> <span><b>Cue cards</b>. Show 3 short key points instead of a full script, so you sound natural. Pick full or points on the Live call page.</span></label>
+        <label class="check"><input type="checkbox" id="addonChips"> <span><b>Recap and Shorter</b>. Two small buttons on the captions. One shows what they just asked. One cuts the last answer to 2 or 3 sentences.</span></label>
+        <label class="check"><input type="checkbox" id="addonBrief"> <span><b>Before you join</b>. A small card on Home and Live call before an interview, with who you meet, last time's tips, your top stories and 2 questions to ask.</span></label>
+        <label class="check"><input type="checkbox" id="addonRoundModes"> <span><b>Round modes</b>. Tell the app if a round is behavioral, technical or a design review, and answers take that shape. Set it on the interview page.</span></label>
       </div>
       <div class="card">
         <h2>Call mode</h2>

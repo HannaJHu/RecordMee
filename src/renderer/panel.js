@@ -146,6 +146,7 @@ document.querySelectorAll('#sidenav button').forEach((b) => b.addEventListener('
 function showTab(name) {
   name = ALIAS[name] || name; if (!PAGES[name]) name = 'home';
   const pg = PAGES[name]; const sec = pg.sec || name; page = name;
+  if ((sec === 'home' || sec === 'live') && S && S.addonBrief) renderBrief();
   document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === (pg.group || name)));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
   if (name === 'settings' && window.showSpending) { window.showSpending(); showPlans(); } // fresh numbers each time
@@ -180,7 +181,7 @@ function warn(msg, go = '') {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings ----------
-const CHECKS = ['learnFromCalls', 'avoidRepeats', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex'];
+const CHECKS = ['addonCueCards', 'addonChips', 'addonBrief', 'addonRoundModes', 'learnFromCalls', 'avoidRepeats', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex'];
 const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine'];
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
@@ -188,6 +189,7 @@ const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, 
 function fill(s) {
   S = s;
   CHECKS.forEach((k) => { $(k).checked = Boolean(s[k]); });
+  showAddons(s);
   SELECTS.forEach((k) => { $(k).value = s[k]; });
   $('triggerMouseButton').value = String(s.triggerMouseButton || 0);
   $('triggerAccelerator').value = s.triggerAccelerator || ''; $('expandAccelerator').value = s.expandAccelerator || '';
@@ -372,6 +374,37 @@ $('consentGo').addEventListener('click', async () => {
 });
 $('askBtn').addEventListener('click', () => api.trigger());
 $('expandBtn').addEventListener('click', () => api.expand());
+$('recapBtn').addEventListener('click', () => api.recap());
+$('shorterBtn').addEventListener('click', () => api.shorter());
+document.querySelectorAll('#cueMode button').forEach((b) => b.addEventListener('click', () => save({ cueMode: b.dataset.cue })));
+
+// ---------- add-ons ----------
+function showAddons(s) {
+  $('recapBtn').hidden = !s.addonChips; $('shorterBtn').hidden = !s.addonChips;
+  $('cueModeRow').hidden = !s.addonCueCards;
+  document.querySelectorAll('#cueMode button').forEach((b) => b.classList.toggle('on', b.dataset.cue === (s.cueMode || 'full')));
+  $('ivRoundTypeWrap').hidden = !s.addonRoundModes;
+  renderBrief(s);
+}
+// Before you join: a calm summary card for the interview that is next (or picked for this call).
+async function renderBrief(s = S) {
+  const boxes = [$('homeBrief'), $('liveBrief')];
+  if (!s || !s.addonBrief) { boxes.forEach((b) => { b.hidden = true; }); return; }
+  let b = null; try { b = await api.iv.brief(); } catch { b = null; }
+  if (!b) { boxes.forEach((x) => { x.hidden = true; }); return; }
+  const when = b.when ? new Date(b.when).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  const list = (items) => `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  const html = `<h2>Before you join</h2>
+    <p class="brieftop"><b>${esc(b.company)}</b> · ${esc(b.stage)}${b.interviewer ? ` · with ${esc(b.interviewer)}` : ''}${when ? ` · ${esc(when)}` : ''}</p>
+    <div class="briefgrid">
+      ${b.tips.length ? `<div><h3>From last time</h3>${list(b.tips)}</div>` : ''}
+      ${b.stories.length ? `<div><h3>Your top stories</h3>${list(b.stories.map((x) => x.number ? `${x.title} (${x.number})` : x.title))}</div>` : ''}
+      ${b.askThem.length ? `<div><h3>Ask them</h3>${list(b.askThem)}</div>` : ''}
+    </div>
+    <p class="muted small">Breathe. Lead with the point. You know this.</p>`;
+  boxes.forEach((x) => { x.innerHTML = html; x.hidden = false; });
+}
+
 $('expandBtn').disabled = true;
 $('askBtn').textContent = 'Show answer now'; $('askBtn').disabled = true; $('askBtn').title = 'Start a call first';
 
