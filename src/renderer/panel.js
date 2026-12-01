@@ -11,7 +11,7 @@ paintLogos();
 
 // ---------- your page photos ----------
 // Each page's banner can show your own photo. The bytes come from %APPDATA%\RecordMee\photos through the main process.
-const PHOTO_SLOTS = [['home', 'Home'], ['practice', 'Practice'], ['questions', 'Questions and answers'], ['stories', 'My stories'],
+const PHOTO_SLOTS = [['home', 'Home'], ['practice', 'Practice'], ['questions', 'Interview questions'], ['stories', 'My stories'],
   ['learned', 'What I learned'], ['live', 'Live call'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background (soft and blurred)']];
 const photoUrls = {}; let photoKey = '';
 async function applyPhotos(photos = {}) {
@@ -109,8 +109,9 @@ document.querySelectorAll('textarea[data-pastetext]').forEach((box) => box.addEv
 // One page per item in the sidebar. Practice pages share one section; interview.js shows the right part.
 const PAGES = {
   home: { title: 'Home' },
+  interviews: { title: 'My interviews' },
   practice: { title: 'Practice', sec: 'interview', sub: 'practice' },
-  questions: { title: 'Questions and answers', sec: 'interview', sub: 'questions' },
+  questions: { title: 'Interview questions', sec: 'interview', sub: 'questions' },
   tech: { title: 'Tech questions', sec: 'interview', sub: 'tech' },
   roast: { title: 'Resume roast', sec: 'interview', sub: 'roast' },
   stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
@@ -139,6 +140,7 @@ function showTab(name) {
   $('pageTabs').hidden = true;
   if (warnGo) warn(warnMsg, warnGo); // the setup banner hides on Settings itself
   if (pg.sub && window.IV) window.IV.sub(pg.sub);
+  if (name === 'interviews' && window.IV) window.IV.reload();
   if (name === 'home') refreshHome();
   if (name === 'settings' && !window.codexChecked) { window.codexChecked = true; api.codexStatus().then((r) => showCodex(r)).catch(() => {}); }
 }
@@ -715,12 +717,15 @@ async function refreshHomeExtras() {
   $('stWords').textContent = st.totalWords.toLocaleString(); $('stWpm').textContent = st.wpm || '-';
   $('stStreak').textContent = st.streak; $('stFillers').textContent = st.fillersPer100; $('stKept').textContent = st.answersKept; $('stKeptWord').textContent = st.answersKept === 1 ? 'answer' : 'answers';
   // Upcoming = interviews you're still preparing. Past = ones where every question has a kept answer.
-  const done = (x) => x.questions.length && x.questions.every((q) => q.answer?.approved);
-  const list = iv.interviews.filter((x) => (upMode === 'past' ? done(x) : !done(x)));
+  const past = (x) => x.when && new Date(x.when) < new Date(Date.now() - 3 * 3600000);
+  // Ready = the date has passed, or (no date set) every question has a kept answer. A future date is always upcoming.
+  const done = (x) => past(x) || (!x.when && x.questions.length && x.questions.every((q) => q.answer?.approved));
+  const at = (x) => (x.when ? +new Date(x.when) : Infinity);
+  const list = iv.interviews.filter((x) => (upMode === 'past' ? done(x) : !done(x))).sort((a, b) => at(a) - at(b));
   $('upList').innerHTML = list.length ? list.map((x) => {
     const p = iv.progress[x.id] || {};
     return `<div class="up"><span class="bar2"></span><span class="ava">${esc(x.company[0] || '?')}</span>
-      <span class="grow"><div class="t">${esc(x.company)}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${esc(iv.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready · ${p.tries || 0} practice tries</div></span>
+      <span class="grow"><div class="t">${esc(x.company)}${x.role ? `, ${esc(x.role)}` : ''}</div><div class="s">${x.when ? `${esc(new Date(x.when).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ` : ''}${esc(iv.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready · ${p.tries || 0} practice tries</div></span>
       <button class="ghost" data-open="${x.id}">${upMode === 'past' ? 'Review' : 'Practice'}</button></div>`;
   }).join('') : `<p class="muted">${upMode === 'past' ? 'No interviews with every answer ready yet.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
   $('upList').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.open); window.IV && await window.IV.reload(b.dataset.open); showTab('practice'); }));

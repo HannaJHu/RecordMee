@@ -33,7 +33,7 @@
       + (ST.interviews.length ? '<button class="ivchip" data-iv="">+ New interview</button>' : '');
     $('ivList').querySelectorAll('[data-iv]').forEach((b) => b.addEventListener('click', async () => {
       if (!b.dataset.iv) { startNew(); return; }
-      editing = false; $('ivCreate').textContent = 'Start practicing';
+      editing = false; $('ivCreate').textContent = 'Create interview';
       pset = b.dataset.iv; psetChosen = false; render(await api.iv.setActive(b.dataset.iv));
     }));
     const cur = iv();
@@ -41,6 +41,7 @@
     $('ivMain').hidden = !cur || editing;
     const qTools = document.querySelector('#sub-questions > .card'); if (qTools) qTools.hidden = !cur || editing; // no question tools until the interview is saved
     $('ivNotesCard').hidden = !cur || editing;
+    $('ivQList').hidden = editing; // a new interview has no questions yet: don't show the old one's
     if (cur) {
       $('ivTitle').textContent = `${cur.company}${cur.role ? `, ${cur.role}` : ''}`;
       $('ivProgress').textContent = progressText(cur.stage, ST.progress[cur.id] || {});
@@ -48,10 +49,11 @@
       const live = ST.liveInterview === cur.id;
       $('ivLiveNow').textContent = live ? '● Live now (click to stop)' : 'This call is happening now';
       $('ivLiveNow').classList.toggle('islive', live);
-      $('ivPdfRow').hidden = !cur.questions.length;
+      $('ivPdfRow').hidden = !cur.questions.length || editing;
       if (document.activeElement !== $('ivNotes') && $('ivNotes').dataset.iv !== cur.id) { $('ivNotes').value = cur.notes || ''; $('ivNotes').dataset.iv = cur.id; }
     } else $('ivQList').innerHTML = '';
     renderDrill('tech'); renderDrill('roast');
+    renderCards();
     renderPractice();
     renderStories();
   }
@@ -75,7 +77,8 @@
 
   function renderPractice() {
     const sets = [...ST.interviews.map((x) => [x.id, `${x.company} · ${ST.stages[x.stage] || x.stage}`]), ['tech', 'Tech questions'], ['roast', 'Resume roast']];
-    $('ivSet').innerHTML = sets.map(([id, name]) => `<option value="${id}">${esc(name)}${(setObj(id)?.questions.length || 0) ? '' : ' (no questions yet)'}</option>`).join('');
+    const opt = ([id, name]) => `<option value="${id}">${esc(name)}${(setObj(id)?.questions.length || 0) ? '' : ' (no questions yet)'}</option>`;
+    $('ivSet').innerHTML = `${ST.interviews.length ? `<optgroup label="My interviews">${sets.filter(([id]) => !DRILL_NAMES[id]).map(opt).join('')}</optgroup>` : ''}<optgroup label="Other practice">${sets.filter(([id]) => DRILL_NAMES[id]).map(opt).join('')}</optgroup>`;
     $('ivSet').value = pset;
     const set = practiceSet(); const qs = set ? set.questions : [];
     $('ivEmpty').hidden = qs.length > 0; $('ivPractice').hidden = qs.length === 0;
@@ -316,7 +319,7 @@
       ${!kept && (d.sources || []).length ? `<details><summary>Where the facts came from</summary>${d.sources.map((x) => `<div class="src">${esc(x)}</div>`).join('')}</details>` : ''}
       <div class="row"><button class="primary" data-keep="${q.id}">${kept ? 'Save my answer' : hasKept ? 'Keep this one instead' : 'Keep this version'}</button>
         <button class="ghost" data-recue="${q.id}">Rewrite key points</button>
-        ${kept ? `<button class="ghost" data-cancel="${q.id}">Cancel</button>` : `<button class="ghost" data-again="${q.id}" title="Don't like it? Write a different one">Write another one</button>${writerSelect()}${hasKept ? `<button class="ghost" data-drop="${q.id}">Throw it away</button>` : ''}`}
+        ${kept ? `<button class="ghost" data-cancel="${q.id}">Cancel</button>` : `<button class="ghost" data-again="${q.id}" title="Don't like it? Write a different one. Pick the AI at the top of the list.">Write another one</button>${hasKept ? `<button class="ghost" data-drop="${q.id}">Throw it away</button>` : ''}`}
         <span class="muted small ednote">${kept ? 'Changed the full answer? Click Rewrite key points to update the bullets.' : `Written by ${esc(d.model || 'AI')}. Your changes save as you type.`}</span></div></div>`;
     return kept ? `<div class="kept">${body}</div>` : `<details class="draftbox" ${fresh[q.id] || !hasKept ? 'open' : ''} style="margin-top:10px"><summary>${title}</summary>${body}</details>`;
   }
@@ -341,7 +344,7 @@
     const r = await api.iv.prepare(ivId);
     btn.disabled = false;
     if (!r.ok) { warn(r.error); stateEl.textContent = ''; return; }
-    stateEl.textContent = r.total ? `Done: ${r.done} of ${r.total} sample answers written${r.model ? ` by ${r.model}` : ''}. Read them in Questions and answers.` : 'Every question already has a sample answer.';
+    stateEl.textContent = r.total ? `Done: ${r.done} of ${r.total} sample answers written${r.model ? ` by ${r.model}` : ''}. Read them in Interview questions.` : 'Every question already has a sample answer.';
     render(r.state);
   }
   let prepEl = null;
@@ -374,7 +377,7 @@
   $('ivPdfBottom').addEventListener('click', () => makePdf($('ivPdfBottom')));
   $('ivDraftAll').addEventListener('click', () => { const cur = iv(); if (cur) { prepEl = $('ivGuessState'); prepareAll(cur.id, prepEl, $('ivDraftAll')); } });
   $('livePrep').addEventListener('click', () => {
-    const cur = iv(); if (!cur) { $('livePrepState').textContent = 'Add an interview in Questions and answers first.'; return; }
+    const cur = iv(); if (!cur) { $('livePrepState').textContent = 'Add an interview in My interviews first.'; return; }
     prepEl = $('livePrepState'); prepareAll(cur.id, prepEl, $('livePrep'));
   });
   $('ivPracticeAll').addEventListener('click', () => { const cur = iv(); if (cur) practice(cur.id); });
@@ -427,19 +430,50 @@
     if (!r.ok) { warn(r.error); return; } render(r.state);
   });
 
+  // ---------- My interviews: every interview, searchable, with a date and calendar buttons ----------
+  const whenText = (w) => (w ? new Date(w).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'No date yet');
+  function renderCards() {
+    if (!ST) return;
+    const term = $('ivSearch').value.trim().toLowerCase();
+    const at = (x) => (x.when ? +new Date(x.when) : Infinity);
+    const list = ST.interviews.filter((x) => !term || [x.company, x.role, ST.stages[x.stage], x.notes, x.interviewer].join(' ').toLowerCase().includes(term))
+      .sort((a, b) => at(a) - at(b));
+    $('ivCards').innerHTML = list.length ? list.map((x) => {
+      const p = ST.progress[x.id] || {};
+      return `<div class="ivcard"><div class="grow">
+          <div class="t">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}<b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''}</div>
+          <div class="muted small">${esc(whenText(x.when))} · ${esc(ST.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
+          <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
+            <button class="ghost" data-cal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to my calendar</button>
+            <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Google Calendar</button></div></div>
+        <div class="ivcardbtns"><button class="primary" data-openq="${x.id}">Open</button><button class="ghost" data-openp="${x.id}">Practice</button></div></div>`;
+    }).join('') : `<p class="muted">${ST.interviews.length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
+    const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
+    $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));
+    $('ivCards').querySelectorAll('[data-openp]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openp, 'practice')));
+    $('ivCards').querySelectorAll('[data-when]').forEach((el) => el.addEventListener('change', async () => {
+      const st = await api.iv.save({ id: el.dataset.when, when: el.value }); render(st);
+    }));
+    const cal = (b, kind) => b.addEventListener('click', async () => { const r = await api.iv.calendar(b.dataset[kind === 'google' ? 'gcal' : 'cal'], kind); if (!r.ok) warn(r.error); });
+    $('ivCards').querySelectorAll('[data-cal]').forEach((b) => cal(b, 'file'));
+    $('ivCards').querySelectorAll('[data-gcal]').forEach((b) => cal(b, 'google'));
+  }
+  $('ivSearch').addEventListener('input', renderCards);
+  $('ivNewFromList').addEventListener('click', () => { go('questions'); startNew(); });
+
   // ---------- new interview ----------
-  function clearForm() { ['ivCompany', 'ivRole', 'ivPosting', 'ivInterviewer'].forEach((k) => { $(k).value = ''; }); }
+  function clearForm() { ['ivCompany', 'ivRole', 'ivPosting', 'ivInterviewer', 'ivWhen'].forEach((k) => { $(k).value = ''; }); }
   function startNew() {
-    editing = true; clearForm(); $('ivCreate').textContent = 'Start practicing';
+    editing = true; clearForm(); $('ivCreate').textContent = 'Create interview';
     if (ST) render(); $('ivCompany').focus(); window.refreshAttach && window.refreshAttach('posting');
   }
   document.querySelectorAll('#ivSubnav button').forEach((b) => b.addEventListener('click', () => sub(b.dataset.sub)));
   $('ivCreate').addEventListener('click', async () => {
     const company = $('ivCompany').value.trim(); if (!company) { $('ivCompany').focus(); return; }
-    const data = { company, stage: $('ivStage').value, role: $('ivRole').value.trim(), posting: $('ivPosting').value.trim(), interviewer: $('ivInterviewer').value.trim() };
+    const data = { company, stage: $('ivStage').value, role: $('ivRole').value.trim(), posting: $('ivPosting').value.trim(), interviewer: $('ivInterviewer').value.trim(), when: $('ivWhen').value };
     const isEdit = $('ivCreate').textContent === 'Save details' && iv();
     if (isEdit) data.id = iv().id;
-    editing = false; $('ivCreate').textContent = 'Start practicing';
+    editing = false; $('ivCreate').textContent = 'Create interview';
     const st = await api.iv.save(data); pset = st.activeInterview; psetChosen = false; render(st);
     window.refreshAttach && window.refreshAttach('posting');
     if (!isEdit) $('ivGuess').click(); // start with likely questions right away, so practice can begin
@@ -447,7 +481,7 @@
   $('ivEdit').addEventListener('click', () => {
     const cur = iv(); editing = true;
     $('ivCompany').value = cur.company; $('ivStage').value = cur.stage; $('ivRole').value = cur.role || '';
-    $('ivPosting').value = cur.posting || ''; $('ivInterviewer').value = cur.interviewer || '';
+    $('ivPosting').value = cur.posting || ''; $('ivInterviewer').value = cur.interviewer || ''; $('ivWhen').value = cur.when || '';
     $('ivCreate').textContent = 'Save details'; render(); window.refreshAttach && window.refreshAttach('posting');
   });
 

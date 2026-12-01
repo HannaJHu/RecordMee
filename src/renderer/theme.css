@@ -543,3 +543,12 @@ select.writerpick { width: auto; max-width: 260px; }
 .history > summary { cursor: pointer; color: var(--muted); }
 .hist { border-left: 2px solid var(--line); padding: 4px 0 4px 12px; margin: 8px 0; }
 .hist .fullans { margin: 4px 0 6px; }
+/* My interviews */
+.ivlisthead { gap: 10px; }
+.ivlisthead input { flex: 1; }
+.ivcard { display: flex; gap: 14px; align-items: flex-start; border-top: 1px solid var(--line); padding: 14px 0; }
+.ivcard:first-child { border-top: 0; }
+.ivcard .t { font-size: 15px; margin-bottom: 2px; }
+.ivcardtools { flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ivcardtools input { width: auto; }
+.ivcardbtns { display: flex; flex-direction: column; gap: 6px; }

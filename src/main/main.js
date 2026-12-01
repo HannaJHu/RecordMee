@@ -16,6 +16,7 @@ const { Attachments, EXTENSIONS: ATTACH_EXT } = require('./attachments');
 const { fileText } = require('./filetext');
 const spending = require('./spending');
 const { qaHtml } = require('./qapdf');
+const { calendarEvent } = require('./calendar');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -537,6 +538,18 @@ function setupIPC() {
   ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
   ipcMain.handle('iv:live', (_e, id) => { interviews.setLive(id); return ivState(); });
+  // Add an interview to your calendar: a calendar file (opens Outlook or Windows Calendar), or Google Calendar in your browser.
+  ipcMain.handle('iv:calendar', wrap(async (_e, ivId, kind) => {
+    const iv = interviews.get(ivId); if (!iv) throw new Error('That interview was removed.');
+    if (!iv.when || Number.isNaN(+new Date(iv.when))) throw new Error('Set a date and time for this interview first.');
+    const ev = calendarEvent(iv, STAGES);
+    if (kind === 'google') { await shell.openExternal(ev.googleUrl); return {}; }
+    const dir = path.join(app.getPath('userData'), 'calendar'); fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${iv.company.replace(/[^\w -]/g, '').trim() || 'interview'} interview.ics`);
+    fs.writeFileSync(file, ev.ics); const err = await shell.openPath(file);
+    if (err) throw new Error(`Could not open your calendar app (${err}). The file is saved in ${dir}.`);
+    return {};
+  }));
   // Your questions and answers as a PDF, to keep open next to the call.
   ipcMain.handle('iv:pdf', wrap(async (_e, ivId) => {
     const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
