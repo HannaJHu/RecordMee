@@ -165,6 +165,21 @@ test('live interview answers come first, and close answers reach the live AI', (
   assert.match(html, /ASP questions and answers/); assert.match(html, /ASP protects patients\./); assert.doesNotMatch(html, /<h[12][^>]*>[^<]*:/);
 });
 
+test('close questions find her exact answer, different ones do not', () => {
+  const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match-')));
+  const a = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
+  const qs = ivs.addQuestions(a, ['Walk me through a hands-on engineering project that best matches this role. What did you own, and what was the result?',
+    'Why do you want to work at ASP, and what interests you about our work in infection prevention?', 'Tell me about your lab-on-a-chip project and how you measured the fluorescent signal.'], 'mine');
+  qs.forEach((q, i) => ivs.keepAnswer(a, q.id, { cues: ['x'], full: `Answer ${i}` }));
+  ivs.setLive(a);
+  const said = (t) => ivs.matchAnswer(t)?.answer.full || null;
+  assert.equal(said('Okay great. So can you tell me about a hands-on project you worked on that matches this role, and what you owned?'), 'Answer 0');
+  assert.equal(said("So what made you want to work for ASP? What interests you about infection prevention?"), 'Answer 1');
+  assert.equal(said('Can you describe your lab on a chip project? How did you measure the fluorescence signal?'), 'Answer 2');
+  assert.equal(said('What is your biggest weakness?'), null);
+  assert.equal(said('Do you have any questions for me?'), null);
+});
+
 test('sample answer edits are saved, and can be thrown away', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-iv-'));
   const store = new Interviews(dir);

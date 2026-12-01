@@ -53,7 +53,7 @@
       if (document.activeElement !== $('ivNotes') && $('ivNotes').dataset.iv !== cur.id) { $('ivNotes').value = cur.notes || ''; $('ivNotes').dataset.iv = cur.id; }
     } else $('ivQList').innerHTML = '';
     renderDrill('tech'); renderDrill('roast');
-    renderCards();
+    renderCards(); renderLivePick();
     renderPractice();
     renderStories();
   }
@@ -459,6 +459,14 @@
     $('ivCards').querySelectorAll('[data-gcal]').forEach((b) => cal(b, 'google'));
   }
   $('ivSearch').addEventListener('input', renderCards);
+  // Live call page: pick the interview this call is for (same as "This call is happening now").
+  function renderLivePick() {
+    const live = ST.liveInterview || '';
+    $('liveIv').innerHTML = `<option value="">No interview (use all my saved answers)</option>${ST.interviews.map((x) => `<option value="${x.id}" ${x.id === live ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</option>`).join('')}`;
+    const p = live && ST.progress[live];
+    $('liveIvState').textContent = p ? `${p.kept} of ${p.questions} answers ready` : '';
+  }
+  $('liveIv').addEventListener('change', async () => { render(await api.iv.setLive($('liveIv').value)); });
   $('ivNewFromList').addEventListener('click', () => { go('questions'); startNew(); });
 
   // ---------- new interview ----------

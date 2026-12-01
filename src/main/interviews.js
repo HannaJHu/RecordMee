@@ -37,6 +37,17 @@ const DRILLS = {
 
 const id = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
+// The words that tell questions apart. Little words ("tell me about a time") and endings ("projects", "designed") are ignored,
+// so "Walk me through a project you designed" matches "Tell me about a project you design".
+const STOP = new Set(('the and for are was were you your yours can could would will about tell that this with have has had did does our any some '
+  + 'time there they them its from into like just also been being more most give describe walk through talk share what how why when where which who '
+  + 'whom whose please really kind sort maybe okay yeah great thanks thank sure well one get got us we me my ever let lets youve youre im').split(' '));
+const stem = (w) => w.replace(/(ings?|edly|ed|es|s)$/, (m) => (w.length - m.length >= 4 ? '' : m));
+function keyWords(text) {
+  return new Set((String(text).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []).filter((w) => !STOP.has(w)).map(stem));
+}
+const LIVE_MATCH = 0.45; const OTHER_MATCH = 0.6;
+
 class Interviews {
   constructor(dir) { this.file = path.join(dir, 'interviews.json'); this.data = this.load(); }
 
@@ -151,25 +162,24 @@ class Interviews {
 
   // How well a heard question matches each saved question with an answer. Live interview first, then the others.
   scored(heard) {
-    const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) || []);
-    const h = words(heard); const live = this.liveId(); const out = [];
+    const h = keyWords(heard); const live = this.liveId(); const out = [];
     for (const iv of this.data.interviews) {
       for (const q of iv.questions) {
         const kept = Boolean(q.answer?.approved);
         if (!kept && !q.draft?.cues?.length) continue; // a kept answer, or one prepared before the call
-        const w = words(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
-        out.push({ question: q, ivId: iv.id, live: iv.id === live, kept, score: both / Math.max(3, Math.min(w.size, h.size)) + (kept ? 0.01 : 0) });
+        const w = keyWords(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
+        out.push({ question: q, ivId: iv.id, live: iv.id === live, kept, score: both / Math.max(2, Math.min(w.size, h.size)) + (kept ? 0.01 : 0) });
       }
     }
     return out.sort((a, b) => (b.live - a.live) || (b.score - a.score));
   }
 
-  // A saved answer close enough to use as is: 0.6 in the live interview, 0.75 (kept only) in your other interviews.
+  // A saved answer close enough to show word for word: 45% of the key words in the live interview, 60% (kept only) elsewhere.
   matchAnswer(heard) {
     if (!heard) return null;
     const all = this.scored(heard);
-    const best = all.filter((x) => x.live && x.score >= 0.6).sort((a, b) => b.score - a.score)[0]
-      || all.filter((x) => !x.live && x.kept && x.score >= 0.75).sort((a, b) => b.score - a.score)[0];
+    const best = all.filter((x) => x.live && x.score >= LIVE_MATCH).sort((a, b) => b.score - a.score)[0]
+      || all.filter((x) => !x.live && x.kept && x.score >= OTHER_MATCH).sort((a, b) => b.score - a.score)[0];
     if (!best) return null;
     const q = best.question;
     return { question: q, score: best.score, answer: best.kept ? q.answer : q.draft, prepared: !best.kept };
@@ -207,4 +217,4 @@ function addBestLine(have = [], line, q = '') {
   return [...have, { q: String(q).slice(0, 160), line: t, at: new Date().toISOString() }].slice(-20);
 }
 
-module.exports = { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };
+module.exports = { keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };
