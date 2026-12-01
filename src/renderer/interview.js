@@ -328,7 +328,7 @@
   function clearForm() { ['ivCompany', 'ivRole', 'ivPosting', 'ivInterviewer'].forEach((k) => { $(k).value = ''; }); }
   function startNew() {
     editing = true; clearForm(); $('ivCreate').textContent = 'Start practicing';
-    if (ST) render(); $('ivCompany').focus();
+    if (ST) render(); $('ivCompany').focus(); window.refreshAttach && window.refreshAttach('posting');
   }
   document.querySelectorAll('#ivSubnav button').forEach((b) => b.addEventListener('click', () => sub(b.dataset.sub)));
   $('ivCreate').addEventListener('click', async () => {
@@ -338,18 +338,21 @@
     if (isEdit) data.id = iv().id;
     editing = false; $('ivCreate').textContent = 'Start practicing';
     const st = await api.iv.save(data); pset = st.activeInterview; psetChosen = false; render(st);
+    window.refreshAttach && window.refreshAttach('posting');
     if (!isEdit) $('ivGuess').click(); // start with likely questions right away, so practice can begin
   });
   $('ivEdit').addEventListener('click', () => {
     const cur = iv(); editing = true;
     $('ivCompany').value = cur.company; $('ivStage').value = cur.stage; $('ivRole').value = cur.role || '';
     $('ivPosting').value = cur.posting || ''; $('ivInterviewer').value = cur.interviewer || '';
-    $('ivCreate').textContent = 'Save details'; render();
+    $('ivCreate').textContent = 'Save details'; render(); window.refreshAttach && window.refreshAttach('posting');
   });
 
   // Used by the sidebar and the Home screen.
   window.IV = {
     sub,
+    // Which interview the Relevant notes box belongs to: the one you're editing, or '' for a new one.
+    postingId: () => ($('ivCreate').textContent === 'Save details' && iv() ? iv().id : ''),
     reload: async (ivId) => { const st = await api.iv.state(); if (ivId) { pset = ivId; psetChosen = false; } render(st); },
     startNew: () => { if (!ST) { api.iv.state().then((st) => { ST = st; startNew(); }); return; } startNew(); },
   };

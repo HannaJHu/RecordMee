@@ -488,3 +488,21 @@ a { color: #2A74AE; } :root[data-theme="dark"] a { color: var(--sky); }
 .photorow > span.grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shotrow { margin: -4px 0 10px; gap: 10px; align-items: center; }
 .shotrow button { padding: 4px 12px; }
+
+/* Attach file + chips (like a chat box) */
+.shotrow { display: none; }
+label.haslink { position: relative; }
+.attachbtn { position: absolute; right: 0; top: -2px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 0; border-radius: var(--radius-xs);
+  background: transparent; color: var(--accent); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.attachbtn:hover { background: var(--accent-soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.chips[hidden] { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 8px; max-width: 260px; padding: 4px 6px 4px 4px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); font-size: 12.5px; }
+.chip.busy { opacity: .7; }
+.chip .cthumb { width: 34px; height: 26px; border-radius: 6px; background: var(--surface-2) center / cover no-repeat; flex: none; }
+.chip .cfile { width: 34px; height: 26px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: 700 10px/26px var(--num); text-align: center; font-style: normal; flex: none; }
+.chip .cname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .cx { border: 0; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer; }
+.chip .cx:hover { color: var(--text); }
+.attachrow { display: flex; justify-content: flex-end; margin: 0 0 4px; }
+.attachrow .attachbtn { position: static; }

@@ -49,6 +49,13 @@ contextBridge.exposeInMainWorld('rm', {
   updateInstall: () => ipcRenderer.invoke('update:install'),
   testKeys: () => ipcRenderer.invoke('keys:test'),
   imagePickText: () => ipcRenderer.invoke('image:pickText'),
+  attach: {
+    list: (box) => ipcRenderer.invoke('attach:list', box),
+    add: (box, file) => ipcRenderer.invoke('attach:add', box, file),
+    pick: (box) => ipcRenderer.invoke('attach:pick', box),
+    remove: (id) => ipcRenderer.invoke('attach:remove', id),
+    bytes: (id) => ipcRenderer.invoke('attach:bytes', id),
+  },
   imageText: (bytes, mime) => ipcRenderer.invoke('image:text', bytes, mime),
   photoPick: (slot) => ipcRenderer.invoke('photo:pick', slot),
   photoGet: (slot) => ipcRenderer.invoke('photo:get', slot),

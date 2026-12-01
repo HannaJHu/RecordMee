@@ -15,6 +15,7 @@
     "electron-updater": "^6.8.11",
     "minisearch": "^7.2.0",
     "sherpa-onnx-node": "^2.0.3",
+    "unpdf": "^2.2.3",
     "ws": "^8.18.0"
   },
   "optionalDependencies": {

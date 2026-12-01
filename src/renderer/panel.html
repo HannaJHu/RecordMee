@@ -109,7 +109,7 @@
       </div>
       <details><summary>More details (optional, makes questions fit better)</summary>
         <label>Role<input id="ivRole" placeholder="Propulsion Engineering Intern"></label>
-        <label>Relevant notes (job posting, research, rough notes or a prep guide)<textarea id="ivPosting" rows="6" data-shot placeholder="Paste anything that helps: the job posting, notes about the company, a prep guide. You can also paste a screenshot."></textarea></label>
+        <label>Relevant notes (job posting, research, rough notes or a prep guide)<textarea id="ivPosting" rows="6" placeholder="Paste anything that helps: the job posting, notes about the company, a prep guide. Paste a screenshot (Ctrl+V) or attach a PDF too." data-attach="posting"></textarea></label>
         <label>Interviewer name and job title<input id="ivInterviewer" placeholder="Jane Lee, Senior Propulsion Engineer"></label>
         <p class="muted small">Only the name and title are sent to the AI. Keep LinkedIn details on your laptop.</p>
       </details>
@@ -159,7 +159,7 @@
         <div class="card">
           <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
-          <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" placeholder="Why SpaceX?&#10;Tell me about a time you failed."></textarea></label>
+          <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed."></textarea></label>
           <button id="ivAddQs" class="ghost">Add these questions</button>
         </div>
         <div id="ivQList"></div>
@@ -195,7 +195,7 @@
         <div class="card">
           <h2>Resume roast</h2>
           <p class="muted">A tough recruiter picks one line of your resume at a time and pushes back. Defend it out loud with what you did, proof for the numbers, and how it worked.</p>
-          <label>My resume (paste the text)<textarea id="resumeText" data-shot rows="6" placeholder="Paste your resume here. It stays on this laptop."></textarea></label>
+          <label>My resume (paste the text)<textarea id="resumeText" rows="6" placeholder="Paste your resume here. It stays on this laptop." data-attach="resume"></textarea></label>
           <div class="row"><button id="roastGet" class="primary">Roast my resume</button><button id="roastPractice" class="ghost">Practice these</button><span id="roastState" class="muted small"></span></div>
         </div>
         <div id="roastList"></div>
@@ -268,7 +268,7 @@
       <p class="muted">This is the most important page. The AI uses only these facts for your projects, numbers and products. Without it, answers are generic.</p>
       <div class="row"><button id="draftFacts" class="primary">Draft it from my library</button><span id="factsState" class="muted"></span></div>
       <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Anything marked [check] needs your eyes.</p>
-      <textarea id="factSheet" data-shot rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..."></textarea>
+      <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..." data-attach="facts"></textarea>
       <div class="row"><button id="saveFacts" class="primary">Save fact sheet</button><span id="factsSaved" class="muted"></span></div>
     </div>
   </section>
@@ -336,7 +336,7 @@
     <div class="card">
       <h2>Extra notes (optional)</h2>
       <p class="muted">Your main facts go on My facts. Use this box for extras like product info, prices and FAQs.</p>
-      <textarea id="background" data-shot rows="20" placeholder="Product: ...&#10;Price: ...&#10;Warranty: ...&#10;Common questions: ..."></textarea>
+      <textarea id="background" rows="20" placeholder="Product: ...&#10;Price: ...&#10;Warranty: ...&#10;Common questions: ..." data-attach="background"></textarea>
       <div class="row"><label class="file">Load a .txt or .md file<input type="file" id="bgFile" accept=".txt,.md"></label><button id="saveBg" class="primary">Save background</button><span id="bgSaved" class="muted"></span></div>
     </div>
     <div class="card">

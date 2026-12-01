@@ -12,6 +12,7 @@ const { isQuestion } = require('./question');
 const { Library } = require('./library');
 const providers = require('./providers');
 const codex = require('./codex');
+const { Attachments } = require('./attachments');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -148,7 +149,7 @@ async function stopCall() {
   let text = '';
   if (settings.coachReport && store.hasKey('anthropic')) {
     send(panel, 'report', { loading: true });
-    try { text = await claude.report({ apiKey: store.getKey('anthropic'), settings, transcript, stats }); }
+    try { text = await claude.report({ apiKey: store.getKey('anthropic'), settings: aiSettings(), transcript, stats }); }
     catch (e) { text = `Could not make the report: ${e.message}`; }
   }
   record.report = text;
@@ -247,8 +248,22 @@ function codexFound(fresh = false) {
   return codexCache;
 }
 // Everything a number is allowed to come from.
+// Your settings as the AI sees them: each box plus the files and screenshots attached to it.
+let attachments = null;
+const joinText = (a, b) => [a, b].map((x) => String(x || '').trim()).filter(Boolean).join('\n\n');
+function aiSettings() {
+  if (!attachments) return settings;
+  return { ...settings, factSheet: joinText(settings.factSheet, attachments.text('facts')),
+    background: joinText(settings.background, attachments.text('background')), resumeText: joinText(settings.resumeText, attachments.text('resume')) };
+}
+// An interview with the files attached to its Relevant notes added in.
+function withAttach(iv) {
+  if (!iv || !attachments) return iv;
+  const extra = attachments.text(`posting:${iv.id}`);
+  return extra ? { ...iv, posting: joinText(iv.posting, extra) } : iv;
+}
 function sourcesFor(notes, transcript) {
-  return [settings.factSheet, settings.background, ...(settings.voiceSamples || []).map((x) => x.a),
+  return [aiSettings().factSheet, aiSettings().background, ...(settings.voiceSamples || []).map((x) => x.a),
     ...notes.map((n) => n.text), transcript].join('\n');
 }
 
@@ -285,7 +300,7 @@ async function askAnswer(source) {
   if (overlay && !overlay.isVisible()) overlay.showInactive(); // hidden with the X: show again for a new answer
   both('answer', { state: 'start', source, heard });
   const { head, body } = claude.answer({
-    keys, settings, transcript, notes, signal: ctrl.signal,
+    keys, settings: aiSettings(), transcript, notes, signal: ctrl.signal,
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
   });
@@ -305,7 +320,7 @@ async function askAnswer(source) {
       both('answer', { state: 'backup', model: bm, reason });
       let all = '';
       try {
-        await claude.answerWith({ keys, settings, model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
+        await claude.answerWith({ keys, settings: aiSettings(), model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
           mark(); const before = all; all += t;
           // Line 1 is the headline, the rest is the script.
           const cut = all.indexOf('\n'); const was = before.indexOf('\n');
@@ -367,7 +382,7 @@ async function maybeCoach(turn) {
   const apiKey = store.getKey('anthropic'); if (!apiKey) return;
   let r;
   try {
-    r = await claude.coach({ apiKey, settings, question: q.text, answerText: turn.text, context: call.turns.recent(120), notes: library.search(q.text, { limit: 3, maxChars: 2500 }) });
+    r = await claude.coach({ apiKey, settings: aiSettings(), question: q.text, answerText: turn.text, context: call.turns.recent(120), notes: library.search(q.text, { limit: 3, maxChars: 2500 }) });
   } catch { return; }
   if (!r || !call) return;
   call.coachLog.push({ question: q.text, answer: turn.text, ...r });
@@ -476,18 +491,22 @@ function setupIPC() {
   const wrap = (fn) => async (...a) => { try { return { ok: true, ...(await fn(...a)) }; } catch (e) { return { ok: false, error: claude.friendlyError(e) }; } };
   ipcMain.handle('iv:state', () => ivState());
   ipcMain.handle('stats:summary', () => stats.summary({ interviews: interviews.data, callsDir: path.join(app.getPath('userData'), 'calls'), fillerWords: settings.fillerWords }));
-  ipcMain.handle('iv:save', (_e, iv) => { interviews.upsertInterview(iv); return ivState(); });
+  ipcMain.handle('iv:save', (_e, iv) => {
+    const saved = interviews.upsertInterview(iv);
+    if (!iv.id) attachments.move('posting:new', `posting:${saved.id}`); // files attached while the interview was new
+    return ivState();
+  });
   ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
   ipcMain.handle('iv:addQuestions', (_e, ivId, text) => { interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState(); });
   ipcMain.handle('iv:removeQuestion', (_e, ivId, qId) => { interviews.removeQuestion(ivId, qId); return ivState(); });
   ipcMain.handle('iv:guess', wrap(async (_e, ivId) => {
-    const r = await interviewAI.guessQuestions({ ...prepModels(), interview: interviews.get(ivId) });
+    const r = await interviewAI.guessQuestions({ ...prepModels(), interview: withAttach(interviews.get(ivId)) });
     interviews.addQuestions(ivId, r.questions, 'ai'); return { state: ivState(), model: r.model };
   }));
   ipcMain.handle('iv:draftStories', wrap(async () => {
     const notes = library.search('project built designed led team problem result failed learned internship', { limit: 10, maxChars: 14000 });
-    const r = await interviewAI.draftStories({ ...prepModels(), settings, notes });
+    const r = await interviewAI.draftStories({ ...prepModels(), settings: aiSettings(), notes });
     interviews.saveStories(r.stories.map((s) => ({ ...s, kept: false }))); return { state: ivState(), model: r.model };
   }));
   ipcMain.handle('iv:saveStory', (_e, story) => { interviews.saveStories([story]); return ivState(); });
@@ -496,7 +515,7 @@ function setupIPC() {
     const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
     const notes = library.search(q.text, { limit: 6, maxChars: 7000 });
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
-    const r = await interviewAI.draftAnswer({ ...prepModels(), settings, interview: interviews.get(ivId), question: q, notes, stories });
+    const r = await interviewAI.draftAnswer({ ...prepModels(), settings: aiSettings(), interview: withAttach(interviews.get(ivId)), question: q, notes, stories });
     const unchecked = claude.uncheckedNumbers(`${(r.cues || []).join(' ')} ${r.number || ''} ${r.full || ''}`, sourcesFor(notes, stories.map((s) => `${s.result} ${s.number}`).join('\n')));
     interviews.saveDraft(ivId, qId, { ...r, unchecked });
     return { draft: { ...r, unchecked }, state: ivState() };
@@ -507,8 +526,8 @@ function setupIPC() {
     const job = interviews.data.interviews.find((x) => x.id === interviews.data.activeInterview);
     const notes = library.search(kind === 'roast' ? 'resume project internship built designed result' : 'project design circuit firmware sensor test', { limit: 6, maxChars: 8000 });
     const r = kind === 'roast'
-      ? await interviewAI.roastQuestions({ ...prepModels(), settings, avoid, notes })
-      : await interviewAI.techQuestions({ ...prepModels(), settings, interview: job, topics: settings.techTopics, avoid, notes });
+      ? await interviewAI.roastQuestions({ ...prepModels(), settings: aiSettings(), avoid, notes })
+      : await interviewAI.techQuestions({ ...prepModels(), settings: aiSettings(), interview: withAttach(job), topics: settings.techTopics, avoid, notes });
     const added = interviews.addQuestions(kind, r.questions, kind === 'roast' ? 'roast' : 'tech');
     return { state: ivState(), model: r.model, firstId: added[0]?.id || '' };
   }));
@@ -522,7 +541,7 @@ function setupIPC() {
       send(panel, 'prep', { done, total: todo.length, text: q.text });
       const notes = library.search(q.text, { limit: 6, maxChars: 7000 });
       try {
-        const r = await interviewAI.draftAnswer({ ...prepModels(), settings, interview: iv, question: q, notes, stories });
+        const r = await interviewAI.draftAnswer({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), question: q, notes, stories });
         const unchecked = claude.uncheckedNumbers(`${(r.cues || []).join(' ')} ${r.number || ''} ${r.full || ''}`, sourcesFor(notes, stories.map((s) => `${s.result} ${s.number}`).join('\n')));
         interviews.saveDraft(ivId, q.id, { ...r, unchecked }); model = r.model; done++;
       } catch (e) { send(panel, 'prep', { done, total: todo.length, error: claude.friendlyError(e) }); }
@@ -540,12 +559,12 @@ function setupIPC() {
     const q = interviews.question(setId, qId); if (!q) throw new Error('That question was removed.');
     const notes = library.search(q.text, { limit: 5, maxChars: 6000 });
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
-    return await interviewAI.talkingPoints({ ...prepModels(), settings, interview: interviews.get(setId), question: q, notes, stories });
+    return await interviewAI.talkingPoints({ ...prepModels(), settings: aiSettings(), interview: withAttach(interviews.get(setId)), question: q, notes, stories });
   }));
   ipcMain.handle('iv:keep', (_e, ivId, qId, answer) => { interviews.keepAnswer(ivId, qId, answer); return ivState(); });
   ipcMain.handle('iv:grade', wrap(async (_e, ivId, qId, transcript, seconds) => {
     const iv = interviews.get(ivId); const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
-    const r = await interviewAI.grade({ ...prepModels(), settings, interview: iv, question: q, transcript, seconds });
+    const r = await interviewAI.grade({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), question: q, transcript, seconds });
     interviews.addAttempt(ivId, qId, { transcript, seconds, beats: r.beats, fix: r.fix });
     const learnedNow = learnStyle(r.styleNotes, q.text);
     const best = addBestLine(settings.bestLines || [], r.goodLine, q.text);
@@ -572,7 +591,7 @@ function setupIPC() {
       const tries = [model, ...liveCatalog()[p].models.filter((m) => m !== model)].slice(0, 3);
       for (const m of tries) {
         try {
-          const out = await claude.answerWith({ keys, settings, model: m, transcript, notes, onCost: (c) => { usd = c; },
+          const out = await claude.answerWith({ keys, settings: aiSettings(), model: m, transcript, notes, onCost: (c) => { usd = c; },
             onText: (t) => { if (!first) first = Date.now() - t0; send(panel, 'arena', { model, text: t }); } });
           send(panel, 'arena', { model, asked: model, done: true, firstMs: first, totalMs: Date.now() - t0, usd, used: m, unchecked: claude.uncheckedNumbers(out, sources) });
           return;
@@ -623,6 +642,26 @@ function setupIPC() {
     const photos = { ...(settings.photos || {}) }; delete photos[slot];
     settings = store.saveSettings({ photos }); both('settings', settings); return { ok: true };
   });
+  // ---------- attachments: files and screenshots on a notes box (shown as chips) ----------
+  const readShot = async (bytes, mime) => (await providers.readImage({ keys: aiKeys(), geminiKind: settings.geminiKind, bytes, mime })).text;
+  const okBox = (box) => /^(facts|background|resume|posting:[\w-]+)$/.test(String(box));
+  ipcMain.handle('attach:list', (_e, box) => (okBox(box) ? attachments.list(box) : []));
+  ipcMain.handle('attach:add', async (_e, box, file) => {
+    if (!okBox(box)) return { ok: false, error: 'Unknown box.' };
+    try { return { ok: true, list: await attachments.add(box, file, readShot) }; } catch (e) { return { ok: false, error: claude.friendlyError(e) }; }
+  });
+  ipcMain.handle('attach:pick', async (_e, box) => {
+    if (!okBox(box)) return { ok: false, error: 'Unknown box.' };
+    const r = await dialog.showOpenDialog(panel, { title: 'Attach files', properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'PDF, pictures and text', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'txt', 'md', 'csv'] }] });
+    if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+    let list = attachments.list(box);
+    try { for (const f of r.filePaths.slice(0, 10)) list = await attachments.add(box, { name: path.basename(f), bytes: fs.readFileSync(f) }, readShot); }
+    catch (e) { return { ok: false, error: claude.friendlyError(e), list: attachments.list(box) }; }
+    return { ok: true, list };
+  });
+  ipcMain.handle('attach:remove', (_e, id) => attachments.remove(id));
+  ipcMain.handle('attach:bytes', (_e, id) => attachments.bytes(id));
   // Screenshot to text: pick image files (or paste one), and an AI copies the text out of it.
   ipcMain.handle('image:pickText', async () => {
     const r = await dialog.showOpenDialog(panel, { title: 'Pick screenshots', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
@@ -767,6 +806,7 @@ app.whenReady().then(() => {
   settings = store.getSettings();
   library = new Library(path.join(app.getPath('userData'), 'library'));
   interviews = new Interviews(app.getPath('userData'));
+  attachments = new Attachments(app.getPath('userData'));
   setupLoopback();
   updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use

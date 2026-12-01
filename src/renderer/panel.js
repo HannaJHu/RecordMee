@@ -37,38 +37,73 @@ function renderPhotoList(photos = {}) {
   $('photoList').querySelectorAll('[data-unpick]').forEach((b) => b.addEventListener('click', () => api.photoClear(b.dataset.unpick)));
 }
 
-// ---------- screenshots into text boxes ----------
-// Any box marked data-shot gets an "Add a screenshot" button, and you can paste a screenshot into it (Ctrl+V).
-// An AI copies the text out of the picture once; after that, every AI can use it.
-function insertText(box, text) {
-  const at = box.selectionStart ?? box.value.length;
-  const add = `${box.value && at > 0 && !box.value.slice(0, at).endsWith('\n') ? '\n\n' : ''}${text}\n`;
-  box.value = box.value.slice(0, at) + add + box.value.slice(at);
-  box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true }));
+// ---------- attachments: paste a screenshot or attach a file, shown as chips ----------
+// Boxes marked data-attach get an "Attach file" button and Ctrl+V for screenshots, like a chat box.
+// The file is saved on this laptop and its text is read once, so every AI can use it.
+const CLIP = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>';
+const boxKey = (box) => (box.dataset.attach === 'posting' ? `posting:${(window.IV && window.IV.postingId()) || 'new'}` : box.dataset.attach);
+const thumbUrls = {};
+async function renderChips(box, list) {
+  const wrap = box._chips; if (!wrap) return;
+  if (!list) list = await api.attach.list(boxKey(box));
+  wrap.innerHTML = list.map((a) => `<span class="chip" data-id="${esc(a.id)}" title="${esc(a.name)} · ${a.chars.toLocaleString()} characters read">
+    ${a.kind === 'image' ? `<i class="cthumb" data-thumb="${esc(a.id)}"></i>` : `<i class="cfile">${a.kind === 'pdf' ? 'PDF' : 'TXT'}</i>`}
+    <span class="cname">${esc(a.name)}</span><button type="button" class="cx" data-del="${esc(a.id)}" title="Remove">×</button></span>`).join('');
+  wrap.hidden = !list.length;
+  for (const el of wrap.querySelectorAll('[data-thumb]')) {
+    const id = el.dataset.thumb;
+    if (!thumbUrls[id]) { const r = await api.attach.bytes(id); if (r && r.bytes) thumbUrls[id] = URL.createObjectURL(new Blob([r.bytes], { type: r.mime })); }
+    if (thumbUrls[id]) el.style.backgroundImage = `url("${thumbUrls[id]}")`;
+  }
+  wrap.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => renderChips(box, await api.attach.remove(b.dataset.del))));
 }
-document.querySelectorAll('textarea[data-shot]').forEach((box) => {
-  const row = document.createElement('div'); row.className = 'row shotrow';
-  row.innerHTML = '<button type="button" class="ghost small">Add a screenshot</button><span class="muted small">Or paste one here with Ctrl+V. The text is copied in.</span>';
-  const label = box.closest('label') || box; label.after(row);
-  const note = row.querySelector('span');
-  const busy = (t) => { note.textContent = t; };
-  row.querySelector('button').addEventListener('click', async () => {
-    busy('Reading the screenshot...');
-    const r = await api.imagePickText();
-    if (r.canceled) { busy('Or paste one here with Ctrl+V. The text is copied in.'); return; }
-    if (!r.ok) { busy(''); warn(r.error); return; }
-    insertText(box, r.text); busy(`Added the text (read by ${r.model}). Check it, then save.`);
-  });
-  box.addEventListener('paste', async (e) => {
-    const item = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith('image/'));
-    if (!item) return; // normal text paste
+function pendingChip(box, name) {
+  const el = document.createElement('span'); el.className = 'chip busy'; el.innerHTML = `<i class="cfile">…</i><span class="cname">Reading ${esc(name)}...</span>`;
+  box._chips.hidden = false; box._chips.appendChild(el); return el;
+}
+async function attachFiles(box, files) {
+  for (const f of files) {
+    const busy = pendingChip(box, f.name || 'screenshot');
+    const r = await api.attach.add(boxKey(box), { name: f.name || '', mime: f.type, bytes: new Uint8Array(await f.arrayBuffer()) });
+    busy.remove();
+    if (!r.ok) { warn(r.error); continue; }
+    await renderChips(box, r.list);
+  }
+}
+document.querySelectorAll('textarea[data-attach]').forEach((box) => {
+  const label = box.closest('label');
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'attachbtn'; btn.innerHTML = `${CLIP} Attach file`;
+  btn.title = 'Attach a PDF, a picture or a text file. You can also paste a screenshot with Ctrl+V.';
+  if (label) { label.classList.add('haslink'); label.insertBefore(btn, box); }
+  else { const row = document.createElement('div'); row.className = 'attachrow'; row.appendChild(btn); box.before(row); } // a box without a label gets its own small row
+  const chips = document.createElement('div'); chips.className = 'chips'; chips.hidden = true; box.after(chips); box._chips = chips;
+  btn.addEventListener('click', async (e) => {
     e.preventDefault();
-    const file = item.getAsFile(); busy('Reading the screenshot...');
-    const r = await api.imageText(new Uint8Array(await file.arrayBuffer()), file.type);
-    if (!r.ok) { busy(''); warn(r.error); return; }
-    insertText(box, r.text); busy(`Added the text (read by ${r.model}). Check it, then save.`);
+    const busy = pendingChip(box, 'your file');
+    const r = await api.attach.pick(boxKey(box)); busy.remove();
+    if (!r.ok && !r.canceled) warn(r.error);
+    renderChips(box, r.list);
   });
+  box.addEventListener('paste', (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (!files.length) return; // plain text pastes as usual
+    e.preventDefault(); attachFiles(box, files);
+  });
+  box.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
+  box.addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files || [])]; if (files.length) { e.preventDefault(); attachFiles(box, files); } });
+  renderChips(box);
 });
+// Re-draw the chips for one kind of box (the interview notes change when you switch interviews).
+window.refreshAttach = (kind) => document.querySelectorAll(`textarea[data-attach="${kind}"]`).forEach((b) => renderChips(b));
+// Add my own questions: a pasted screenshot becomes question lines you can edit.
+document.querySelectorAll('textarea[data-pastetext]').forEach((box) => box.addEventListener('paste', async (e) => {
+  const item = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault(); const file = item.getAsFile(); const was = box.placeholder; box.placeholder = 'Reading the screenshot...';
+  const r = await api.imageText(new Uint8Array(await file.arrayBuffer()), file.type); box.placeholder = was;
+  if (!r.ok) { warn(r.error); return; }
+  box.value = `${box.value ? `${box.value.trim()}\n` : ''}${r.text.trim()}\n`;
+}));
 
 // ---------- pages ----------
 // One page per item in the sidebar. Practice pages share one section; interview.js shows the right part.
