@@ -11,9 +11,10 @@ const DEFAULTS = {
   mode: 'interview-practice', // 'interview-practice' | 'sales'
   sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
   addonCueCards: false, addonChips: false, addonBrief: false, addonRoundModes: false, // add-ons, off until you turn them on
-  cueMode: 'full',
+  cueMode: 'full',           // cue card mode: 'full' answer or 'points'
+  setupHidden: false,        // you hid the setup checklist on Home
   practicePersona: '',      // practice interviewer: '', 'recruiter', 'lead' or 'manager'
-  squadOn: true, squadPicks: [], squadCount: 3, // cheer squad: [] picks = surprise me           // cue card mode: 'full' answer or 'points'
+  squadOn: true, squadPicks: [], squadCount: 3, // cheer squad: [] picks = surprise me
   interviewLessons: { worked: [], avoid: [] }, // learned from calls you marked moved on / didn't move on
   learnFromCalls: true,      // after each call, learn your voice from it and add the questions asked to the interview
   avoidRepeats: true,        // live answers bring new examples instead of repeating what you already said in the call

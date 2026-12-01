@@ -80,7 +80,7 @@
         </div>
 
         <div class="card" id="setupCard">
-          <h2 id="setupTitle">Your setup</h2>
+          <div class="cardhead"><h2 id="setupTitle" style="margin:0">Your setup</h2><span class="grow"></span><button id="setupHide" class="ghost small" hidden>Hide this</button></div>
           <div id="readiness" class="steps"></div>
         </div>
       </div>
@@ -153,7 +153,7 @@
           <div class="herotext"><h2>Say it out loud. Get one fix.</h2><p>Every try teaches the app how you talk.</p></div>
         </div>
         <div class="card">
-          <div class="row"><label class="inline">Interview<select id="ivSet"></select></label><label class="inline">Interviewer<select id="ivPersona"><option value="">Anyone</option><option value="recruiter">Recruiter</option><option value="lead">Engineering lead</option><option value="manager">Hiring manager</option></select></label></div>
+          <div class="row"><label class="inline">Interview<select id="ivSet"></select></label><label class="inline" title="Changes what the feedback focuses on">Practice with<select id="ivPersona"><option value="">Any interviewer</option><option value="recruiter">Recruiter</option><option value="lead">Engineering lead</option><option value="manager">Hiring manager</option></select></label></div>
           <div id="ivEmpty" class="empty" hidden></div>
           <div id="ivPractice">
           <div class="row"><label class="inline">Question<select id="ivPick"></select></label><label class="check" style="margin:0"><input type="checkbox" id="ivAutoRead" checked> Read questions out loud</label><button id="ivSpeak" class="iconbtn speak" title="Read it to me" aria-label="Read the question to me"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>
@@ -480,9 +480,10 @@
       <div class="card">
         <h2>Scrolling</h2>
         <label>How the text moves<select id="scrollMode">
-          <option value="voice">Follow my voice (moves as I say the words)</option>
-          <option value="auto">Steady pace I set</option>
+          <option value="voice">Follow my voice</option>
+          <option value="auto">Steady pace</option>
           <option value="manual">Only when I scroll</option></select></label>
+        <p class="muted small">Follow my voice moves the text as you say the words.</p>
         <details class="more"><summary>More</summary>
         <label>Pace for steady mode, words per minute <span id="wpmV"></span><input id="wpm" type="range" min="60" max="260" step="10"></label>
         <label>After I scroll, follow again in seconds (0 = stay paused) <span id="resumeAfterV"></span><input id="resumeAfter" type="range" min="0" max="15"></label>

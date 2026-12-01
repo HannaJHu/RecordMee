@@ -1,0 +1,32 @@
+// Fixes from the 0.8.0 review.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'); const os = require('os'); const path = require('path');
+const { Interviews } = require('../src/main/interviews');
+const { callKind } = require('../src/main/callnotes');
+
+const fresh = () => new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-review-')));
+
+test('pressing "Got an offer" twice keeps one round', () => {
+  const ivs = fresh(); const iv = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  ivs.setOutcome(iv.id, 'offer'); ivs.setOutcome(iv.id, 'offer');
+  assert.equal(ivs.get(iv.id).rounds.length, 1);
+  assert.equal(ivs.get(iv.id).status, 'offer');
+});
+
+test('marking an interview done does not switch the one you are working on', () => {
+  const ivs = fresh();
+  const a = ivs.upsertInterview({ company: 'Tesla', stage: 'recruiter' });
+  const b = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  assert.equal(ivs.data.activeInterview, b.id);
+  ivs.upsertInterview({ id: a.id, status: 'done' });
+  assert.equal(ivs.data.activeInterview, b.id);
+  ivs.upsertInterview({ id: a.id, company: 'Tesla', role: 'Intern' }); // a real edit does switch
+  assert.equal(ivs.data.activeInterview, a.id);
+});
+
+test('old calls tied to an interview count as real', () => {
+  assert.equal(callKind({ ivId: 'iv1' }), 'real');
+  assert.equal(callKind({}), 'practice');
+  assert.equal(callKind({ ivId: 'iv1', kind: 'practice' }), 'practice');
+});

@@ -88,10 +88,13 @@ class Interviews {
 
   upsertInterview(iv) {
     const old = iv.id && this.get(iv.id);
+    // Small changes (status, date, round type) don't switch which interview you are working on.
+    const small = old && Object.keys(iv).every((k) => ['id', 'status', 'when', 'roundType'].includes(k));
+    const prevActive = this.data.activeInterview;
     if (old) Object.assign(old, iv, { questions: old.questions });
     else this.data.interviews.unshift({ id: id('iv'), questions: [], createdAt: new Date().toISOString(), ...iv, questions: [] });
     const saved = old || this.data.interviews[0];
-    this.data.activeInterview = saved.id;
+    this.data.activeInterview = small ? prevActive : saved.id;
     this.save();
     return saved;
   }
@@ -107,6 +110,7 @@ class Interviews {
   // 'rejected' and 'offer' close it out. Every round is kept in iv.rounds.
   setOutcome(ivId, outcome, nextStage) {
     const iv = this.get(ivId); if (!iv || !['next', 'rejected', 'offer'].includes(outcome)) return null;
+    if (outcome !== 'next' && iv.status === outcome) return iv; // already saved: don't add the same round twice
     iv.rounds = [...(iv.rounds || []), { stage: iv.stage, outcome, at: new Date().toISOString() }];
     if (outcome === 'next' && STAGES[nextStage]) { iv.stage = nextStage; iv.status = 'active'; iv.when = ''; }
     else iv.status = outcome;

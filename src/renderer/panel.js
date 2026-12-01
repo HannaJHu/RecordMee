@@ -36,20 +36,22 @@ function renderSquad(s = S) {
   if (!s || !window.Squad) return;
   const picks = s.squadPicks || [];
   $('squadOn').checked = s.squadOn !== false; $('squadCount').value = String(s.squadCount || 3);
-  $('squadGrid').innerHTML = Squad.CAST.map((c) => `<button class="squadtile" data-squad="${c.id}" aria-pressed="${picks.includes(c.id)}" title="${esc(c.line)}">
+  $('squadGrid').innerHTML = Squad.CAST.map((c) => `<button class="squadtile" data-squad="${c.id}" aria-pressed="${picks.includes(c.id)}" aria-label="${esc(c.name)}. ${esc(c.line)}">
     <span class="sqart">${Squad.svg(c.id)}</span><b>${esc(c.name)}</b><span class="muted">${esc(c.line)}</span></button>`).join('');
   const photos = s.photos || {};
   $('squadOwn').innerHTML = SQUAD_SLOTS.map(([slot]) => photos[slot] && photoUrls[slot]
     ? `<div class="squadtile ownpic" aria-pressed="${picks.includes(slot)}"><button class="sqpick" data-squad="${slot}" title="Tap to pick"><img src="${photoUrls[slot]}" alt=""></button>
         <span class="row small"><button class="ghost small" data-own="${slot}">Change</button><button class="ghost small" data-ownx="${slot}">Remove</button></span></div>`
     : `<button class="squadtile add" data-own="${slot}"><span class="plus">+</span><span class="muted">Add a picture</span></button>`).join('');
-  document.querySelectorAll('[data-squad]').forEach((b) => b.addEventListener('click', () => {
+  const box = $('squadCard');
+  box.querySelectorAll('[data-squad]').forEach((b) => b.addEventListener('click', async () => {
     const id = b.dataset.squad; const cur = new Set(S.squadPicks || []);
     if (cur.has(id)) cur.delete(id); else cur.add(id);
-    save({ squadPicks: [...cur] });
+    await save({ squadPicks: [...cur] });
+    box.querySelector(`[data-squad="${id}"]`)?.focus(); // keep your place
   }));
-  document.querySelectorAll('[data-own]').forEach((b) => b.addEventListener('click', async () => { const r = await api.photoPick(b.dataset.own); if (r && r.error) warn(r.error); }));
-  document.querySelectorAll('[data-ownx]').forEach((b) => b.addEventListener('click', () => api.photoClear(b.dataset.ownx)));
+  box.querySelectorAll('[data-own]').forEach((b) => b.addEventListener('click', async () => { const r = await api.photoPick(b.dataset.own); if (r && r.error) warn(r.error); }));
+  box.querySelectorAll('[data-ownx]').forEach((b) => b.addEventListener('click', () => api.photoClear(b.dataset.ownx)));
   document.querySelectorAll('#squadGrid .sqart').forEach((el) => Squad.joints(el));
 }
 $('squadOn').addEventListener('change', () => save({ squadOn: $('squadOn').checked }));
@@ -214,10 +216,12 @@ const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind',
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
 
+let lastSquadKey = ''; let lastBrief = null;
 function fill(s) {
   S = s;
   CHECKS.forEach((k) => { $(k).checked = Boolean(s[k]); });
-  showAddons(s); renderSquad(s);
+  showAddons(s);
+  const sqKey = JSON.stringify([s.squadPicks, s.squadOn, s.squadCount, s.photos]); if (sqKey !== lastSquadKey) { lastSquadKey = sqKey; renderSquad(s); }
   SELECTS.forEach((k) => { $(k).value = s[k]; });
   document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === s.mode));
   $('modeNote').textContent = s.mode === 'sales' ? 'Answers like a helpful seller, using your product facts and prices.' : 'Answers like you in an interview, using your stories and saved answers.';
@@ -283,6 +287,7 @@ async function showPlans() {
   const p = plans[chosen];
   $('aiPlanNote').textContent = chosen && p && p.smart
     ? `${PLAN_TEXT[chosen]} Answers from ${p.smartName.replace(/\s*\(.*\)$/, '').split(',')[0]}, ${perAnswerText(p.usd)}. If it runs out of credit, the backup AI answers instead.`
+    : !(plans.cheapest.smart || plans.balanced.smart || plans.best.smart) ? 'Pick one and the app chooses the AIs for you. Add a key above to see prices.'
     : `Pick one and the app chooses the AIs for you. Save money is ${perAnswerText(plans.cheapest.usd)}, Balanced ${perAnswerText(plans.balanced.usd)}, Best answers ${perAnswerText(plans.best.usd)}.`;
 }
 document.querySelectorAll('#aiPlan button').forEach((b) => b.addEventListener('click', async () => {
@@ -415,7 +420,7 @@ function showAddons(s) {
   $('cueModeRow').hidden = !s.addonCueCards;
   document.querySelectorAll('#cueMode button').forEach((b) => b.classList.toggle('on', b.dataset.cue === (s.cueMode || 'full')));
   $('ivRoundTypeWrap').hidden = !s.addonRoundModes;
-  renderBrief(s);
+  if (lastBrief !== Boolean(s.addonBrief)) { lastBrief = Boolean(s.addonBrief); renderBrief(s); }
 }
 // Before you join: a calm summary card for the interview that is next (or picked for this call).
 async function renderBrief(s = S) {
@@ -492,7 +497,8 @@ api.onAnswer((a) => {
   if (a.state === 'body') { bodyText += a.text; showAnswer(); }
   if (a.state === 'done') {
     const check = a.unchecked && a.unchecked.length ? `\nCheck these numbers: ${a.unchecked.join(', ')}` : '';
-    if (check || a.partial) showAnswer(`\n${check}${a.partial ? `\n${a.partial}` : ''}`);
+    const part = a.partial && a.partial !== 'recap' ? a.partial : '';
+    if (check || part) showAnswer(`\n${check}${part ? `\n${part}` : ''}`);
   }
   if (a.state === 'fallback') $('answer').textContent = `${a.text ? `From your notes: ${a.text}` : 'Nothing in your notes matches.'}\n\n(${a.reason || 'offline'})`;
   if (a.state === 'error') $('answer').textContent = a.text;
@@ -578,9 +584,9 @@ function renderTranscript() {
     const fmt = (n) => (n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n} s`);
     const fill = (S && S.fillerWords) || []; const count = {};
     for (const t of mine) for (const f of fill) { const n = (t.toLowerCase().match(new RegExp(`\\b${f.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g')) || []).length; if (n) count[f] = (count[f] || 0) + n; }
-    const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, n]) => `${w} (${n})`).join(', ');
+    const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, n]) => `${w} ${n}`).join(', ');
     const long = secs.filter((x) => x > 120).length;
-    $('callLengths').innerHTML = `<b>Your answers</b> · ${mine.length} answers · about ${fmt(Math.round(secs.reduce((a, b) => a + b, 0) / secs.length))} each · longest ${fmt(Math.max(...secs))}${long ? ` · <span class="warnword">${long} over 2 minutes</span>` : ''}${top ? ` · most used ${esc(top)}` : ''}`;
+    $('callLengths').innerHTML = `<b>Your answers</b> · ${mine.length} answers · about ${fmt(Math.round(secs.reduce((a, b) => a + b, 0) / secs.length))} each · longest ${fmt(Math.max(...secs))}${long ? ` · <span class="warnword">${long} over 2 minutes</span>` : ''}${top ? ` · filler words ${esc(top)}` : ''}`;
     $('callLengths').hidden = false;
   } else $('callLengths').hidden = true;
   $('callWho').hidden = !(allMe || sp);
@@ -856,7 +862,8 @@ function refreshHome() {
   const card = $('setupCard'); const main = card.parentElement;
   if (needed) { $('setupTitle').textContent = 'Start here'; if (main.firstElementChild !== card) main.insertBefore(card, main.firstElementChild); }
   else { $('setupTitle').textContent = 'Your setup'; if (main.lastElementChild !== card) main.appendChild(card); }
-  card.hidden = !needed; // all set: the checklist goes away (Settings, Look and help, Setup guide brings it back)
+  card.hidden = !needed && Boolean(S && S.setupHidden); // all set: you can hide it; opening the Setup guide brings it back
+  $('setupHide').hidden = Boolean(needed);
   placeGuideButton(!needed);
   $('readiness').innerHTML = items.map((x, i) => `<div class="step ${x.ok ? 'ok' : x.optional ? '' : 'todo'}"><span class="icon">${x.ok ? '✓' : i + 1}</span>
     <span class="grow"><b>${esc(x.title)}${x.optional ? ' <span class="muted small">(optional)</span>' : ''}</b><span class="muted small">${esc(x.text)}</span></span>
@@ -866,7 +873,8 @@ function refreshHome() {
   dot('dotKeys', items[0].ok && items[1].ok); dot('dotFacts', items[2].ok); dot('dotVoice', items[3].ok); dot('dotLib', items[4].ok);
 }
 $('homeStart').addEventListener('click', () => $('callBtn').click());
-$('openGuide').addEventListener('click', () => window.Guide && window.Guide.open(0));
+$('openGuide').addEventListener('click', () => { if (S && S.setupHidden) save({ setupHidden: false }); if (window.Guide) window.Guide.open(0); });
+$('setupHide').addEventListener('click', () => save({ setupHidden: true }).then(refreshHome));
 // The Setup guide button sits in the sidebar until you are set up, then moves to Settings.
 function placeGuideButton(done) {
   const b = $('openGuide'); const home = done ? $('lookHelpRow') : document.querySelector('.sidebtns');

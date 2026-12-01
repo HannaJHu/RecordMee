@@ -69,7 +69,7 @@
         ${text ? `<p>${esc(text)}</p>` : ''}
         <button class="primary">Thank you!</button></div>`;
     document.body.appendChild(wrap);
-    const close = () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 350); };
+    const close = () => { wrap.classList.add('out'); setTimeout(() => { wrap.querySelectorAll('img, video').forEach((m) => { if (m.src.startsWith('blob:')) URL.revokeObjectURL(m.src); }); wrap.remove(); }, 350); };
     wrap.querySelector('button').addEventListener('click', close);
     wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
     setTimeout(() => { if (wrap.isConnected) close(); }, 9000);

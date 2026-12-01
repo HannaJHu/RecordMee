@@ -13,7 +13,7 @@ function summaryLine(report) {
 
 // A name for a call: the one you gave it, else the first question asked, else "Call".
 // Real interview or Practice. Older calls without a tag count as practice unless they were tied to an interview.
-const callKind = (rec) => (rec.kind === 'real' || rec.kind === 'practice' ? rec.kind : 'practice');
+const callKind = (rec) => (rec.kind === 'real' || rec.kind === 'practice' ? rec.kind : rec.ivId ? 'real' : 'practice');
 
 function autoTitle(rec) {
   if (rec.title && String(rec.title).trim()) return String(rec.title).trim();

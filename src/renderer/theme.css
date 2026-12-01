@@ -806,3 +806,7 @@ body[data-group="home"]:not(.incall) .topbar .callctl { display: none; }
 .modeseg { margin: 4px 0 6px; }
 #advancedBox .grid2 { align-items: start; }
 .stack { display: flex; flex-direction: column; min-width: 0; }
+
+/* Recap and Shorter only during a call, and the top bar may wrap on small screens */
+body:not(.incall) #recapBtn, body:not(.incall) #shorterBtn { display: none !important; }
+.topbar { flex-wrap: wrap; row-gap: 8px; }
