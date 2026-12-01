@@ -48,7 +48,8 @@ function createWindows() {
   overlay.setVisibleOnAllWorkspaces(true);
   overlay.setIgnoreMouseEvents(true, { forward: true });
   overlay.loadFile(path.join(__dirname, '../renderer/overlay.html'));
-  overlay.once('ready-to-show', () => overlay.showInactive());
+  // The captions and the AI button only show during a call. Outside a call they stay out of your way.
+  overlay.once('ready-to-show', () => { if (call) overlay.showInactive(); });
   applyShareHiding();
 
   panel.on('closed', () => { stopCall(); app.quit(); });
@@ -131,6 +132,7 @@ function startCall() {
 async function stopCall() {
   if (!call) return;
   const ended = call; call = null;
+  if (overlay && !overlay.isDestroyed()) overlay.hide(); // call over: captions go away
   send(panel, 'capture', { stop: true });
   ended.answering?.abort();
   for (const s of Object.values(ended.streams)) s.close();
@@ -280,6 +282,7 @@ async function askAnswer(source) {
   const ctrl = new AbortController(); call.answering = ctrl;
   const t0 = Date.now(); let first = 0; let headText = ''; let bodyText = '';
   const mark = () => { if (!first) first = Date.now() - t0; };
+  if (overlay && !overlay.isVisible()) overlay.showInactive(); // hidden with the X: show again for a new answer
   both('answer', { state: 'start', source, heard });
   const { head, body } = claude.answer({
     keys, settings, transcript, notes, signal: ctrl.signal,
@@ -709,6 +712,8 @@ function setupIPC() {
   ipcMain.on('overlay:mouse', (_e, inside) => overlay?.setIgnoreMouseEvents(!inside, { forward: true }));
   ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); });
   ipcMain.on('overlay:dismiss', () => both('answer', { state: 'clear' }));
+  // The X on the captions: clear and hide them. They come back with the next answer (Right Ctrl or the panel).
+  ipcMain.on('overlay:hide', () => { both('answer', { state: 'clear' }); overlay?.hide(); });
 }
 
 // Your keys, settings, library and call history always live in %APPDATA%\RecordMee.

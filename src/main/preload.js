@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('rm', {
   overlayMouse: (inside) => ipcRenderer.send('overlay:mouse', inside),
   saveOverlay: (patch) => ipcRenderer.send('overlay:save', patch),
   dismiss: () => ipcRenderer.send('overlay:dismiss'),
+  hideOverlay: () => ipcRenderer.send('overlay:hide'),
   listKnowledge: () => ipcRenderer.invoke('knowledge:list'),
   addKnowledge: () => ipcRenderer.invoke('knowledge:add'),
   removeKnowledge: (name) => ipcRenderer.invoke('knowledge:remove', name),

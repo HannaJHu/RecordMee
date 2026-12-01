@@ -48,3 +48,7 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #track .body { font-weight: 600; }
 #track span.check { color: #ffd166; text-decoration: underline wavy #ffd166; }
 #track .tag { display: inline-block; font-size: .55em; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(255,209,102,.9); color: #111; margin-right: 6px; vertical-align: middle; text-shadow: none; }
+/* The X that closes the captions. Faint until you point at the captions, so it never covers the words. */
+#closeX { position: absolute; top: -10px; right: -10px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.5);
+  background: rgba(20, 16, 12, .55); color: #fff; font: 600 14px/1 "Segoe UI", sans-serif; cursor: pointer; opacity: .35; transition: opacity .15s ease; padding: 0; }
+#prompter:hover #closeX, #closeX:focus-visible { opacity: 1; }

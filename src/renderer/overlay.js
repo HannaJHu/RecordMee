@@ -163,6 +163,9 @@ addEventListener('mouseup', (e) => {
   if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.hit')) window.rm.overlayMouse(false);
 });
 view.addEventListener('dblclick', () => window.rm.dismiss());
+// The X closes the captions until the next answer. Esc does the same when the captions have focus.
+document.getElementById('closeX').addEventListener('click', (e) => { e.stopPropagation(); window.rm.hideOverlay(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') window.rm.hideOverlay(); });
 // Click a word to jump the prompter there (only a click, not a drag).
 track.addEventListener('click', (e) => {
   const i = spans.indexOf(e.target);
