@@ -93,7 +93,7 @@ function startCall() {
   const local = settings.sttEngine === 'local';
   if (local && !localstt.modelReady(modelsRoot())) return { ok: false, error: 'Download the free speech model in Settings first (one time, about 310 MB).' };
   const dgKey = local ? '' : store.getKey('deepgram');
-  if (!local && !dgKey) return { ok: false, error: 'Add your Deepgram key in Settings, or switch speech-to-text to "On my laptop".' };
+  if (!local && !dgKey) return { ok: false, error: 'Add your Deepgram key in Settings, or switch speech-to-text to "On this laptop (free)".' };
 
   const counter = new WordCounter(settings.fillerWords);
   call = {

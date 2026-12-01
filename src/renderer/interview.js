@@ -127,7 +127,7 @@
       try { await Capture.start(meter, { micOnly: true }); } catch (e) { Capture.stop(); warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
       recording = true; recQ = q; recSet = pset; started = Date.now();
       $('ivPick').disabled = true; $('ivSet').disabled = true;
-      $('ivRec').textContent = 'Stop'; $('ivResult').innerHTML = ''; $('ivLive').textContent = 'Listening...';
+      $('ivRec').textContent = 'Stop'; $('ivResult').innerHTML = ''; $('ivLive').textContent = "Listening... Click Stop when you're done. Your feedback shows below.";
       tick = setInterval(() => {
         const s = (Date.now() - started) / 1000; const [lo, hi] = target(q);
         $('ivTimer').textContent = fmt(s); $('ivTimer').className = `timer ${s >= lo && s <= hi ? 'good' : s > hi ? 'long' : ''}`;
@@ -149,6 +149,7 @@
     if (!r.ok) { warn(r.error); return; }
     ST = r.state; showResult(q, setId, text, seconds, r.result);
     render();
+    $('ivResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   api.onVoice((v) => {
     if (!recording) return;
@@ -176,7 +177,7 @@
         ${(r.changed || []).length ? `<p class="muted small">Changed or added: ${r.changed.map(esc).join(' / ')}</p>` : ''}
         <div class="row"><button id="ivKeepBetter" class="primary">Keep this version</button><span class="muted small">Edit it first if you like. You can stray from it when you say it.</span></div></details>` : ''}
       ${sample ? `<details><summary>The sample answer, to compare with what you said</summary><p>${esc(sample)}</p><p class="muted small">What you said: ${esc(said)}</p></details>` : `<details><summary>What you said</summary><p>${esc(said)}</p></details>`}
-      ${(r.learnedNow || []).length ? `<div class="learnednote"><b>Learned about your style:</b> ${r.learnedNow.map(esc).join(' · ')} <a href="#" id="ivSeeLearned">See all</a></div>` : ''}
+      ${(r.learnedNow || []).length ? `<div class="learnednote"><b>New about your style</b> · ${r.learnedNow.map(esc).join(' · ')} <a href="#" id="ivSeeLearned">See all</a></div>` : ''}
       <div class="row">
         <button id="ivRetry" class="primary">Try again without looking</button>
         ${r.followUp ? '<button id="ivFollow" class="ghost">Answer their follow-up</button>' : ''}
@@ -281,7 +282,7 @@
   // ---------- tech questions and resume roast ----------
   function renderDrill(kind) {
     const set = (ST.drills || {})[kind]; const box = $(`${kind}List`);
-    if (!set || !set.questions.length) { box.innerHTML = `<div class="card muted">No questions yet. Click "${kind === 'tech' ? 'Give me new questions' : 'Roast my resume'}".</div>`; return; }
+    if (!set || !set.questions.length) { box.innerHTML = `<div class="card muted">No questions yet. Click "${kind === 'tech' ? 'Get tech questions' : 'Roast my resume'}".</div>`; return; }
     renderQuestions(set, box, kind);
   }
   async function getDrill(kind) {

@@ -57,7 +57,7 @@ const PAGES = {
   settings: { title: 'Settings' },
 };
 const ALIAS = { interview: 'practice' };
-let page = 'home';
+var page = 'home'; // var: warn() may read it before this line runs
 document.querySelectorAll('#sidenav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(name) {
   name = ALIAS[name] || name; if (!PAGES[name]) name = 'home';
@@ -68,12 +68,21 @@ function showTab(name) {
   document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
   $('pageTitle').textContent = pg.title;
   $('pageTabs').hidden = true;
+  if (warnGo) warn(warnMsg, warnGo); // the setup banner hides on Settings itself
   if (pg.sub && window.IV) window.IV.sub(pg.sub);
   if (name === 'home') refreshHome();
   if (name === 'settings' && !window.codexChecked) { window.codexChecked = true; api.codexStatus().then((r) => showCodex(r)).catch(() => {}); }
 }
 
-function warn(msg) { $('warn').hidden = !msg; $('warn').textContent = msg || ''; }
+// The banner at the top. Setup problems get a button that goes to Settings; it hides while you're on Settings.
+let warnMsg = ''; let warnGo = '';
+function warn(msg, go = '') {
+  warnMsg = msg || ''; warnGo = go;
+  const onSettings = page === 'settings' && go === 'settings';
+  $('warn').hidden = !warnMsg || onSettings;
+  $('warn').innerHTML = warnMsg ? `<span>${esc(warnMsg)}</span>${go ? '<button class="ghost small" id="warnGo">Go to Settings</button>' : ''}` : '';
+  if (go && $('warnGo')) $('warnGo').addEventListener('click', () => showTab(go));
+}
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings ----------
@@ -172,13 +181,13 @@ let KEYS = {};
 async function refreshKeys() {
   const k = await api.keyStatus(); KEYS = k;
   const h = await api.keyHints();
-  const tag = (name) => (k[name] ? `(saved: ${h[name]})` : '(missing)');
-  $('kA').textContent = tag('anthropic'); $('kD').textContent = tag('deepgram');
+  const tag = (name, need) => (k[name] ? `(saved: ${h[name]})` : need ? '(needed)' : '(optional)');
+  $('kA').textContent = tag('anthropic', true); $('kD').textContent = tag('deepgram', S ? S.sttEngine === 'deepgram' : true);
   $('kG').textContent = tag('gemini'); $('kO').textContent = tag('openai'); $('kQ').textContent = tag('groq');
   if (S && Object.keys(CATALOG).length) renderArenaPicks();
   refreshHome();
   const needDg = S && S.sttEngine === 'deepgram' && !k.deepgram;
-  warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On my laptop".' : '');
+  warn(!k.anthropic ? 'Add your Claude API key in Settings to start.' : needDg ? 'Add your Deepgram key, or switch speech-to-text to "On this laptop (free)" in Settings.' : '', 'settings');
 }
 $('saveKeys').addEventListener('click', async () => {
   for (const [name, id] of [['anthropic', 'keyAnthropic'], ['deepgram', 'keyDeepgram'], ['gemini', 'keyGemini'], ['openai', 'keyOpenai'], ['groq', 'keyGroq']]) {
@@ -494,6 +503,11 @@ function readiness() {
 function refreshHome() {
   refreshHomeExtras();
   const items = readiness(); if (!items.length) return;
+  // Not set up yet? Put "Start here" at the top of Home, above the call banner.
+  const needed = items.filter((x) => !x.optional && !x.ok).length;
+  const card = $('setupCard'); const main = card.parentElement;
+  if (needed) { $('setupTitle').textContent = 'Start here'; if (main.firstElementChild !== card) main.insertBefore(card, main.firstElementChild); }
+  else { $('setupTitle').textContent = 'Your setup'; if (main.lastElementChild !== card) main.appendChild(card); }
   $('readiness').innerHTML = items.map((x, i) => `<div class="step ${x.ok ? 'ok' : x.optional ? '' : 'todo'}"><span class="icon">${x.ok ? '✓' : i + 1}</span>
     <span class="grow"><b>${esc(x.title)}${x.optional ? ' <span class="muted small">(optional)</span>' : ''}</b><span class="muted small">${esc(x.text)}</span></span>
     ${x.ok ? '' : `<button class="ghost" data-go="${x.tab}">Set up</button>`}</div>`).join('');
