@@ -116,7 +116,14 @@ class Interviews {
 
   keepAnswer(ivId, qId, answer) {
     const q = this.question(ivId, qId); if (!q) return null;
-    q.answer = { cues: answer.cues || [], number: answer.number || '', storyId: answer.storyId || '', full: answer.full || '', approved: true, keptAt: new Date().toISOString() };
+    // Every answer you replace is saved in its history (newest first, up to 20), so you can go back to it.
+    const old = q.answer?.approved ? q.answer : null;
+    const next = { cues: answer.cues || [], number: answer.number || '', storyId: answer.storyId || '', full: answer.full || '', by: answer.by || '', approved: true, keptAt: new Date().toISOString() };
+    if (old && (old.full !== next.full || old.cues.join('|') !== next.cues.join('|') || old.number !== next.number)) {
+      q.history = [{ cues: old.cues, number: old.number, storyId: old.storyId || '', full: old.full, by: old.by || '', keptAt: old.keptAt || '' }, ...(q.history || [])].slice(0, 20);
+    }
+    if (q.history) q.history = q.history.filter((h) => h.full !== next.full || h.cues.join('|') !== next.cues.join('|')); // brought back: not listed twice
+    q.answer = next;
     if (!answer.keepDraft) delete q.draft; // editing your own answer leaves a new AI sample alone
     this.save();
     return q;

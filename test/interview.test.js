@@ -177,9 +177,19 @@ test('sample answer edits are saved, and can be thrown away', () => {
   assert.equal(store.question(ivId, q.id).draft.full, 'AI text, my edit.');
   assert.deepEqual(store.question(ivId, q.id).draft.cues, ['y', 'z']);
   assert.equal(new Interviews(dir).question(ivId, q.id).draft.full, 'AI text, my edit.'); // saved to disk
+  // Replacing a kept answer keeps the old one in its history, newest first
+  store.keepAnswer(ivId, q.id, { cues: ['b'], full: 'Mine, version 2.', by: 'Me', keepDraft: true });
+  store.keepAnswer(ivId, q.id, { cues: ['b'], full: 'Mine, version 2.', by: 'Me', keepDraft: true }); // same again: no new history
+  assert.deepEqual(store.question(ivId, q.id).history.map((h) => h.full), ['Mine.']);
+  store.keepAnswer(ivId, q.id, { cues: ['c'], full: 'Version 3.', keepDraft: true });
+  assert.deepEqual(store.question(ivId, q.id).history.map((h) => h.full), ['Mine, version 2.', 'Mine.']);
+  assert.equal(store.question(ivId, q.id).history[0].by, 'Me');
+  store.keepAnswer(ivId, q.id, { cues: ['b'], full: 'Mine, version 2.', keepDraft: true }); // restore version 2
+  assert.deepEqual(store.question(ivId, q.id).history.map((h) => h.full), ['Version 3.', 'Mine.']);
+  store.saveDraft(ivId, q.id, { cues: ['x'], full: 'AI text.' });
   store.dropDraft(ivId, q.id);
   assert.equal(store.question(ivId, q.id).draft, undefined);
-  assert.equal(store.question(ivId, q.id).answer.full, 'Mine.');
+  assert.equal(store.question(ivId, q.id).answer.full, 'Mine, version 2.');
 });
 
 test('best lines bank: keeps real sentences, skips short ones and repeats, newest 20', () => {

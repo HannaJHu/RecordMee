@@ -34,6 +34,7 @@ const aboutInterview = (iv) => [
   `Company: ${iv.company}`, iv.role && `Role: ${iv.role}`, `Stage: ${STAGES[iv.stage] || iv.stage}`,
   iv.interviewer && `Interviewer (name and title only): ${iv.interviewer}`,
   iv.posting && `Relevant notes (job posting, research, rough notes):\n${String(iv.posting).slice(0, 14000)}`,
+  iv.notes && `ME's own notes for this interview:\n${String(iv.notes).slice(0, 6000)}`,
 ].filter(Boolean).join('\n');
 
 const meText = (settings, notes = [], stories = []) => [

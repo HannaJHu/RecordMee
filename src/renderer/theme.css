@@ -538,3 +538,8 @@ select.writerpick { width: auto; max-width: 260px; }
 .livedot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-right: 6px; vertical-align: middle; }
 #ivLiveNow.islive { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
 #ivPdfRow { align-items: center; gap: 10px; margin-top: 4px; }
+/* Earlier versions of an answer */
+.history { margin-top: 10px; }
+.history > summary { cursor: pointer; color: var(--muted); }
+.hist { border-left: 2px solid var(--line); padding: 4px 0 4px 12px; margin: 8px 0; }
+.hist .fullans { margin: 4px 0 6px; }

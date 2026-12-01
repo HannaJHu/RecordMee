@@ -40,6 +40,7 @@
     $('ivNew').hidden = Boolean(cur) && !editing;
     $('ivMain').hidden = !cur || editing;
     const qTools = document.querySelector('#sub-questions > .card'); if (qTools) qTools.hidden = !cur || editing; // no question tools until the interview is saved
+    $('ivNotesCard').hidden = !cur || editing;
     if (cur) {
       $('ivTitle').textContent = `${cur.company}${cur.role ? `, ${cur.role}` : ''}`;
       $('ivProgress').textContent = progressText(cur.stage, ST.progress[cur.id] || {});
@@ -48,6 +49,7 @@
       $('ivLiveNow').textContent = live ? '● Live now (click to stop)' : 'This call is happening now';
       $('ivLiveNow').classList.toggle('islive', live);
       $('ivPdfRow').hidden = !cur.questions.length;
+      if (document.activeElement !== $('ivNotes') && $('ivNotes').dataset.iv !== cur.id) { $('ivNotes').value = cur.notes || ''; $('ivNotes').dataset.iv = cur.id; }
     } else $('ivQList').innerHTML = '';
     renderDrill('tech'); renderDrill('roast');
     renderPractice();
@@ -216,7 +218,7 @@
       const rc = await api.iv.cues(setId, q.id, full); // key points that match the new version
       const cues = rc.ok && rc.cues.length ? rc.cues : cueLines(full);
       // Kept answers also teach the AI how you talk (the app saves it as a voice sample).
-      render(await api.iv.keep(setId, q.id, { cues, number: q.answer?.number || '', storyId: q.answer?.storyId || '', full }));
+      render(await api.iv.keep(setId, q.id, { cues, number: q.answer?.number || '', storyId: q.answer?.storyId || '', full, by: 'From practice' }));
       $('ivLive').textContent = 'Kept. Your cue card is updated, and the AI learned from how you said it.';
     });
   }
@@ -231,9 +233,10 @@
       const typeShown = type && !q.text.toLowerCase().includes(type.toLowerCase()) ? type : '';
       return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>
         <div class="qsrc" style="margin-top:6px">${[typeShown, SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div class="row" style="margin:0"><button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="ghost" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
+        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="ghost" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
-        ${a ? (editQ[q.id] ? editorHtml(q, a, 'kept') : keptHtml(q, a)) : ''}
+        ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
+        ${(q.history || []).length ? historyHtml(q) : ''}
         ${d && !loading[q.id] ? editorHtml(q, d, 'draft') : ''}</div>`;
     }).join('') : '';
     if (set.questions.length) box.insertAdjacentHTML('afterbegin', `<div class="row writerrow"><span class="muted small">Sample answers written by</span>${writerSelect()}</div>`);
@@ -246,6 +249,12 @@
     box.querySelectorAll('[data-prac]').forEach((b) => b.addEventListener('click', () => practice(setId, b.dataset.prac)));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => render(await api.iv.removeQuestion(setId, b.dataset.del))));
     box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { editQ[b.dataset.edit] = true; render(); }));
+    box.querySelectorAll('[data-own]').forEach((b) => b.addEventListener('click', () => { editQ[b.dataset.own] = true; render(); const t = document.querySelector(`.ed[data-q="${b.dataset.own}"][data-kind="kept"] .dfull`); if (t) t.focus(); }));
+    // Go back to an earlier version. The current one moves into the history, so nothing is lost.
+    box.querySelectorAll('[data-restore]').forEach((b) => b.addEventListener('click', async () => {
+      const [id, i] = b.dataset.restore.split('|'); const q = set.questions.find((x) => x.id === id); const h = q?.history?.[Number(i)]; if (!h) return;
+      render(await api.iv.keep(setId, id, { ...h, by: h.by || '', keepDraft: true }));
+    }));
     box.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => { delete editQ[b.dataset.cancel]; render(); }));
     box.querySelectorAll('[data-drop]').forEach((b) => b.addEventListener('click', async () => { delete fresh[b.dataset.drop]; render(await api.iv.dropDraft(setId, b.dataset.drop)); }));
     // Save what you typed in a sample answer right away, so nothing is lost if you leave before keeping it.
@@ -258,7 +267,7 @@
       const from = ed.dataset.kind === 'kept' ? q?.answer : q?.draft;
       if (!f.cues.length) f.cues = cueLines(f.full);
       delete editQ[id]; delete fresh[id];
-      render(await api.iv.keep(setId, id, { ...f, storyId: from?.storyId || '', keepDraft: ed.dataset.kind === 'kept' }));
+      render(await api.iv.keep(setId, id, { ...f, storyId: from?.storyId || '', keepDraft: ed.dataset.kind === 'kept', by: ed.dataset.kind === 'kept' ? 'Me' : (q?.draft?.model || 'AI sample') }));
     }));
     // Rewrite key points: an AI sums up the full answer into short cue lines.
     box.querySelectorAll('[data-recue]').forEach((b) => b.addEventListener('click', async () => {
@@ -278,6 +287,14 @@
         const a = q.answer; render(await api.iv.keep(setId, id, { cues: r.cues, number: a.number || r.number || '', storyId: a.storyId || '', full: a.full, keepDraft: true }));
       }
     }));
+  }
+  // Earlier kept versions of an answer, newest first, with a button to bring one back.
+  function historyHtml(q) {
+    const when = (t) => (t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'earlier');
+    return `<details class="history"><summary>Earlier versions (${q.history.length})</summary>${q.history.map((h, i) => `<div class="hist">
+      <div class="muted small">${esc(when(h.keptAt))}${h.by ? ` · ${esc(h.by)}` : ''}</div>
+      <p class="fullans">${esc(h.full || h.cues.join(' · '))}</p>
+      <button class="ghost" data-restore="${q.id}|${i}">Use this version again</button></div>`).join('')}</details>`;
   }
   const edFields = (ed) => ({ cues: ed.querySelector('.dcues').value.split('\n').map((x) => x.trim()).filter(Boolean), number: ed.querySelector('.dnum').value.trim(), full: ed.querySelector('.dfull').value.trim() });
   // Your kept answer: key points on top, the full answer below, and buttons to change it.
@@ -343,6 +360,16 @@
     btn.disabled = false; btn.textContent = label;
     if (!r.ok) warn(r.error);
   };
+  // My notes for this interview: saved a moment after you stop typing.
+  let notesTimer = null;
+  $('ivNotes').addEventListener('input', () => {
+    const id = $('ivNotes').dataset.iv; if (!id) return;
+    $('ivNotesSaved').textContent = 'Saving...'; clearTimeout(notesTimer);
+    notesTimer = setTimeout(async () => {
+      const st = await api.iv.save({ id, notes: $('ivNotes').value }); if (st) { ST = st; const c = ST.interviews.find((x) => x.id === id); if (c) c.notes = $('ivNotes').value; }
+      $('ivNotesSaved').textContent = 'Saved. Sample answers and coaching read these notes too.';
+    }, 700);
+  });
   $('ivPdfTop').addEventListener('click', () => makePdf($('ivPdfTop')));
   $('ivPdfBottom').addEventListener('click', () => makePdf($('ivPdfBottom')));
   $('ivDraftAll').addEventListener('click', () => { const cur = iv(); if (cur) { prepEl = $('ivGuessState'); prepareAll(cur.id, prepEl, $('ivDraftAll')); } });
