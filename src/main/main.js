@@ -1,7 +1,7 @@
 // RecordMee main process: windows, call flow, speech-to-text, Claude, coach.
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog, shell } = require('electron');
 const store = require('./store');
 const claude = require('./claude');
 const triggers = require('./triggers');
@@ -15,6 +15,7 @@ const codex = require('./codex');
 const { Attachments, EXTENSIONS: ATTACH_EXT } = require('./attachments');
 const { fileText } = require('./filetext');
 const spending = require('./spending');
+const { qaHtml } = require('./qapdf');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -297,7 +298,8 @@ async function askAnswer(source) {
   if (source !== 'auto') { call.flushing = true; try { call.turns.flush('them'); } finally { call.flushing = false; } }
   const heard = call.turns.lastThem()?.text || '';
   const transcript = call.turns.recent(150);
-  const notes = findNotes();
+  // Your kept answers that are close to this question come first, so the AI can reuse your words.
+  const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...findNotes()];
 
   // Your kept cue card for this question, if you prepared one in the Interview tab. Shows instantly, no AI call.
   const prepared = interviews && interviews.matchAnswer(heard);
@@ -306,9 +308,10 @@ async function askAnswer(source) {
     call.answering?.abort(); call.answering = null;
     both('answer', { state: 'start', source, heard });
     both('answer', { state: 'head', text: a.cues[0] || prepared.question.text });
-    const rest = [...a.cues.slice(1), a.number && `Number ${a.number}`].filter(Boolean);
-    if (rest.length) both('answer', { state: 'body', text: rest.join(' · ') });
-    both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: prepared.prepared ? 'prepared before the call (not reviewed yet)' : 'your kept cue card' });
+    // Your own full answer, word for word, so you can read it out. Just the key points if there is no full answer.
+    const rest = a.full ? a.full : [...a.cues.slice(1), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
+    if (rest) both('answer', { state: 'body', text: rest });
+    both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: prepared.prepared ? 'prepared before the call (not reviewed yet)' : 'your own kept answer' });
     return;
   }
 
@@ -533,6 +536,20 @@ function setupIPC() {
   });
   ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
+  ipcMain.handle('iv:live', (_e, id) => { interviews.setLive(id); return ivState(); });
+  // Your questions and answers as a PDF, to keep open next to the call.
+  ipcMain.handle('iv:pdf', wrap(async (_e, ivId) => {
+    const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
+    const r = await dialog.showSaveDialog(panel, { title: 'Save your questions and answers', defaultPath: path.join(app.getPath('documents'), `${iv.company.replace(/[\\/:*?"<>|]/g, '')} questions and answers.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } });
+    try {
+      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(qaHtml(iv, STAGES))}`);
+      fs.writeFileSync(r.filePath, await win.webContents.printToPDF({ pageSize: 'Letter', printBackground: true, margins: { marginType: 'default' } }));
+    } finally { win.destroy(); }
+    shell.openPath(r.filePath);
+    return { file: r.filePath };
+  }));
   ipcMain.handle('iv:addQuestions', (_e, ivId, text) => { interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState(); });
   ipcMain.handle('iv:removeQuestion', (_e, ivId, qId) => { interviews.removeQuestion(ivId, qId); return ivState(); });
   ipcMain.handle('iv:guess', wrap(async (_e, ivId) => {

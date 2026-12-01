@@ -29,7 +29,7 @@
     // Practice your current interview, unless you picked another set yourself.
     if (!psetChosen || !setObj(pset)) pset = ST.activeInterview || (ST.interviews[0] || {}).id || 'tech';
     if (!$('ivStage').options.length) $('ivStage').innerHTML = Object.entries(ST.stages).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''); // once, so Edit details keeps your pick
-    $('ivList').innerHTML = ST.interviews.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</button>`).join('')
+    $('ivList').innerHTML = ST.interviews.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</button>`).join('')
       + (ST.interviews.length ? '<button class="ivchip" data-iv="">+ New interview</button>' : '');
     $('ivList').querySelectorAll('[data-iv]').forEach((b) => b.addEventListener('click', async () => {
       if (!b.dataset.iv) { startNew(); return; }
@@ -44,6 +44,10 @@
       $('ivTitle').textContent = `${cur.company}${cur.role ? `, ${cur.role}` : ''}`;
       $('ivProgress').textContent = progressText(cur.stage, ST.progress[cur.id] || {});
       renderQuestions(cur, $('ivQList'), cur.id);
+      const live = ST.liveInterview === cur.id;
+      $('ivLiveNow').textContent = live ? '● Live now (click to stop)' : 'This call is happening now';
+      $('ivLiveNow').classList.toggle('islive', live);
+      $('ivPdfRow').hidden = !cur.questions.length;
     } else $('ivQList').innerHTML = '';
     renderDrill('tech'); renderDrill('roast');
     renderPractice();
@@ -325,6 +329,22 @@
   }
   let prepEl = null;
   api.onPrep((p) => { if (!prepEl) return; if (p.error) warn(p.error); else if (!p.finished) prepEl.textContent = `Writing sample answer ${p.done + 1} of ${p.total}...`; });
+  // "This call is happening now": live answers look in this interview's saved answers first.
+  $('ivLiveNow').addEventListener('click', async () => {
+    const cur = iv(); if (!cur) return;
+    const on = ST.liveInterview !== cur.id;
+    render(await api.iv.setLive(on ? cur.id : ''));
+    if (on) warn(`Live answers will use your ${cur.company} answers first. Start the call on the Live call page.`);
+  });
+  const makePdf = async (btn) => {
+    const cur = iv(); if (!cur) return;
+    const label = btn.textContent; btn.disabled = true; btn.textContent = 'Making the PDF...';
+    const r = await api.iv.pdf(cur.id);
+    btn.disabled = false; btn.textContent = label;
+    if (!r.ok) warn(r.error);
+  };
+  $('ivPdfTop').addEventListener('click', () => makePdf($('ivPdfTop')));
+  $('ivPdfBottom').addEventListener('click', () => makePdf($('ivPdfBottom')));
   $('ivDraftAll').addEventListener('click', () => { const cur = iv(); if (cur) { prepEl = $('ivGuessState'); prepareAll(cur.id, prepEl, $('ivDraftAll')); } });
   $('livePrep').addEventListener('click', () => {
     const cur = iv(); if (!cur) { $('livePrepState').textContent = 'Add an interview in Questions and answers first.'; return; }

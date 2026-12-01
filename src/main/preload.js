@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('rm', {
     save: (iv) => ipcRenderer.invoke('iv:save', iv),
     remove: (id) => ipcRenderer.invoke('iv:delete', id),
     setActive: (id) => ipcRenderer.invoke('iv:active', id),
+    setLive: (id) => ipcRenderer.invoke('iv:live', id),
+    pdf: (ivId) => ipcRenderer.invoke('iv:pdf', ivId),
     addQuestions: (ivId, text) => ipcRenderer.invoke('iv:addQuestions', ivId, text),
     removeQuestion: (ivId, qId) => ipcRenderer.invoke('iv:removeQuestion', ivId, qId),
     guess: (ivId) => ipcRenderer.invoke('iv:guess', ivId),

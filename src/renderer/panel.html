@@ -124,6 +124,7 @@
           <button data-sub="questions">Questions and answers</button>
           <button data-sub="stories">My stories</button>
         </div>
+        <button id="ivLiveNow" class="ghost" title="Live answers use this interview's saved answers first">This call is happening now</button>
         <button id="ivEdit" class="ghost">Edit details</button>
       </div>
     </div>
@@ -158,12 +159,13 @@
       <div id="sub-questions" class="ivsub">
         <div class="hero art slim" data-art="questions" data-photo="questions"><div class="herotext"><h2>Know what they'll ask.</h2><p>Get likely questions, then write and keep your best answers.</p></div></div>
         <div class="card">
-          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button></div>
+          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost">Turn Q&amp;A into a PDF</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed."></textarea></label>
           <button id="ivAddQs" class="ghost">Add these questions</button>
         </div>
         <div id="ivQList"></div>
+        <div class="row" id="ivPdfRow"><button id="ivPdfBottom" class="ghost">Turn Q&amp;A into a PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
       </div>
 
       <div id="sub-stories" class="ivsub">

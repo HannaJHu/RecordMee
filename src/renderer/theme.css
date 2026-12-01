@@ -534,3 +534,7 @@ aside .version { padding-top: 2px; }
 /* Which AI writes sample answers */
 .writerrow { justify-content: flex-end; align-items: center; gap: 8px; margin: 0 0 10px; }
 select.writerpick { width: auto; max-width: 260px; }
+/* "This call is happening now" */
+.livedot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-right: 6px; vertical-align: middle; }
+#ivLiveNow.islive { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+#ivPdfRow { align-items: center; gap: 10px; margin-top: 4px; }

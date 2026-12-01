@@ -145,6 +145,26 @@ test('tech questions, resume roast and style learning prompts (fake AI that chec
   server.close();
 });
 
+test('live interview answers come first, and close answers reach the live AI', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-live-'));
+  const ivs = new Interviews(dir);
+  const a = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
+  const b = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id;
+  const [qa] = ivs.addQuestions(a, ['Why do you want to work here?'], 'mine');
+  const [qb] = ivs.addQuestions(b, ['Why do you want to work here?'], 'mine');
+  ivs.keepAnswer(a, qa.id, { cues: ['Mission'], full: 'ASP protects patients.' });
+  ivs.keepAnswer(b, qb.id, { cues: ['Rockets'], full: 'SpaceX builds rockets.' });
+  ivs.setLive(a); ivs.setActive(b); // browsing SpaceX does not change the live call
+  assert.equal(ivs.matchAnswer('So why do you want to work here?').answer.full, 'ASP protects patients.');
+  ivs.setLive(''); // no live interview: the open one is used
+  assert.equal(ivs.matchAnswer('So why do you want to work here?').answer.full, 'SpaceX builds rockets.');
+  ivs.setLive(a);
+  const close = ivs.closeAnswers('What drew you to our company and this work?');
+  assert.ok(close.length >= 1); assert.match(close[0].title, /PREPARED ANSWER/); assert.equal(close[0].text, 'ASP protects patients.');
+  const html = require('../src/main/qapdf').qaHtml(ivs.get(a), { recruiter: 'Recruiter screen' });
+  assert.match(html, /ASP questions and answers/); assert.match(html, /ASP protects patients\./); assert.doesNotMatch(html, /<h[12][^>]*>[^<]*:/);
+});
+
 test('sample answer edits are saved, and can be thrown away', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-iv-'));
   const store = new Interviews(dir);

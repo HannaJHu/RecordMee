@@ -138,18 +138,42 @@ class Interviews {
   deleteStory(stId) { this.data.stories = this.data.stories.filter((s) => s.id !== stId); return this.save(); }
 
   // For the live call: the kept answer whose question best matches what they just asked.
-  matchAnswer(heard, ivId = this.data.activeInterview) {
-    const iv = this.get(ivId); if (!iv || !heard) return null;
+  // The interview you marked "This call is happening now" (or, if none, the one you have open).
+  liveId() { return (this.data.liveInterview && this.get(this.data.liveInterview)) ? this.data.liveInterview : this.data.activeInterview; }
+  setLive(ivId) { this.data.liveInterview = ivId && this.get(ivId) ? ivId : ''; if (ivId) this.data.activeInterview = ivId; return this.save(); }
+
+  // How well a heard question matches each saved question with an answer. Live interview first, then the others.
+  scored(heard) {
     const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) || []);
-    const h = words(heard); let best = null; let bestScore = 0;
-    for (const q of iv.questions) {
-      if (!q.answer?.approved && !q.draft?.cues?.length) continue; // a kept answer, or one prepared before the call
-      const w = words(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
-      const score = both / Math.max(3, Math.min(w.size, h.size)) + (q.answer?.approved ? 0.01 : 0);
-      if (score > bestScore) { bestScore = score; best = q; }
+    const h = words(heard); const live = this.liveId(); const out = [];
+    for (const iv of this.data.interviews) {
+      for (const q of iv.questions) {
+        const kept = Boolean(q.answer?.approved);
+        if (!kept && !q.draft?.cues?.length) continue; // a kept answer, or one prepared before the call
+        const w = words(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
+        out.push({ question: q, ivId: iv.id, live: iv.id === live, kept, score: both / Math.max(3, Math.min(w.size, h.size)) + (kept ? 0.01 : 0) });
+      }
     }
-    if (bestScore < 0.6) return null;
-    return { question: best, score: bestScore, answer: best.answer?.approved ? best.answer : best.draft, prepared: !best.answer?.approved };
+    return out.sort((a, b) => (b.live - a.live) || (b.score - a.score));
+  }
+
+  // A saved answer close enough to use as is: 0.6 in the live interview, 0.75 (kept only) in your other interviews.
+  matchAnswer(heard) {
+    if (!heard) return null;
+    const all = this.scored(heard);
+    const best = all.filter((x) => x.live && x.score >= 0.6).sort((a, b) => b.score - a.score)[0]
+      || all.filter((x) => !x.live && x.kept && x.score >= 0.75).sort((a, b) => b.score - a.score)[0];
+    if (!best) return null;
+    const q = best.question;
+    return { question: q, score: best.score, answer: best.kept ? q.answer : q.draft, prepared: !best.kept };
+  }
+
+  // Your kept answers that are somewhat like the question, for the AI to reuse word for word where they fit.
+  closeAnswers(heard, n = 2) {
+    if (!heard) return [];
+    return this.scored(heard).filter((x) => x.kept && x.question.answer.full && x.score >= 0.3)
+      .sort((a, b) => (b.live - a.live) || (b.score - a.score)).slice(0, n)
+      .map((x) => ({ title: `ME'S PREPARED ANSWER to "${x.question.text}"`, text: x.question.answer.full }));
   }
 
   // Progress for one interview: questions with a kept answer and practice tries.
