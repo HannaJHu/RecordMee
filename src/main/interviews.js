@@ -46,6 +46,16 @@ const stem = (w) => w.replace(/(ings?|edly|ed|es|s)$/, (m) => (w.length - m.leng
 function keyWords(text) {
   return new Set((String(text).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []).filter((w) => !STOP.has(w)).map(stem));
 }
+// How much of the saved question's key words were heard. Needs at least 2 shared key words. A question with only one key word
+// ("Why ASP?") must also match most of its plain words ("why", "asp"), so "what does an intern at ASP do" doesn't count.
+const plainWords = (t) => new Set(String(t).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []);
+function matchScore(question, heard, h = keyWords(heard)) {
+  const w = keyWords(question); let both = 0; for (const x of w) if (h.has(x)) both++;
+  if (w.size >= 2) return both >= 2 ? both / w.size : 0;
+  if (!both) return 0;
+  const pw = plainWords(question); const ph = plainWords(heard); let p = 0; for (const x of pw) if (ph.has(x)) p++;
+  return pw.size && p / pw.size >= 0.75 ? 1 : 0;
+}
 const LIVE_MATCH = 0.45; const OTHER_MATCH = 0.6;
 
 class Interviews {
@@ -93,6 +103,37 @@ class Interviews {
   setActive(ivId) { this.data.activeInterview = ivId; return this.save(); }
 
   // Adds questions, skipping ones already there. source: 'mine' | 'ai' | 'followup' | 'heard'
+  // How a round went. 'next' moves the interview to the next stage (answers and notes carry over);
+  // 'rejected' and 'offer' close it out. Every round is kept in iv.rounds.
+  setOutcome(ivId, outcome, nextStage) {
+    const iv = this.get(ivId); if (!iv || !['next', 'rejected', 'offer'].includes(outcome)) return null;
+    iv.rounds = [...(iv.rounds || []), { stage: iv.stage, outcome, at: new Date().toISOString() }];
+    if (outcome === 'next' && STAGES[nextStage]) { iv.stage = nextStage; iv.status = 'active'; iv.when = ''; }
+    else iv.status = outcome;
+    this.save(); return iv;
+  }
+
+  // A prep guide pasted in (### Q: ... Points: a | b ... A: ...). Questions get the guide's answer as a sample to review;
+  // "### Ask:" lines become questions to ask them. Returns how many were added.
+  importGuide(ivId, text) {
+    const iv = this.get(ivId); if (!iv) return { questions: 0, ask: 0 };
+    const blocks = String(text).split(/\n(?=###\s)/);
+    let nq = 0; let na = 0;
+    for (const b of blocks) {
+      const ask = b.match(/^###\s*Ask:\s*(.+)/m);
+      if (ask) { const t = ask[1].trim(); const list = iv.askThem || (iv.askThem = []); if (!list.some((x) => x.text.toLowerCase() === t.toLowerCase())) { list.push({ id: id('a'), text: t }); na++; } continue; }
+      const q = b.match(/^###\s*Q:\s*(.+)/m); if (!q) continue;
+      const type = (b.match(/^Type:\s*(\w+)/m) || [])[1];
+      const [added] = this.addQuestions(ivId, [{ text: q[1].trim(), type: TARGET[type] ? type : undefined }], 'guide');
+      const target = added || iv.questions.find((x) => x.text.toLowerCase() === q[1].trim().toLowerCase());
+      const full = (b.match(/^A:\s*([\s\S]+?)\s*$/m) || [])[1] || '';
+      const cues = ((b.match(/^Points:\s*(.+)$/m) || [])[1] || '').split('|').map((x) => x.trim()).filter(Boolean);
+      if (target && (full || cues.length) && !target.answer?.approved) { target.draft = { cues, number: '', storyId: '', full: full.trim(), sources: [], unchecked: [], model: 'Prep guide', at: new Date().toISOString() }; }
+      if (added) nq++;
+    }
+    this.save(); return { questions: nq, ask: na };
+  }
+
   addQuestions(ivId, list, source) {
     const iv = this.get(ivId); if (!iv) return [];
     const have = new Set(iv.questions.map((q) => q.text.toLowerCase().trim()));
@@ -157,8 +198,12 @@ class Interviews {
 
   // For the live call: the kept answer whose question best matches what they just asked.
   // The interview you marked "This call is happening now" (or, if none, the one you have open).
-  liveId() { return (this.data.liveInterview && this.get(this.data.liveInterview)) ? this.data.liveInterview : this.data.activeInterview; }
-  setLive(ivId) { this.data.liveInterview = ivId && this.get(ivId) ? ivId : ''; if (ivId) this.data.activeInterview = ivId; return this.save(); }
+  // 'none' means you picked "No interview": no interview's answers come first (all kept answers still count).
+  liveId() {
+    if (this.data.liveInterview === 'none') return '';
+    return (this.data.liveInterview && this.get(this.data.liveInterview)) ? this.data.liveInterview : this.data.activeInterview;
+  }
+  setLive(ivId) { this.data.liveInterview = ivId && this.get(ivId) ? ivId : 'none'; if (ivId && this.get(ivId)) this.data.activeInterview = ivId; return this.save(); }
 
   // How well a heard question matches each saved question with an answer. Live interview first, then the others.
   scored(heard) {
@@ -168,7 +213,8 @@ class Interviews {
         const kept = Boolean(q.answer?.approved);
         if (!kept && !q.draft?.cues?.length) continue; // a kept answer, or one prepared before the call
         const w = keyWords(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
-        out.push({ question: q, ivId: iv.id, live: iv.id === live, kept, score: both / Math.max(2, Math.min(w.size, h.size)) + (kept ? 0.01 : 0) });
+        out.push({ question: q, ivId: iv.id, live: iv.id === live, kept, score: matchScore(q.text, heard, h) + (kept ? 0.01 : 0),
+          loose: both / Math.max(2, Math.min(w.size, h.size)) }); // loose: only for hints to the AI, never shown as is
       }
     }
     return out.sort((a, b) => (b.live - a.live) || (b.score - a.score));
@@ -188,7 +234,7 @@ class Interviews {
   // Your kept answers that are somewhat like the question, for the AI to reuse word for word where they fit.
   closeAnswers(heard, n = 2) {
     if (!heard) return [];
-    return this.scored(heard).filter((x) => x.kept && x.question.answer.full && x.score >= 0.3)
+    return this.scored(heard).filter((x) => x.kept && x.question.answer.full && x.loose >= 0.3)
       .sort((a, b) => (b.live - a.live) || (b.score - a.score)).slice(0, n)
       .map((x) => ({ title: `ME'S PREPARED ANSWER to "${x.question.text}"`, text: x.question.answer.full }));
   }
@@ -217,4 +263,4 @@ function addBestLine(have = [], line, q = '') {
   return [...have, { q: String(q).slice(0, 160), line: t, at: new Date().toISOString() }].slice(-20);
 }
 
-module.exports = { keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };
+module.exports = { matchScore, keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };

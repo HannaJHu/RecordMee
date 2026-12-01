@@ -43,6 +43,8 @@ const meText = (settings, notes = [], stories = []) => [
   (settings.voiceSamples || []).length ? `ME'S RECORDED SAMPLE ANSWERS (how ME really talks):\n${settings.voiceSamples.map((s) => `Q: ${s.q}\nME: ${s.a}`).join('\n\n')}` : '',
   (settings.styleNotes || []).length ? `HOW ME LIKES TO SAY THINGS (learned from practice):\n${settings.styleNotes.map((n) => `- ${n.text}`).join('\n')}` : '',
   (settings.bestLines || []).length ? `ME'S BEST LINES FROM PRACTICE (copy this phrasing and rhythm):\n${settings.bestLines.slice(-15).map((b) => `- ${b.line}`).join('\n')}` : '',
+  (settings.interviewLessons?.worked || []).length ? `WHAT WORKED IN ME'S INTERVIEWS THAT MOVED ON (do more of this):\n${settings.interviewLessons.worked.map((x) => `- ${x}`).join('\n')}` : '',
+  (settings.interviewLessons?.avoid || []).length ? `WHAT TO AVOID, FROM INTERVIEWS THAT DID NOT MOVE ON:\n${settings.interviewLessons.avoid.map((x) => `- ${x}`).join('\n')}` : '',
   settings.resumeText?.trim() ? `ME'S RESUME:\n${settings.resumeText.trim().slice(0, 6000)}` : '',
   settings.background?.trim() ? `ME'S EXTRA NOTES AND FILES (project files, design docs, board summaries):\n${settings.background.trim().slice(0, 12000)}` : '',
   stories.length ? `ME'S STORY BANK:\n${stories.map((s) => `[${s.id}] ${s.title}: S ${s.situation} | T ${s.task} | A ${s.action} | R ${s.result} | number ${s.number || '-'}`).join('\n')}` : '',
@@ -65,6 +67,22 @@ Mix in the company's known style and values, and the skills in the job posting.
 These are common questions, not leaked ones.
 Return JSON: {"questions":[{"text":"...","type":"intro|behavioral|project|technical|motivation|logistics|weakness|general"}]}` });
   return { questions: (r.json.questions || []).filter((q) => q && q.text), model: r.model };
+}
+
+// Questions ME should ask the interviewers: specific to the company, role and stage, never answerable by the website.
+async function askThemQuestions({ keys, models, geminiKind, settings, interview, avoid = [] }) {
+  const r = await ask({ keys, models, geminiKind, system: SYSTEM, user: `${meText(settings)}
+
+INTERVIEW:
+${aboutInterview(interview)}
+
+Write 8 thoughtful questions ME can ask the interviewers at the end of this ${STAGES[interview.stage] || interview.stage}.
+Make them specific to this company, team and role, curious and warm, the kind a strong engineering intern asks
+(the actual project, how success is measured, tools and test setups, design reviews, mentorship, what great interns did).
+Never ask something the company website already answers, or about pay. Short, natural, in ME's voice.
+Do not repeat: ${avoid.join(' | ') || '(none)'}
+Return JSON: {"questions":["..."]}` });
+  return { questions: (r.json.questions || []).map(String).filter(Boolean).slice(0, 10), model: r.model };
 }
 
 const TOPIC_NAMES = {
@@ -203,4 +221,4 @@ Return JSON: {"cues":["..."],"number":""}` });
   return { cues: (r.json.cues || []).map((c) => String(c).trim()).filter(Boolean).slice(0, 6), number: String(r.json.number || ''), model: r.model };
 }
 
-module.exports = { keyPoints, talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };
+module.exports = { askThemQuestions, keyPoints, talkingPoints, techQuestions, roastQuestions, TOPIC_NAMES, guessQuestions, draftStories, draftAnswer, grade, parseJson, SKILL };

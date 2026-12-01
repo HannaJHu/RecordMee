@@ -43,6 +43,7 @@
     <span class="meter callctl gone"><i>You</i><b id="lvMe"></b></span>
     <span class="meter callctl gone"><i>Them</i><b id="lvThem"></b></span>
     <span id="spend" class="muted small callctl"></span>
+    <button id="expandBtn" class="ghost callctl" title="A fuller answer to their last question, from all your data (Ctrl+Shift+E)">Expand my answer</button>
     <button id="askBtn" class="ghost callctl">Answer now</button>
     <button id="callBtn" class="primary callctl">Start call</button>
   </div>
@@ -98,7 +99,7 @@
   <section id="tab-interviews" class="tab">
     <div class="card">
       <div class="row ivlisthead"><input id="ivSearch" type="search" placeholder="Search by company, role or notes"><button id="ivNewFromList" class="primary">+ New interview</button></div>
-      <p class="muted small">Each interview keeps its own questions, answers and notes. Set a date to add it to your calendar.</p>
+      <p class="muted small">Each interview keeps its own questions, answers and notes. Set a date to add it to your calendar. <span id="ivTally"></span></p>
       <div id="ivCards"></div>
     </div>
   </section>
@@ -133,6 +134,15 @@
         </div>
         <button id="ivLiveNow" class="ghost" title="Live answers use this interview's saved answers first">This call is happening now</button>
         <button id="ivEdit" class="ghost">Edit details</button>
+        <div class="ivround" id="ivRound">
+          <span id="ivRoundState" class="muted small"></span>
+          <span class="grow"></span>
+          <span class="muted small">How did this round go?</span>
+          <button class="ghost small" data-outcome="next">Got the next round</button>
+          <button class="ghost small" data-outcome="rejected">Didn't get it</button>
+          <button class="ghost small" data-outcome="offer">Got an offer</button>
+          <span id="ivNextPick" hidden><select id="ivNextStage"></select><button id="ivNextGo" class="primary small">Start preparing</button><button id="ivNextCancel" class="ghost small">Cancel</button></span>
+        </div>
       </div>
     </div>
     </div>
@@ -168,8 +178,14 @@
         <div class="card">
           <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost">Turn Q&amp;A into a PDF</button><button id="ivTechJD" class="ghost" title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
-          <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed."></textarea></label>
+          <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed.&#10;Or paste a whole prep guide (### Q: blocks) to bring in its answers too."></textarea></label>
           <button id="ivAddQs" class="ghost">Add these questions</button>
+        </div>
+        <div class="card" id="ivAskCard">
+          <h2>Questions I'll ask them</h2>
+          <div id="ivAskList" class="asklist"></div>
+          <div class="row"><input id="ivAskNew" placeholder="Add a question to ask, then press Enter"><button id="ivAskSuggest" class="ghost">Suggest questions</button><span id="ivAskState" class="muted small"></span></div>
+          <p class="muted small">These show on the Live call page during your call, so you have them ready at the end.</p>
         </div>
         <div id="ivQList"></div>
         <div class="row" id="ivPdfRow"><button id="ivPdfBottom" class="ghost">Turn Q&amp;A into a PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
@@ -255,9 +271,14 @@
       <label class="inline">Claude chats to search<select id="activePack"><option value="">All my chats</option></select></label>
       <p id="packNote" class="muted small"></p>
     </div>
+    <div class="card" id="liveNotesCard" hidden>
+      <h2>My notes for this call</h2>
+      <div id="liveNotes" class="livenotes"></div>
+    </div>
     <div class="card handsfree">
       <h2>Hands-free</h2>
       <label class="check"><input type="checkbox" id="liveAuto"> Answer by itself when they ask a question</label>
+      <label class="check"><input type="checkbox" id="avoidRepeats"> Don't repeat what I already said in this call (new examples, unless they ask me to go deeper)</label>
       <label class="check"><input type="checkbox" id="liveHideHead"> Hide the headline (jump right into the answer)</label>
       <label class="check"><input type="checkbox" id="liveExpand"> Show my next point when I pause</label>
       <label class="check"><input type="checkbox" id="liveEcho"> I'm on laptop speakers (ignore their voice in my mic)</label>
@@ -417,6 +438,7 @@
         <label class="check"><input type="checkbox" id="alwaysAnswer"> Answer by itself when they ask a question</label>
         <label class="check"><input type="checkbox" id="coachLive"> Live coach nudges (at most 1 every 2 minutes)</label>
         <label class="check"><input type="checkbox" id="coachReport"> After-call report</label>
+        <label class="check"><input type="checkbox" id="learnFromCalls"> Learn from my calls (your strongest lines go to My voice, questions asked go to the interview)</label>
         <label>How to spend on live answers</label>
         <div class="seg" id="aiPlan"><button data-plan="cheapest">Save money</button><button data-plan="balanced">Balanced</button><button data-plan="best">Best answers</button></div>
         <p id="aiPlanNote" class="muted small">Pick one and the app chooses the AIs for you. If one runs out of credit, the backup AI answers instead.</p>
@@ -441,6 +463,7 @@
         <label class="check"><input type="checkbox" id="triggerRightCtrl"> Tap Right Ctrl by itself</label>
         <label>Mouse button<select id="triggerMouseButton"><option value="0">Off</option><option value="4">Mouse 4 (back side button)</option><option value="5">Mouse 5 (forward side button)</option><option value="3">Middle click</option></select></label>
         <label>Extra key (optional)<input id="triggerAccelerator" placeholder="Click, then press a key"></label>
+        <label>Expand my answer key<input id="expandAccelerator" placeholder="Click, then press a key"></label>
         <label>Hide overlay key<input id="panicAccelerator" placeholder="Click, then press keys"></label>
         <label class="check"><input type="checkbox" id="showButton"> Show the silent AI button on screen</label>
         <label class="check"><input type="checkbox" id="hideFromShare"> Hide the captions when I share my screen</label>
@@ -479,16 +502,23 @@
   </section>
 
   <section id="tab-report" class="tab">
-    <div class="callsgrid">
-      <div class="card calllist">
-        <input id="callSearch" type="search" placeholder="Search your calls">
-        <select id="callPick" hidden></select>
-        <div id="callCards"></div>
-      </div>
+    <div class="card" id="callListView">
+      <div class="row calllisthead"><input id="callSearch" type="search" placeholder="Search your calls"><span id="callTally" class="muted small"></span></div>
+      <select id="callPick" hidden></select>
+      <div id="callCards" class="callcards"></div>
+    </div>
+    <div id="callDetailView" hidden>
+      <div class="row"><button id="callBack" class="ghost small">← All call reports</button></div>
       <div class="card calldetail">
-        <div class="row callhead"><h2 id="callTitle">Call report</h2><button id="callRename" class="ghost small">Rename</button></div>
+        <div class="row callhead"><h2 id="callTitle">Call report</h2>
+          <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" class="ghost small">Make into PDF</button><button id="callAnalyzeBtn" class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Smart analyze</button></div>
         <div class="row" id="callRenameRow" hidden><input id="callRenameInput" placeholder="Name this call"><button id="callRenameSave" class="primary small">Save</button><button id="callRenameCancel" class="ghost small">Cancel</button></div>
         <div id="callMeta" class="muted small"></div>
+        <div class="outcomerow" id="callOutcome"><span class="muted small">How did it go?</span>
+          <div class="seg"><button data-co="next">Moved on</button><button data-co="rejected">Didn't move on</button><button data-co="offer">Got the job</button></div>
+          <span id="callNextPick" hidden>Next round<select id="callNextStage"></select><button id="callNextGo" class="primary small">Save</button></span>
+          <span id="callOutcomeNote" class="muted small"></span></div>
+        <div id="callAnalysis" class="callanalysis" hidden></div>
         <div id="report" class="report muted">Your report shows here when a call ends.</div>
         <details id="callTranscriptBox" hidden><summary>Full transcript</summary>
           <div class="row"><button id="callWho" class="ghost small">Guess who said what (free AI)</button><span id="callWhoState" class="muted small"></span></div>

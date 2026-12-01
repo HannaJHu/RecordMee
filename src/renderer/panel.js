@@ -163,7 +163,8 @@ function showTab(name) {
   if (pg.sub && window.IV) window.IV.sub(pg.sub);
   if (name === 'interviews' && window.IV) window.IV.reload();
   if (name === 'home') refreshHome();
-  if (name === 'report' && !reportLoading) showCalls(callId);
+  if (name === 'report' && !reportLoading) { showCalls(callId, false); showTally(); }
+  if (name === 'interviews') showTally();
   if (name === 'settings' && !window.codexChecked) { window.codexChecked = true; api.codexStatus().then((r) => showCodex(r)).catch(() => {}); }
 }
 
@@ -179,7 +180,7 @@ function warn(msg, go = '') {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings ----------
-const CHECKS = ['skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex'];
+const CHECKS = ['learnFromCalls', 'avoidRepeats', 'skipSilence', 'alwaysAnswer', 'coachLive', 'coachReport', 'triggerRightCtrl', 'showButton', 'hideFromShare', 'useCodex'];
 const SELECTS = ['mode', 'fastModel', 'smartModel', 'backupModel', 'geminiKind', 'sttEngine'];
 const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, opacity: Number, buttonSize: Number, buttonFade: Number,
   scrollMode: (v) => v, wpm: Number, resumeAfter: Number, glide: Number };
@@ -189,7 +190,7 @@ function fill(s) {
   CHECKS.forEach((k) => { $(k).checked = Boolean(s[k]); });
   SELECTS.forEach((k) => { $(k).value = s[k]; });
   $('triggerMouseButton').value = String(s.triggerMouseButton || 0);
-  $('triggerAccelerator').value = s.triggerAccelerator || '';
+  $('triggerAccelerator').value = s.triggerAccelerator || ''; $('expandAccelerator').value = s.expandAccelerator || '';
   $('panicAccelerator').value = s.panicAccelerator || '';
   $('dailyCapUSD').value = s.dailyCapUSD;
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
@@ -288,7 +289,7 @@ $('saveFillers').addEventListener('click', () => save({ fillerWords: $('fillerWo
 
 // Key recorder: click the box, press a key. Turns it into an Electron accelerator. Backspace clears it.
 const NAMES = { ' ': 'Space', ScrollLock: 'Scrolllock', NumLock: 'Numlock', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc' };
-for (const id of ['triggerAccelerator', 'panicAccelerator']) {
+for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator']) {
   $(id).addEventListener('keydown', (e) => {
     e.preventDefault();
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
@@ -370,12 +371,14 @@ $('consentGo').addEventListener('click', async () => {
   $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
 });
 $('askBtn').addEventListener('click', () => api.trigger());
+$('expandBtn').addEventListener('click', () => api.expand());
+$('expandBtn').disabled = true;
 $('askBtn').textContent = 'Show answer now'; $('askBtn').disabled = true; $('askBtn').title = 'Start a call first';
 
 async function stopCall() { Capture.stop(); setLive(false); await api.stopCall(); }
 function setLive(on) {
   inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call'; $('homeStart').textContent = on ? 'End call' : 'Start call';
-  $('askBtn').disabled = !on; $('askBtn').title = on ? '' : 'Start a call first';
+  $('askBtn').disabled = !on; $('askBtn').title = on ? '' : 'Start a call first'; $('expandBtn').disabled = !on;
   $('callState').textContent = on ? 'Live' : 'Not in a call'; $('callState').classList.toggle('live', on);
   document.body.classList.toggle('incall', on); // during a call, Show answer now and End call stay on every page
 }
@@ -457,30 +460,34 @@ api.onStatus((st) => {
 var reportLoading = false; // var: showTab may run before this line
 let CALLS = []; let callId = '';
 const callWhen = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-async function showCalls(pick) {
+// Call reports: a list of cards; click one to open it, "All call reports" goes back.
+function callView(detail) { $('callListView').hidden = detail; $('callDetailView').hidden = !detail; }
+async function showCalls(pick, open = false) {
   CALLS = await api.callsList();
   if (pick && CALLS.some((c) => c.id === pick)) callId = pick;
-  if (!CALLS.some((c) => c.id === callId)) callId = CALLS[0]?.id || '';
+  if (!CALLS.some((c) => c.id === callId)) callId = '';
   renderCallCards();
-  if (callId) showCall(callId); else { $('callTitle').textContent = 'Call report'; $('report').textContent = 'Your report shows here when a call ends.'; $('callMeta').textContent = ''; $('callTranscriptBox').hidden = true; $('callRename').hidden = true; }
+  if (open && callId) { callView(true); showCall(callId); } else callView(false);
 }
 // One small card per call, newest first. Search looks at the name, the summary and the date.
 function renderCallCards() {
   const term = $('callSearch').value.trim().toLowerCase();
   const list = CALLS.filter((c) => !term || `${c.title} ${c.summary} ${callWhen(c.startedAt)}`.toLowerCase().includes(term));
   $('callCards').innerHTML = list.length ? list.map((c, i) => `<button class="callcard ${c.id === callId ? 'on' : ''}" data-call="${esc(c.id)}">
-      <b>${esc(c.title)}</b><span class="muted small">${esc(callWhen(c.startedAt))}${CALLS[0].id === c.id ? ' · latest' : ''} · ${c.words.toLocaleString()} words</span>
+      <b>${esc(c.title)}</b><span class="muted small">${esc(callWhen(c.startedAt))}${CALLS[0].id === c.id ? ' · latest' : ''}${c.broken ? '' : ` · ${c.words.toLocaleString()} words`}${c.outcome ? ` · ${{ next: 'Moved on', rejected: "Didn't move on", offer: 'Got the job 🎉' }[c.outcome]}` : ''}</span>
       ${c.summary ? `<span class="small sum">${esc(c.summary)}</span>` : ''}</button>`).join('')
     : `<p class="muted small">${CALLS.length ? 'No calls match that search.' : 'No calls yet. Your calls show here after they end.'}</p>`;
   $('callCards').querySelectorAll('[data-call]').forEach((b) => {
-    b.addEventListener('click', () => { callId = b.dataset.call; renderCallCards(); showCall(callId); });
-    b.addEventListener('dblclick', () => { callId = b.dataset.call; showCall(callId).then(startRename); });
+    b.addEventListener('click', () => { callId = b.dataset.call; callView(true); showCall(callId); });
   });
 }
 let CALL = null;
 async function showCall(id) {
-  const c = await api.callGet(id); if (!c) return; CALL = c;
-  $('callTitle').textContent = c.title; $('callRename').hidden = false; $('callRenameRow').hidden = true;
+  const c = await api.callGet(id);
+  if (!c) { CALL = null; $('callTitle').textContent = 'Damaged call file'; $('report').textContent = 'This call file could not be read. Your other calls are fine.'; $('callMeta').textContent = ''; ['callRename', 'callPdfBtn', 'callAnalyzeBtn', 'callTranscriptBox', 'callAnalysis'].forEach((x) => { $(x).hidden = true; }); return; }
+  CALL = c;
+  $('callTitle').textContent = c.title; ['callRename', 'callPdfBtn', 'callAnalyzeBtn'].forEach((x) => { $(x).hidden = false; }); $('callRenameRow').hidden = true;
+  renderAnalysis(c.analysis); renderOutcome(c);
   $('report').classList.toggle('muted', !c.report);
   $('report').innerHTML = c.report ? window.mdLite(c.report) : '<p>No report for this call. Turn on "After-call report" in Settings to get one next time.</p>';
   $('callMeta').textContent = `${callWhen(c.startedAt)} · ${String(c.transcript).split(/\s+/).filter(Boolean).length.toLocaleString()} words`;
@@ -511,13 +518,66 @@ async function saveRename() {
   if (!r.ok) { warn(r.error); return; } $('callRenameRow').hidden = true; showCalls(CALL.id);
 }
 $('callRename').addEventListener('click', startRename);
+$('callBack').addEventListener('click', () => { callView(false); renderCallCards(); });
+$('callPdfBtn').addEventListener('click', async () => {
+  if (!CALL) return; const b = $('callPdfBtn'); b.disabled = true; b.textContent = 'Making it...';
+  const r = await api.callPdf(CALL.id); b.disabled = false; b.textContent = 'Make into PDF'; if (!r.ok) warn(r.error);
+});
+// What the app learned from this call (Smart analyze runs by itself after each call, or with the button).
+function renderAnalysis(a) {
+  $('callAnalysis').hidden = !a;
+  if (!a) return;
+  $('callAnalysis').innerHTML = `<b>What the app learned from this call</b>
+    <p class="small">${a.learned.lines} strong lines and ${a.learned.notes} style notes went to My voice${a.learned.samples ? `, plus ${a.learned.samples} of your real answers as voice samples` : ''}. ${a.addedQuestions ? `${a.addedQuestions} questions (the ones they asked, plus likely next ones) were added to your interview, with what you said as a sample.` : ''}</p>
+    ${(a.improve || []).length ? `<b>What to work on</b><ul>${a.improve.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
+}
+// How did it go? One tap. It moves the interview along and teaches the AI what works for you.
+const OUTCOME_NOTE = { next: 'Nice! The interview moved to its next round, and the app learned what worked.', rejected: "Sorry. The app will learn from this so it doesn't happen again.", offer: 'Congratulations! 🎉' };
+function renderOutcome(c) {
+  $('callOutcome').hidden = !c || c.mode !== 'interview-practice';
+  document.querySelectorAll('#callOutcome [data-co]').forEach((b) => b.classList.toggle('on', Boolean(c) && b.dataset.co === c.outcome));
+  $('callOutcomeNote').textContent = c && c.outcome ? (c.analysis ? OUTCOME_NOTE[c.outcome] : `${OUTCOME_NOTE[c.outcome]} Click Smart analyze so the app can learn from it.`.replace('and the app learned what worked. ', '')) : '';
+}
+async function setCallOutcome(next, stage) {
+  const r = await api.callOutcome(CALL.id, next, stage); if (!r.ok) { warn(r.error); return; }
+  $('callNextPick').hidden = true; CALL.outcome = next; renderOutcome(CALL); window.IV && window.IV.reload(); showTally();
+}
+document.querySelectorAll('#callOutcome [data-co]').forEach((b) => b.addEventListener('click', async () => {
+  if (!CALL) return; const next = CALL.outcome === b.dataset.co ? '' : b.dataset.co; // tap again to undo
+  if (next !== 'next') { setCallOutcome(next); return; }
+  // Moved on: pick the next round (the final round is first, since it's the most common next step after a screen)
+  const st = await api.iv.state(); const iv = st.interviews.find((x) => x.id === CALL.ivId);
+  if (!iv) { setCallOutcome('next'); return; }
+  const keys = Object.keys(st.stages); const order = ['final', ...keys.filter((k) => k !== 'final' && k !== iv.stage)];
+  $('callNextStage').innerHTML = order.map((k) => `<option value="${k}">${esc(st.stages[k])}</option>`).join('');
+  $('callNextPick').hidden = false;
+}));
+$('callNextGo').addEventListener('click', () => setCallOutcome('next', $('callNextStage').value));
+async function showTally() {
+  const t = await api.callTally(); const n = t.next + t.rejected + t.offer;
+  const text = n ? `So far ${t.next + t.offer} moved on, ${t.rejected} didn't${t.offer ? `, ${t.offer} offer${t.offer === 1 ? '' : 's'} 🎉` : ''}.` : '';
+  $('callTally').textContent = text; $('ivTally').textContent = text;
+}
+showTally();
+$('callAnalyzeBtn').addEventListener('click', async () => {
+  if (!CALL) return; const b = $('callAnalyzeBtn'); b.disabled = true; b.textContent = 'Analyzing...';
+  const r = await api.callAnalyze(CALL.id); b.disabled = false; b.textContent = 'Smart analyze';
+  if (!r.ok) { warn(r.error); return; } renderAnalysis(r); CALL.analysis = r; renderOutcome(CALL); window.IV && window.IV.reload();
+});
+api.onCallAnalyzed((d) => { if (CALL && d.file && d.file.endsWith(CALL.id)) renderAnalysis(d); window.IV && window.IV.reload(); });
 $('callRenameSave').addEventListener('click', saveRename);
 $('callRenameCancel').addEventListener('click', () => { $('callRenameRow').hidden = true; });
 $('callRenameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveRename(); if (e.key === 'Escape') $('callRenameRow').hidden = true; });
 $('callSearch').addEventListener('input', renderCallCards);
 api.onReport((r) => {
-  if (r.loading) { reportLoading = true; showTab('report'); $('report').textContent = 'Writing your report...'; return; }
-  reportLoading = false; showTab('report'); showCalls(r.file ? r.file.split(/[\\/]/).pop() : '');
+  if (r.loading) {
+    // A brand-new call: don't show the last call's name, buttons or transcript while its report is written.
+    reportLoading = true; showTab('report'); CALL = null; callView(true);
+    $('callTitle').textContent = 'New call'; $('callMeta').textContent = ''; $('report').textContent = 'Writing your report...';
+    ['callRename', 'callRenameRow', 'callPdfBtn', 'callAnalyzeBtn', 'callTranscriptBox', 'callAnalysis'].forEach((x) => { $(x).hidden = true; });
+    return;
+  }
+  reportLoading = false; showTab('report'); showCalls(r.file ? r.file.split(/[\\/]/).pop() : '', true);
 });
 
 api.onSettings((s) => { fill(s); refreshHome(); });

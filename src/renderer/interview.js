@@ -5,7 +5,7 @@
   const api = window.rm;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const TYPE_NAMES = { intro: 'Tell me about yourself', behavioral: 'Behavioral (STAR)', project: 'Project deep dive', technical: 'Technical', motivation: 'Why this company', logistics: 'Logistics', weakness: 'Weakness or failure', general: 'General' };
-  const SRC = { mine: 'Added by you', ai: 'Suggested by AI', followup: 'Follow-up', heard: 'Asked in a real call', tech: 'Tech question', roast: 'Resume roast' };
+  const SRC = { guide: 'From your prep guide', mine: 'Added by you', ai: 'Suggested by AI', followup: 'Follow-up', heard: 'Asked in a real call', tech: 'Tech question', roast: 'Resume roast' };
   const TOPIC = { resume: 'My projects', ee: 'EE fundamentals', embedded: 'Embedded and firmware', job: 'For my interview' };
   const DRILL_NAMES = { tech: 'Tech questions', roast: 'Resume roast' };
 
@@ -51,6 +51,7 @@
       $('ivLiveNow').textContent = live ? '● Live now (click to stop)' : 'This call is happening now';
       $('ivLiveNow').classList.toggle('islive', live);
       $('ivPdfRow').hidden = !cur.questions.length || editing;
+      renderRound(cur); renderAsk(cur);
       if (document.activeElement !== $('ivNotes') && $('ivNotes').dataset.iv !== cur.id) { $('ivNotes').value = cur.notes || ''; $('ivNotes').dataset.iv = cur.id; }
       if (document.activeElement !== $('ivRules') && $('ivRules').dataset.iv !== cur.id) { $('ivRules').value = cur.rules || ''; $('ivRules').dataset.iv = cur.id; }
     } else $('ivQList').innerHTML = '';
@@ -351,6 +352,48 @@
   }
   let prepEl = null;
   api.onPrep((p) => { if (!prepEl) return; if (p.error) warn(p.error); else if (!p.finished) prepEl.textContent = `Writing sample answer ${p.done + 1} of ${p.total}...`; });
+  // ---------- rounds: how did it go? ----------
+  const STATUS = { next: 'moved on', rejected: "didn't get it", offer: 'got an offer' };
+  function renderRound(cur) {
+    const rounds = cur.rounds || [];
+    const done = cur.status === 'rejected' || cur.status === 'offer';
+    $('ivRoundState').textContent = [`Round ${rounds.filter((r) => r.outcome === 'next').length + 1}: ${ST.stages[cur.stage] || cur.stage}`,
+      ...rounds.map((r) => `${ST.stages[r.stage] || r.stage} ${STATUS[r.outcome]}`).reverse().slice(0, 2),
+      cur.status === 'offer' ? '🎉 Offer' : cur.status === 'rejected' ? 'Closed' : ''].filter(Boolean).join(' · ');
+    $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => { b.hidden = done; });
+  }
+  $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => b.addEventListener('click', async () => {
+    const cur = iv(); if (!cur) return;
+    if (b.dataset.outcome !== 'next') { render(await api.iv.outcome(cur.id, b.dataset.outcome)); return; }
+    const keys = Object.keys(ST.stages); const next = keys[Math.min(keys.indexOf(cur.stage) + 1, keys.length - 1)];
+    $('ivNextStage').innerHTML = keys.map((k) => `<option value="${k}" ${k === next ? 'selected' : ''}>${esc(ST.stages[k])}</option>`).join('');
+    $('ivNextPick').hidden = false;
+  }));
+  $('ivNextCancel').addEventListener('click', () => { $('ivNextPick').hidden = true; });
+  // Next round: same interview, answers and notes carry over, then likely questions for the new round.
+  $('ivNextGo').addEventListener('click', async () => {
+    const cur = iv(); if (!cur) return; $('ivNextPick').hidden = true;
+    render(await api.iv.outcome(cur.id, 'next', $('ivNextStage').value)); go('questions'); $('ivGuess').click();
+  });
+  // ---------- questions I'll ask them ----------
+  function renderAsk(cur) {
+    const list = cur.askThem || [];
+    $('ivAskList').innerHTML = list.length ? list.map((a) => `<div class="askrow"><span>${esc(a.text)}</span><button class="ghost small" data-askdel="${a.id}" title="Remove">×</button></div>`).join('') : '<p class="muted small">None yet. Add your own, or click Suggest questions.</p>';
+    $('ivAskList').querySelectorAll('[data-askdel]').forEach((b) => b.addEventListener('click', async () => {
+      const c = iv(); render(await api.iv.save({ id: c.id, askThem: (c.askThem || []).filter((x) => x.id !== b.dataset.askdel) }));
+    }));
+  }
+  $('ivAskNew').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return; const t = $('ivAskNew').value.trim(); const c = iv(); if (!t || !c) return;
+    $('ivAskNew').value = ''; render(await api.iv.save({ id: c.id, askThem: [...(c.askThem || []), { id: `a${Date.now().toString(36)}`, text: t }] }));
+  });
+  $('ivAskSuggest').addEventListener('click', async () => {
+    const c = iv(); if (!c) return; $('ivAskSuggest').disabled = true; $('ivAskState').textContent = 'Thinking of good questions...';
+    const r = await api.iv.askThem(c.id); $('ivAskSuggest').disabled = false;
+    $('ivAskState').textContent = r.ok ? `Added by ${r.model}. Remove any you don't like.` : '';
+    if (!r.ok) { warn(r.error); return; } render(r.state);
+  });
+
   // "This call is happening now": live answers look in this interview's saved answers first.
   $('ivLiveNow').addEventListener('click', async () => {
     const cur = iv(); if (!cur) return;
@@ -402,7 +445,8 @@
   $('ivPracticeAll').addEventListener('click', () => { const cur = iv(); if (cur) practice(cur.id); });
   $('ivAddQs').addEventListener('click', async () => {
     const t = $('ivPaste').value.trim(); if (!t || !iv()) return;
-    render(await api.iv.addQuestions(iv().id, t)); $('ivPaste').value = '';
+    const st = await api.iv.addQuestions(iv().id, t); render(st); $('ivPaste').value = '';
+    if (st.imported) warn(`Brought in ${st.imported.questions} questions with sample answers and ${st.imported.ask} questions to ask them. Keep the answers you like.`);
   });
 
   // ---------- tech questions and resume roast ----------
@@ -410,7 +454,7 @@
     const set = (ST.drills || {})[kind]; const box = $(`${kind}List`);
     $(`${kind}Practice`).disabled = !(set && set.questions.length);
     if (kind === 'tech') {
-      if (!ST.interviews.some((x) => x.id === techIv)) techIv = ST.liveInterview || ST.activeInterview || '';
+      if (!ST.interviews.some((x) => x.id === techIv)) techIv = [ST.liveInterview, ST.activeInterview, ST.interviews[0]?.id].find((id) => ST.interviews.some((x) => x.id === id)) || '';
       $('techIv').innerHTML = ST.interviews.length ? ST.interviews.map((x) => `<option value="${x.id}" ${x.id === techIv ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</option>`).join('') : '<option value="">No interviews yet</option>';
     }
     if (!set || !set.questions.length) { box.innerHTML = `<div class="card muted">No questions yet. Click "${kind === 'tech' ? 'Get tech questions' : 'Roast my resume'}".</div>`; return; }
@@ -467,7 +511,7 @@
       const p = ST.progress[x.id] || {};
       return `<div class="ivcard"><div class="grow">
           <div class="t">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}<b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''}</div>
-          <div class="muted small">${esc(whenText(x.when))} · ${esc(ST.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
+          <div class="muted small">${esc(whenText(x.when))} · ${(x.rounds || []).some((r) => r.outcome === 'next') ? `Round ${(x.rounds || []).filter((r) => r.outcome === 'next').length + 1}, ` : ''}${esc(ST.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready${x.status === 'offer' ? ' · 🎉 Offer' : x.status === 'rejected' ? ' · Closed' : ''}</div>
           <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
             <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to Google Calendar</button></div></div>
         <div class="ivcardbtns"><button class="primary" data-join="${x.id}">Join call</button><button class="ghost" data-openq="${x.id}">Open</button><button class="ghost" data-openp="${x.id}">Practice</button><button class="ghost" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Turn into PDF</button></div></div>`;
@@ -498,6 +542,12 @@
     $('liveIv').innerHTML = `<option value="">No interview (use all my saved answers)</option>${ST.interviews.map((x) => `<option value="${x.id}" ${x.id === live ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</option>`).join('')}`;
     const p = live && ST.progress[live];
     $('liveIvState').textContent = p ? `${p.kept} of ${p.questions} answers ready` : '';
+    // Your notes, rules and questions to ask, right where you are during the call.
+    const L = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
+    const parts = L ? [L.notes && `<h3>Notes</h3><p>${esc(L.notes).replace(/\n/g, '<br>')}</p>`, L.rules && `<h3>Rules for my answers</h3><p>${esc(L.rules).replace(/\n/g, '<br>')}</p>`,
+      (L.askThem || []).length && `<h3>Questions to ask them</h3><ol>${L.askThem.map((a) => `<li>${esc(a.text)}</li>`).join('')}</ol>`].filter(Boolean) : [];
+    $('liveNotesCard').hidden = !parts.length;
+    $('liveNotes').innerHTML = parts.length ? `<p class="muted small">From ${esc(L.company)}</p>${parts.join('')}` : '';
   }
   $('liveIv').addEventListener('change', async () => { render(await api.iv.setLive($('liveIv').value)); });
   $('ivNewFromList').addEventListener('click', () => { go('questions'); startNew(); });

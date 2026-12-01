@@ -631,3 +631,31 @@ body.navmini aside nav button .ico { width: 18px; height: 18px; }
 [hidden] { display: none !important; }
 .callhead { flex-wrap: nowrap; gap: 10px; }
 .callhead h2 { flex: 1; min-width: 0; }
+
+/* Rounds, questions to ask, and call notes */
+.ivhead { flex-wrap: wrap; }
+.ivround { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
+.ivround .grow { flex: 1; }
+#ivNextPick { display: inline-flex; gap: 6px; align-items: center; }
+#ivNextPick select { width: auto; }
+.asklist .askrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+#ivAskNew { flex: 1; min-width: 220px; }
+.livenotes h3 { font-size: 14px; font-weight: 600; margin: 10px 0 4px; }
+.livenotes p, .livenotes ol { margin: 0 0 6px; }
+.livenotes ol { padding-left: 20px; }
+
+/* Call reports: list, then one report with a back button */
+#callListView { max-width: 760px; }
+.callcards { display: grid; gap: 6px; }
+#callSearch { width: 100%; }
+.callanalysis { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 10px 0; background: var(--card); }
+.callanalysis ul { margin: 4px 0 4px 20px; padding: 0; }
+.callhead { flex-wrap: wrap; }
+
+/* How did it go? */
+.outcomerow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 4px; }
+.outcomerow .seg button.on { color: var(--text); }
+.calllisthead { align-items: center; gap: 12px; }
+.calllisthead #callSearch { flex: 1; }
+#callNextPick { display: inline-flex; gap: 6px; align-items: center; }
+#callNextPick select { width: auto; }

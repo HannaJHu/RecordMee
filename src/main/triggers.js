@@ -6,11 +6,12 @@ try { hook = process.env.RECORDMEE_NO_HOOK ? null : require('uiohook-napi'); } c
 
 const RIGHT_CTRL = hook?.UiohookKey?.CtrlRight ?? 3613; // Right Ctrl
 
-function setup(settings, { onTrigger, onPanic, onStatus }) {
+function setup(settings, { onTrigger, onPanic, onStatus, onExpand }) {
   globalShortcut.unregisterAll();
   const notes = [];
 
-  for (const [acc, fn, label] of [[settings.triggerAccelerator, onTrigger, 'answer key'], [settings.panicAccelerator, onPanic, 'hide key']]) {
+  for (const [acc, fn, label] of [[settings.triggerAccelerator, onTrigger, 'answer key'], [settings.panicAccelerator, onPanic, 'hide key'], [settings.expandAccelerator, onExpand, 'expand key']]) {
+    if (!fn) continue;
     if (!acc) continue;
     try { if (!globalShortcut.register(acc, fn)) notes.push(`${label} "${acc}" is used by another app`); }
     catch { notes.push(`${label} "${acc}" is not a valid key`); }

@@ -17,7 +17,7 @@ const { fileText } = require('./filetext');
 const spending = require('./spending');
 const { qaHtml } = require('./qapdf');
 const { calendarEvent } = require('./calendar');
-const { autoTitle, summaryLine, turns } = require('./callnotes');
+const { autoTitle, summaryLine, turns, callHtml } = require('./callnotes');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -81,6 +81,7 @@ function setupLoopback() {
 function setupTriggers() {
   triggers.setup(settings, {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
+    onExpand: () => askAnswer('expand'),
     onPanic: () => { if (!overlay) return; overlay.isVisible() ? overlay.hide() : overlay.showInactive(); },
     onStatus: (notes) => send(panel, 'status', { triggers: notes, hasHook: triggers.hasHook() }),
   });
@@ -147,7 +148,7 @@ async function stopCall() {
   const transcript = ended.turns.full();
   if (!transcript) return;
   const stats = ended.counter.snapshot(15);
-  const record = { startedAt: new Date(ended.startedAt).toISOString(), mode: settings.mode, transcript, stats, coachLog: ended.coachLog };
+  const record = { startedAt: new Date(ended.startedAt).toISOString(), mode: settings.mode, transcript, stats, coachLog: ended.coachLog, ivId: interviews ? interviews.liveId() : '' };
   const dir = path.join(app.getPath('userData'), 'calls');
   const file = path.join(dir, `${record.startedAt.replace(/[:.]/g, '-')}.json`);
   // Save the transcript right away, so closing the app while the report is written doesn't lose the call.
@@ -159,10 +160,82 @@ async function stopCall() {
     try { text = await claude.report({ apiKey: store.getKey('anthropic'), settings: aiSettings(), transcript, stats }); }
     catch (e) { text = `Could not make the report: ${e.message}`; }
   }
-  record.report = text;
-  fs.writeFileSync(file, JSON.stringify(record, null, 2));
+  // Re-read first: you may have renamed the call (or guessed speakers) while the report was being written.
+  let saved = record; try { saved = { ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch { /* keep record */ }
+  saved.report = text;
+  fs.writeFileSync(file, JSON.stringify(saved, null, 2));
   send(panel, 'report', { text, stats, file });
+  // Learn from the call: your strongest lines and style go to My voice; questions asked go to the interview.
+  if (settings.learnFromCalls !== false && transcript.split(/\s+/).length > 80) analyzeCall(file).then((r) => send(panel, 'callAnalyzed', { file, ...r })).catch(() => {});
 }
+
+// Smart analyze: one AI pass over a finished call.
+// - Your strongest sentences become best lines, and a few of your real answers become voice samples (My voice).
+// - Lasting style patterns become style notes.
+// - The questions they asked (with your answer, cleaned of filler words) and likely next questions go to the interview.
+// - What to improve is saved with the call report.
+async function analyzeCall(file) {
+  const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const iv = interviews && (interviews.get(r.ivId) || interviews.get(interviews.liveId()));
+  const { keys, models, geminiKind } = (() => { const k = aiKeys(); const cat = liveCatalog(); return { keys: k, geminiKind: settings.geminiKind,
+    models: [...new Set([settings.sampleWriter, cat.groq?.models[0], cat.gemini?.models[0], 'claude-haiku-5-5'].filter((m) => m && k[providers.providerOf(m)]))] }; })();
+  if (!models.length) throw new Error('Add an AI key in Settings first (Groq and Gemini are free).');
+  const words = String(r.transcript).split(/\s+/); const transcript = words.slice(-9000).join(' ');
+  const user = `This is the transcript of ME's ${r.mode === 'interview-practice' ? 'job interview' : 'call'}${iv ? ` with ${iv.company} (${STAGES[iv.stage] || iv.stage})` : ''}.
+Speaker labels may all say ME even when the interviewer was talking, because both voices went through one mic. Work out who said what from the content.
+TRANSCRIPT:
+${transcript}
+
+Return JSON only:
+{"asked":[{"q":"each question the interviewer asked, cleanly worded","answer":"ME's actual answer, in ME's own words, with filler words (like, um, uh, you know, kind of) removed and nothing invented, 60 to 220 words"}],
+ "bestLines":["ME's 3 to 6 strongest, most natural sentences, copied word for word except filler words removed"],
+ "styleNotes":["1 to 4 lasting patterns in how ME talks that future answers should copy, e.g. 'Opens with why it's cool, then the physics'"],
+ "likelyNext":["6 to 10 questions the next round will likely ask, based on what came up"],
+ "improve":["3 to 5 specific, kind tips for next time"],
+ "worked":["2 to 4 specific things ME did well that likely helped (e.g. 'Gave the physics simply, then the 2.3% result')"]}`;
+  let out = null; let last = null;
+  for (const model of models) {
+    try { const t = await providers.stream({ model, keys, geminiKind, system: 'You analyze interview transcripts for a student. Reply with JSON only.', user, maxTokens: 4000, timeoutMs: 90000 }); out = { ...interviewAI.parseJson(t.text), model }; break; } catch (e) { last = e; }
+  }
+  if (!out) throw last || new Error('No AI could read this call.');
+  const asked = (out.asked || []).filter((a) => a && a.q && a.answer);
+  // My voice
+  let best = settings.bestLines || [];
+  for (const line of (out.bestLines || []).slice(0, 6)) best = addBestLine(best, String(line), 'From a real call') || best;
+  const { all: styleNotes } = mergeStyleNotes(settings.styleNotes || [], (out.styleNotes || []).slice(0, 4), 'a real call');
+  const samples = (settings.voiceSamples || []).filter((x) => !asked.some((a) => a.q === x.q));
+  const fresh = asked.filter((a) => String(a.answer).split(/\s+/).length >= 40).slice(0, 3).map((a) => ({ q: a.q, a: String(a.answer) }));
+  settings = store.saveSettings({ bestLines: best, styleNotes, voiceSamples: [...samples, ...fresh].slice(-12) }); both('settings', settings);
+  // The interview: questions asked (your answer as a sample to keep or edit), then likely next questions
+  let addedQ = 0;
+  if (iv) {
+    for (const a of asked) {
+      const [q] = interviews.addQuestions(iv.id, [{ text: a.q }], 'heard');
+      const target = q || iv.questions.find((x) => x.text.toLowerCase() === a.q.toLowerCase());
+      if (q) addedQ++;
+      if (target && !target.answer?.approved && !target.draft) interviews.saveDraft(iv.id, target.id, { cues: cueLinesOf(a.answer), full: a.answer, model: 'What you said in the call' });
+    }
+    addedQ += interviews.addQuestions(iv.id, (out.likelyNext || []).slice(0, 10).map(String), 'ai').length;
+  }
+  const analysis = { at: new Date().toISOString(), model: providers.label(out.model).replace(/\s*\(.*\)$/, ''), asked: asked.map((a) => a.q), improve: (out.improve || []).map(String).slice(0, 5), worked: (out.worked || []).map(String).slice(0, 4),
+    learned: { lines: (out.bestLines || []).length, notes: (out.styleNotes || []).length, samples: fresh.length }, addedQuestions: addedQ, ivId: iv?.id || '' };
+  const cur = JSON.parse(fs.readFileSync(file, 'utf8')); cur.analysis = analysis; fs.writeFileSync(file, JSON.stringify(cur, null, 2));
+  return analysis;
+}
+// Lessons across interviews, from calls you marked: what worked when you moved on, what to avoid when you didn't.
+function lessonsFromCalls() {
+  const dir = path.join(app.getPath('userData'), 'calls'); const worked = []; const avoid = [];
+  let files = []; try { files = fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort().reverse(); } catch { return { worked, avoid }; }
+  for (const f of files) {
+    let r; try { r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { continue; }
+    const a = r.analysis; if (!a || !r.outcome) continue;
+    if (r.outcome === 'next' || r.outcome === 'offer') worked.push(...(a.worked || []));
+    if (r.outcome === 'rejected') avoid.push(...(a.improve || []));
+  }
+  const uniq = (l) => [...new Set(l.map((x) => String(x).trim()).filter(Boolean))].slice(0, 10);
+  return { worked: uniq(worked), avoid: uniq(avoid) };
+}
+const cueLinesOf = (full) => String(full).split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 5).map((x) => x.split(/\s+/).slice(0, 7).join(' ').replace(/[,.;]$/, ''));
 
 function pushStats() {
   if (!call) return;
@@ -295,6 +368,19 @@ function sourcesFor(notes, transcript) {
     ...notes.map((n) => n.text), transcript].join('\n');
 }
 
+// What ME already said earlier in this call (before the last 2.5 minutes the AI sees anyway), short, so new answers
+// bring new examples. About 1,200 words at most.
+function alreadySaid(c) {
+  const since = Date.now() - 150000; const out = []; let words = 0;
+  for (const t of c.turns.transcript) {
+    if (t.speaker !== 'me' || t.end >= since) continue;
+    const w = t.text.split(/\s+/); if (w.length < 6) continue;
+    out.push(`- ${w.slice(0, 40).join(' ')}${w.length > 40 ? '...' : ''}`); words += Math.min(w.length, 40);
+    if (words > 1200) break;
+  }
+  return out.join('\n');
+}
+
 async function askAnswer(source) {
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
@@ -310,10 +396,11 @@ async function askAnswer(source) {
   const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...findNotes()];
 
   // Your kept cue card for this question, if you prepared one in the Interview tab. Shows instantly, no AI call.
-  let prepared = interviews && interviews.matchAnswer(heard);
+  const expand = source === 'expand';
+  let prepared = !expand && interviews && interviews.matchAnswer(heard);
   // Their voice can land in your mic (laptop speakers, or their sound wasn't captured), so it shows as yours.
   // When you tap, also try the latest lines from either side, newest first.
-  if (!prepared && interviews && source !== 'auto') {
+  if (!prepared && !expand && interviews && source !== 'auto') {
     for (const t of call.turns.transcript.slice(-4).reverse()) { prepared = interviews.matchAnswer(t.text); if (prepared) { heard = t.text; break; } }
   }
   if (prepared) {
@@ -334,8 +421,9 @@ async function askAnswer(source) {
   const mark = () => { if (!first) first = Date.now() - t0; };
   if (overlay && !overlay.isVisible()) overlay.showInactive(); // hidden with the X: show again for a new answer
   both('answer', { state: 'start', source, heard });
+  const said = settings.avoidRepeats === false ? '' : alreadySaid(call);
   const { head, body } = claude.answer({
-    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal,
+    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand,
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
   });
@@ -355,7 +443,7 @@ async function askAnswer(source) {
       both('answer', { state: 'backup', model: bm, reason });
       let all = '';
       try {
-        await claude.answerWith({ keys, settings: liveSettings(), model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
+        await claude.answerWith({ keys, settings: liveSettings(), model: bm, transcript, notes, signal: ctrl.signal, said, onText: (t) => {
           mark(); const before = all; all += t;
           if (settings.hideHeadline) { const b = t.replace(/\n+/g, ' '); bodyText += b; both('answer', { state: 'body', text: b }); return; } // no headline: all one answer
           // Line 1 is the headline, the rest is the script.
@@ -603,7 +691,19 @@ function setupIPC() {
     shell.openPath(r.filePath);
     return { file: r.filePath };
   }));
-  ipcMain.handle('iv:addQuestions', (_e, ivId, text) => { interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState(); });
+  ipcMain.handle('iv:addQuestions', (_e, ivId, text) => {
+    // A pasted prep guide ("### Q:" blocks) brings its answers and questions-to-ask along. Anything else is one question per line.
+    if (/^###\s*(Q|Ask):/m.test(String(text))) { const r = interviews.importGuide(ivId, text); return { ...ivState(), imported: r }; }
+    interviews.addQuestions(ivId, String(text).split(/\n+/), 'mine'); return ivState();
+  });
+  ipcMain.handle('iv:outcome', (_e, ivId, outcome, nextStage) => { interviews.setOutcome(ivId, outcome, nextStage); return ivState(); });
+  ipcMain.handle('iv:askThem', wrap(async (_e, ivId) => {
+    const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
+    const r = await interviewAI.askThemQuestions({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), avoid: (iv.askThem || []).map((x) => x.text) });
+    const list = [...(iv.askThem || [])]; for (const t of r.questions) if (!list.some((x) => x.text.toLowerCase() === t.toLowerCase())) list.push({ id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text: t });
+    interviews.upsertInterview({ id: ivId, askThem: list });
+    return { state: ivState(), model: writerName(r.model) };
+  }));
   ipcMain.handle('iv:removeQuestion', (_e, ivId, qId) => { interviews.removeQuestion(ivId, qId); return ivState(); });
   ipcMain.handle('iv:guess', wrap(async (_e, ivId) => {
     if (!interviews.get(ivId)) throw new Error('Pick an interview first.');
@@ -745,14 +845,51 @@ function setupIPC() {
     return names.sort().reverse().slice(0, 300).map((f) => {
       try {
         const r = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8'));
-        return { id: f, startedAt: r.startedAt, mode: r.mode || '', title: autoTitle(r), named: Boolean(r.title), summary: summaryLine(r.report),
+        return { id: f, startedAt: r.startedAt, mode: r.mode || '', title: autoTitle(r), named: Boolean(r.title), summary: summaryLine(r.report), outcome: r.outcome || '',
           hasReport: Boolean(r.report), words: String(r.transcript || '').split(/\s+/).filter(Boolean).length };
-      } catch { return null; }
+      } catch { // a damaged file still shows, so a call never disappears without a word
+        const t = (f.match(/^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)/) || []); return { id: f, startedAt: t[1] ? `${t[1]}T${t[2]}:${t[3]}:00Z` : new Date(0).toISOString(), title: 'Damaged call file', broken: true, summary: 'This file could not be read.', words: 0 };
+      }
     }).filter(Boolean);
   });
   ipcMain.handle('calls:get', (_e, id) => {
-    try { const { f, r } = readCall(id); return { id: path.basename(f), startedAt: r.startedAt, mode: r.mode, title: autoTitle(r), report: r.report || '', transcript: r.transcript || '', speakers: r.speakers || null, stats: r.stats || null, file: f }; } catch { return null; }
+    try { const { f, r } = readCall(id); return { id: path.basename(f), startedAt: r.startedAt, mode: r.mode, title: autoTitle(r), report: r.report || '', transcript: r.transcript || '', speakers: r.speakers || null, analysis: r.analysis || null, outcome: r.outcome || '', ivId: r.ivId || '', stats: r.stats || null, file: f }; } catch { return null; }
   });
+  // How did it go? Marks the call, moves the interview to its next round (or closes it), and updates what the AI
+  // learned across all your interviews: what worked in ones that moved on, and what to avoid from ones that didn't.
+  ipcMain.handle('calls:outcome', (_e, id, outcome, stage) => {
+    if (!['next', 'rejected', 'offer', ''].includes(outcome)) return { ok: false, error: 'Unknown choice.' };
+    const { f, r } = readCall(id); const was = r.outcome || '';
+    r.outcome = outcome; fs.writeFileSync(f, JSON.stringify(r, null, 2));
+    const iv = interviews.get(r.ivId);
+    if (iv && outcome && outcome !== was) {
+      const keys = Object.keys(STAGES); const next = keys[Math.min(keys.indexOf(iv.stage) + 1, keys.length - 1)];
+      interviews.setOutcome(iv.id, outcome, outcome === 'next' ? (STAGES[stage] ? stage : next === iv.stage ? 'final' : next) : undefined);
+    }
+    settings = store.saveSettings({ interviewLessons: lessonsFromCalls() }); both('settings', settings);
+    return { ok: true, state: ivState(), lessons: settings.interviewLessons };
+  });
+  ipcMain.handle('calls:tally', () => {
+    const t = { next: 0, rejected: 0, offer: 0 };
+    for (const f of (() => { try { return fs.readdirSync(callsDir()).filter((x) => x.endsWith('.json')); } catch { return []; } })()) {
+      try { const o = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8')).outcome; if (t[o] !== undefined) t[o]++; } catch { /* skip */ }
+    }
+    return t;
+  });
+  ipcMain.handle('calls:analyze', wrap(async (_e, id) => analyzeCall(readCall(id).f)));
+  // A call report and its transcript as a PDF.
+  ipcMain.handle('calls:pdf', wrap(async (_e, id) => {
+    const { r } = readCall(id); const title = autoTitle(r);
+    const out = await dialog.showSaveDialog(panel, { title: 'Save this call report', defaultPath: path.join(app.getPath('documents'), `${title.replace(/[\\/:*?"<>|]/g, '').slice(0, 60)} call report.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (out.canceled || !out.filePath) return { canceled: true };
+    const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } });
+    try {
+      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(callHtml(r, title, turns))}`);
+      fs.writeFileSync(out.filePath, await win.webContents.printToPDF({ pageSize: 'Letter', printBackground: true, margins: { marginType: 'default' }, generateTaggedPDF: true, generateDocumentOutline: true }));
+    } finally { win.destroy(); }
+    shell.openPath(out.filePath);
+    return { file: out.filePath };
+  }));
   // Rename a call (empty name = back to the automatic one). Only the name changes; the transcript stays as it was.
   ipcMain.handle('calls:rename', (_e, id, title) => {
     try { const { f, r } = readCall(id); r.title = String(title || '').trim().slice(0, 120); fs.writeFileSync(f, JSON.stringify(r, null, 2)); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
@@ -761,24 +898,32 @@ function setupIPC() {
   // The guess is saved next to the transcript (the original lines are never changed).
   ipcMain.handle('calls:speakers', wrap(async (_e, id) => {
     const { f, r } = readCall(id);
-    const lines = turns(r.transcript).slice(0, 300);
+    const lines = turns(r.transcript);
     if (!lines.length) throw new Error('This call has no transcript.');
     const { keys, models, geminiKind } = prepModels(); if (!models.length) throw new Error('Add an AI key in Settings first (Groq and Gemini are free).');
     const user = `This is a speech-to-text transcript of a ${r.mode === 'interview-practice' ? 'job interview' : 'call'} between ME (the student) and THEM (the other person). The speaker labels may be wrong, because both voices went through one mic.
 For each numbered line, say who most likely said it: ME or THEM. Questions and prompts are usually THEM; answers about ME's own background are ME.
 ${lines.map((l, i) => `${i + 1}. ${l.text}`).join('\n')}
 Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} items.`;
-    let last = null;
-    for (const model of models) {
-      try {
-        const out = await providers.stream({ model, keys, geminiKind, system: 'You label speakers in transcripts. Reply with JSON only.', user, maxTokens: 1500, timeoutMs: 60000 });
-        const sp = (interviewAI.parseJson(out.text).speakers || []).map((x) => (/them/i.test(x) ? 'THEM' : 'ME'));
-        if (sp.length !== lines.length) throw new Error('The AI returned the wrong number of lines. Try again.');
-        r.speakers = sp; fs.writeFileSync(f, JSON.stringify(r, null, 2));
-        return { speakers: sp, model: writerName(model) };
-      } catch (e) { last = e; }
+    // Long calls go in parts of 250 lines, so every line gets a guess.
+    const all = []; let used = '';
+    for (let i = 0; i < lines.length; i += 250) {
+      const part = lines.slice(i, i + 250); let got = null; let last = null;
+      const ask = user.replace(/\n(\d+\. [\s\S]*)Return JSON only/, `\n${part.map((l, j) => `${j + 1}. ${l.text}`).join('\n')}\nReturn JSON only`).replace(/exactly \d+ items/, `exactly ${part.length} items`);
+      for (const model of models) {
+        try {
+          const out = await providers.stream({ model, keys, geminiKind, system: 'You label speakers in transcripts. Reply with JSON only.', user: ask, maxTokens: 2500, timeoutMs: 90000 });
+          const sp = (interviewAI.parseJson(out.text).speakers || []).map((x) => (/them/i.test(x) ? 'THEM' : 'ME'));
+          // A count that is a little off: pad or trim, so one slip doesn't throw the whole guess away
+          if (Math.abs(sp.length - part.length) > Math.max(3, part.length * 0.1)) throw new Error('The AI returned the wrong number of lines. Try again.');
+          got = part.map((_, j) => sp[j] || sp[sp.length - 1] || 'ME'); used = model; break;
+        } catch (e) { last = e; }
+      }
+      if (!got) throw last || new Error('No AI could read this transcript.');
+      all.push(...got);
     }
-    throw last || new Error('No AI could read this transcript.');
+    const cur = JSON.parse(fs.readFileSync(f, 'utf8')); cur.speakers = all; fs.writeFileSync(f, JSON.stringify(cur, null, 2));
+    return { speakers: all, model: writerName(used) };
   }));
   ipcMain.handle('knowledge:list', () => filesList());
   ipcMain.handle('knowledge:add', async () => {
@@ -938,6 +1083,7 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
     catch (e) { return { ok: false, error: claude.friendlyError(e) }; }
   });
   ipcMain.on('trigger', () => askAnswer('button'));
+  ipcMain.on('expand', () => askAnswer('expand'));
   ipcMain.on('overlay:mouse', (_e, inside) => overlay?.setIgnoreMouseEvents(!inside, { forward: true }));
   // Steadier than mouse-enter on Windows: watch the cursor and allow clicks only over the captions and the AI button.
   let hit = { rects: [], dragging: false }; let lastInside = null;

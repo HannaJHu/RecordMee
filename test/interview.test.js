@@ -156,8 +156,8 @@ test('live interview answers come first, and close answers reach the live AI', (
   ivs.keepAnswer(b, qb.id, { cues: ['Rockets'], full: 'SpaceX builds rockets.' });
   ivs.setLive(a); ivs.setActive(b); // browsing SpaceX does not change the live call
   assert.equal(ivs.matchAnswer('So why do you want to work here?').answer.full, 'ASP protects patients.');
-  ivs.setLive(''); // no live interview: the open one is used
-  assert.equal(ivs.matchAnswer('So why do you want to work here?').answer.full, 'SpaceX builds rockets.');
+  ivs.setLive(''); // "No interview": no interview comes first, so a question in two interviews is not shown as is
+  assert.equal(ivs.liveId(), '');
   ivs.setLive(a);
   const close = ivs.closeAnswers('What drew you to our company and this work?');
   assert.ok(close.length >= 1); assert.match(close[0].title, /PREPARED ANSWER/); assert.equal(close[0].text, 'ASP protects patients.');
@@ -179,6 +179,15 @@ test('close questions find her exact answer, different ones do not', () => {
   assert.equal(said('Can you describe your lab on a chip project? How did you measure the fluorescence signal?'), 'Answer 2');
   assert.equal(said('What is your biggest weakness?'), null);
   assert.equal(said('Do you have any questions for me?'), null);
+  // One shared word is not a match (found in a bug hunt)
+  const { matchScore } = require('../src/main/interviews');
+  assert.equal(matchScore('Why ASP?', 'So what does an intern at ASP do day to day?'), 0);
+  assert.equal(matchScore('Why ASP?', 'So why ASP?'), 1);
+  assert.equal(matchScore('Tell me about yourself.', 'Make yourself comfortable'), 0);
+  assert.equal(matchScore('Tell me about yourself.', 'Great, so to start, can you tell me a little about yourself?'), 1);
+  assert.equal(matchScore('Tell me about the project you are most proud of.', 'Tell me about a project where you failed'), 0);
+  ivs.setLive(''); // "No interview": none comes first
+  assert.equal(ivs.liveId(), '');
 });
 
 test('sample answer edits are saved, and can be thrown away', () => {

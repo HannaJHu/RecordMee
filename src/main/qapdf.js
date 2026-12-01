@@ -13,7 +13,7 @@ function qaHtml(iv, stages = {}) {
       <p class="back"><a href="#top">Back to all questions</a></p></section>`;
   }).join('');
   // Clickable list of every question at the top. Each one jumps to its answer.
-  const toc = iv.questions.length ? `<nav class="toc"><h2 class="tochead">Questions</h2><ol>${iv.questions.map((q, i) => `<li><a href="#q${i + 1}">${esc(q.text)}</a></li>`).join('')}</ol></nav>` : '';
+  const toc = iv.questions.length ? `<nav class="toc"><h2 class="tochead">Questions</h2><ol>${iv.questions.map((q, i) => `<li><a href="#q${i + 1}">${esc(q.text)}</a></li>`).join('')}</ol>${(iv.askThem || []).length ? '<p><a href="#ask">Questions to ask them</a></p>' : ''}</nav>` : '';
   const sub = [iv.role, stages[iv.stage] || iv.stage, new Date().toLocaleDateString()].filter(Boolean).map(esc).join(' · ');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(iv.company)} questions and answers</title><style>
     body { font-family: Georgia, 'Times New Roman', serif; color: #1F1B2E; margin: 0; font-size: 12.5pt; line-height: 1.5; }
@@ -33,7 +33,9 @@ function qaHtml(iv, stages = {}) {
     .back { font-family: 'Segoe UI', Arial, sans-serif; font-size: 9pt; margin: 2px 0 0; }
     .tag { display: inline-block; margin: 0 0 6px; font-family: 'Segoe UI', Arial, sans-serif; font-size: 9pt; font-weight: normal; color: #8A6D1F; background: #FBF3DD; border-radius: 6px; padding: 1px 6px; }
   </style></head><body><h1 id="top">${esc(iv.company)} questions and answers</h1><div class="sub">${sub}</div>
-  ${toc}${items || '<p>No questions yet.</p>'}</body></html>`;
+  ${toc}${items || '<p>No questions yet.</p>'}
+  ${(iv.askThem || []).length ? `<section id="ask"><h2>Questions to ask them</h2><ol>${iv.askThem.map((a) => `<li>${esc(a.text)}</li>`).join('')}</ol></section>` : ''}
+  ${iv.notes ? `<section id="notes"><h2>My notes</h2><p class="full">${esc(iv.notes).replace(/\n/g, '<br>')}</p></section>` : ''}</body></html>`;
 }
 
 module.exports = { qaHtml };

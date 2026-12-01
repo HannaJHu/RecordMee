@@ -85,7 +85,10 @@ const VOICE_RULES = `HOW ME TALKS (match this voice):
 function styleText(settings) {
   const notes = (settings.styleNotes || []).filter((n) => n && n.text);
   const lines = (settings.bestLines || []).slice(-10).map((b) => `- ${b.line}`).join('\n');
-  return [notes.length ? `HOW ME LIKES TO SAY THINGS (learned from ME's practice, follow these):\n${notes.map((n) => `- ${n.text}`).join('\n')}` : '',
+  const L = settings.interviewLessons || {};
+  const lessons = [(L.worked || []).length ? `WHAT WORKED IN ME'S INTERVIEWS THAT MOVED ON (do more of this):\n${L.worked.map((x) => `- ${x}`).join('\n')}` : '',
+    (L.avoid || []).length ? `WHAT TO AVOID, FROM ME'S INTERVIEWS THAT DID NOT MOVE ON:\n${L.avoid.map((x) => `- ${x}`).join('\n')}` : ''].filter(Boolean).join('\n\n');
+  return [lessons, notes.length ? `HOW ME LIKES TO SAY THINGS (learned from ME's practice, follow these):\n${notes.map((n) => `- ${n.text}`).join('\n')}` : '',
     lines ? `ME'S BEST LINES FROM PRACTICE (copy this phrasing):\n${lines}` : ''].filter(Boolean).join('\n\n');
 }
 
@@ -136,8 +139,10 @@ ${notes.map((n, i) => `[${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}
 `;
 }
 
-function userTurn(notes, transcript, task) {
-  return [{ role: 'user', content: `${notesText(notes)}CALL TRANSCRIPT (most recent last):\n${transcript || '(silence)'}\n\n${task}` }];
+// said: what ME already talked about earlier in this call, so answers bring new examples instead of repeating.
+function userTurn(notes, transcript, task, said = '') {
+  const earlier = said ? `EARLIER IN THIS CALL ME ALREADY TALKED ABOUT (do not reuse these stories, projects or examples unless THEM asks to go deeper on one of them; pick a different project or example from ME's facts instead):\n${said}\n\n` : '';
+  return [{ role: 'user', content: `${notesText(notes)}${earlier}CALL TRANSCRIPT (most recent last):\n${transcript || '(silence)'}\n\n${task}` }];
 }
 
 const HEADLINE_TASK = `Write the HEADLINE only. One line, at most 12 words. It is the direct answer or the key fact ME says first,
@@ -154,13 +159,20 @@ const DIRECT_TASK = `Write what ME says out loud to answer, starting right away 
 a concrete detail or result, and end with why it matters to ME or to them.
 If one of ME'S PREPARED ANSWERS fits the question, say it word for word and in full, however long it is. No label, no quotes, no markdown.`;
 
+// The Expand button: ME is mid-answer (or stuck) and wants more to say.
+const EXPAND_TASK = `THEM's latest question is in the transcript, and ME may have started answering it (ME's latest lines).
+Write a fuller answer ME can say next, in ME's voice. If ME already started, pick up from where ME is and add what's missing:
+the strongest specific details from ME's facts, files, stories and prepared answers that fit THIS question, the result with real
+numbers, and why it matters. If THEM's question is unclear or off-script, answer what they most likely mean.
+6 to 10 sentences, about 140 to 230 words. Do not repeat what ME already said. No label, no quotes, no markdown.`;
+
 // Streams from any AI (Claude, ChatGPT, Gemini, Groq) with the same prompt. Adds the cost to the running total.
 // Opus 5.5 always thinks a little first, so it gets more room.
-async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost }) {
+async function streamAny({ keys, settings, model, maxTokens, notes, transcript, task, onText, signal, onCost, said = '' }) {
   const room = /opus/.test(model) ? maxTokens + 1200 : maxTokens;
   const r = await providers.stream({
     model, keys, geminiKind: settings.geminiKind, maxTokens: room, onText, signal,
-    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task)[0].content,
+    system: systemBlocks(settings)[0].text, user: userTurn(notes, transcript, task, said)[0].content,
   });
   usage.usd += r.usd || 0; usage.calls++;
   onCost?.(r.usd || 0);
@@ -169,11 +181,13 @@ async function streamAny({ keys, settings, model, maxTokens, notes, transcript, 
 
 // Starts the headline and the script together. Each streams into its own callback.
 // keys: { claude, openai, gemini, groq }
-function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal }) {
+// expand: the Expand button. One fuller answer that picks up from what ME has said so far.
+function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal, said = '', expand = false }) {
+  if (expand) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 900, notes, transcript, task: EXPAND_TASK, onText: onBody, signal, said }) };
   // Headline hidden in Settings: one stream, straight into the answer (also a little faster and cheaper).
-  if (settings.hideHeadline) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: DIRECT_TASK, onText: onBody, signal }) };
-  const head = streamAny({ keys, settings, model: settings.fastModel, maxTokens: 60, notes, transcript, task: HEADLINE_TASK, onText: onHead, signal });
-  const body = streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: SCRIPT_TASK, onText: onBody, signal });
+  if (settings.hideHeadline) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: DIRECT_TASK, onText: onBody, signal, said }) };
+  const head = streamAny({ keys, settings, model: settings.fastModel, maxTokens: 60, notes, transcript, task: HEADLINE_TASK, onText: onHead, signal, said });
+  const body = streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: SCRIPT_TASK, onText: onBody, signal, said });
   return { head, body };
 }
 
@@ -182,8 +196,8 @@ const FULL_TASK = `Write ME's answer in two parts.
 Line 1: the HEADLINE, at most 12 words, the direct answer or key fact.
 Then a blank line, then 2 to 4 spoken sentences (about 40 to 80 words) with the how, the why and a concrete detail.
 All in ME's voice. No labels, no quotes, no markdown.`;
-function answerWith({ keys, settings, model, transcript, notes = [], onText, signal, onCost }) {
-  return streamAny({ keys, settings, model, maxTokens: 450, notes, transcript, task: FULL_TASK, onText, signal, onCost });
+function answerWith({ keys, settings, model, transcript, notes = [], onText, signal, onCost, said = '' }) {
+  return streamAny({ keys, settings, model, maxTokens: 450, notes, transcript, task: FULL_TASK, onText, signal, onCost, said });
 }
 
 // ---------- number guard ----------
