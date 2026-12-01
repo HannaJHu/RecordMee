@@ -14,6 +14,7 @@ const providers = require('./providers');
 const codex = require('./codex');
 const { Attachments, EXTENSIONS: ATTACH_EXT } = require('./attachments');
 const { fileText } = require('./filetext');
+const spending = require('./spending');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -139,6 +140,7 @@ async function stopCall() {
   send(panel, 'capture', { stop: true });
   ended.answering?.abort();
   for (const s of Object.values(ended.streams)) s.close();
+  if (settings.sttEngine !== 'local') spending.record('deepgram', ((ended.streams.me?.seconds || 0) + (ended.streams.them?.seconds || 0)) / 60 * costPerMinute);
   const transcript = ended.turns.full();
   if (!transcript) return;
   const stats = ended.counter.snapshot(15);
@@ -644,6 +646,7 @@ function setupIPC() {
     const wins = { ...(settings.arenaWins || {}) }; wins[model] = (wins[model] || 0) + 1;
     settings = store.saveSettings({ arenaWins: wins }); both('settings', settings); return settings;
   });
+  ipcMain.handle('spending:summary', () => spending.summary());
   ipcMain.handle('knowledge:list', () => filesList());
   ipcMain.handle('knowledge:add', async () => {
     const r = await dialog.showOpenDialog(panel, { properties: ['openFile', 'multiSelections'],
@@ -844,6 +847,8 @@ app.whenReady().then(() => {
   interviews = new Interviews(app.getPath('userData'));
   attachments = new Attachments(app.getPath('userData'));
   readMyFiles().catch(() => {});
+  spending.init(app.getPath('userData'));
+  app.on('before-quit', () => spending.flush());
   setupLoopback();
   updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use

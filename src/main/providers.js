@@ -12,6 +12,7 @@
 //             Not an API key and not in CATALOG: it is slow to start, so it is only used for interview prep.
 const Anthropic = require('@anthropic-ai/sdk');
 const codex = require('./codex');
+const spending = require('./spending');
 
 // Prices in USD per million tokens [input, output]. Used for the cost estimates on screen.
 const PRICES = {
@@ -244,10 +245,10 @@ async function stream({ model, keys, geminiKind, system, user, maxTokens = 400, 
   const args = { key, model, system, user, maxTokens, signal: ctrl.signal, onText: (t) => { gotText = true; onText(t); } };
   const name = { claude: 'Claude', openai: 'OpenAI', gemini: 'Gemini', groq: 'Groq' }[p];
   try {
-    if (p === 'claude') return await streamClaude(args);
-    if (p === 'openai') return await streamOpenAI(args);
-    if (p === 'gemini') return await streamGemini({ ...args, kind: geminiKind });
-    return await streamGroq(args);
+    const r = p === 'claude' ? await streamClaude(args) : p === 'openai' ? await streamOpenAI(args)
+      : p === 'gemini' ? await streamGemini({ ...args, kind: geminiKind }) : await streamGroq(args);
+    spending.record(p, r?.usd || 0); // the money tracker (Settings)
+    return r;
   } catch (e) {
     if (timedOut) throw new Error(`${name} error 503: no answer after ${Math.round(timeoutMs / 1000)} seconds (busy)`);
     throw e;

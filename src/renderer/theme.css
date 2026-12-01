@@ -525,3 +525,9 @@ aside .version { padding-top: 2px; }
 .draftbox > summary { font-weight: 600; }
 .mine { margin-top: 10px; }
 .mine > summary { cursor: pointer; color: var(--muted); }
+/* Money spent (Settings) */
+.spendtop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0; }
+.spendtop > div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+.spendtop b { display: block; font-size: 22px; font-weight: 500; }
+.spendtop span { color: var(--muted); font-size: 12px; }
+.spendrows .row { justify-content: space-between; margin: 4px 0; }

@@ -28,8 +28,9 @@ function track(model, u) {
   if (!u) return;
   const [i, o, c] = PRICES[model] || PRICES['claude-sonnet-5-5'];
   const cacheWrite = (u.cache_creation_input_tokens || 0) * i * 1.25;
-  usage.usd += ((u.input_tokens || 0) * i + (u.output_tokens || 0) * o + (u.cache_read_input_tokens || 0) * c + cacheWrite) / 1e6;
-  usage.calls++;
+  const usd = ((u.input_tokens || 0) * i + (u.output_tokens || 0) * o + (u.cache_read_input_tokens || 0) * c + cacheWrite) / 1e6;
+  usage.usd += usd; usage.calls++;
+  require('./spending').record('claude', usd); // the money tracker (Settings)
 }
 
 // Fastest settings: no thinking, low effort.

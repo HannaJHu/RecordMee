@@ -132,6 +132,7 @@ function showTab(name) {
   const pg = PAGES[name]; const sec = pg.sec || name; page = name;
   document.querySelectorAll('#sidenav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${sec}`));
+  if (name === 'settings' && window.showSpending) window.showSpending(); // fresh numbers each time
   // The call controls in the top bar show on Home, Live call and Last call report.
   document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
   $('pageTitle').textContent = pg.title;
@@ -220,6 +221,18 @@ $('liveExpand').addEventListener('change', () => save({ expandPoints: $('liveExp
 $('resetCaptions').addEventListener('click', () => save({ overlay: { x: null, y: null, width: 620, lines: 3, buttonX: null, buttonY: null } }));
 $('liveEcho').addEventListener('change', () => save({ echoFilter: $('liveEcho').checked }));
 $('keyterms').addEventListener('change', () => save({ keyterms: $('keyterms').value }));
+// ---------- money spent ----------
+const SPEND_NAMES = { claude: 'Claude', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini', groq: 'Groq', deepgram: 'Deepgram (hearing the call)' };
+const money = (n) => (n > 0 && n < 0.01 ? 'under $0.01' : `$${(n || 0).toFixed(2)}`);
+async function showSpending() {
+  const s = await api.spending(); if (!s) return;
+  const rows = Object.entries(s.byAi).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  $('spendBox').innerHTML = `<div class="spendtop"><div><b>${money(s.total)}</b><span>In total</span></div><div><b>${money(s.month)}</b><span>This month</span></div><div><b>${money(s.today)}</b><span>Today</span></div></div>
+    ${rows.length ? `<div class="spendrows">${rows.map(([k, v]) => `<div class="row"><span>${esc(SPEND_NAMES[k] || k)}</span><span class="muted">${money(v)}</span></div>`).join('')}</div>` : ''}
+    ${s.since ? `<p class="muted small">Counting since ${new Date(s.since).toLocaleDateString()}.</p>` : ''}`;
+}
+window.showSpending = showSpending;
+showSpending();
 $('dailyCapUSD').addEventListener('change', () => save({ dailyCapUSD: Number($('dailyCapUSD').value) || 0 }));
 for (const [k, conv] of Object.entries(LOOK)) {
   $(k).addEventListener('input', () => {
