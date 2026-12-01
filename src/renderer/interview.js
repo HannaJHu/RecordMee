@@ -13,6 +13,7 @@
   const loading = {}; // questions with an AI draft on the way
   const editQ = {}; // kept answers you are editing
   const fresh = {}; // samples written just now (shown open)
+  let techIv = ''; // the interview whose job description "Matched to this interview" uses
   let WR = { list: [], chosen: '' }; // the AIs you can pick to write sample answers
   async function loadWriters() { try { WR = await api.iv.writers(); } catch { /* keep the old list */ } render(); }
   const writerSelect = () => `<select class="writerpick" title="Which AI writes the sample answer"><option value="">Automatic (free AI first)</option>${WR.list.map((w) => `<option value="${esc(w.id)}" ${w.id === WR.chosen ? 'selected' : ''}>${esc(w.label)}</option>`).join('')}${WR.chosen && !WR.list.some((w) => w.id === WR.chosen) ? `<option value="${esc(WR.chosen)}" selected>${esc(WR.chosen)} (no key yet)</option>` : ''}</select>`;
@@ -383,14 +384,13 @@
       $('ivRulesSaved').textContent = 'Saved. Sample answers, coaching and live answers in this call all follow these rules.';
     }, 700);
   });
+  // Likely technical questions: open Tech questions matched to this interview, and write a set right away.
   $('ivTechJD').addEventListener('click', async () => {
     const cur = iv(); if (!cur) return;
-    $('ivTechJD').disabled = true; $('ivTechJDState').textContent = `Reading the job description...${window.RM?.S?.useCodex ? ' Codex can take up to a minute.' : ''}`;
-    const r = await api.iv.techFor(cur.id);
-    $('ivTechJD').disabled = false;
-    if (!r.ok) { $('ivTechJDState').textContent = ''; warn(r.error); return; }
-    $('ivTechJDState').textContent = `Added ${r.added} technical questions below${r.model ? `, written by ${r.model}` : ''}.`;
-    render(r.state);
+    techIv = cur.id;
+    const job = document.querySelector('#techTopics input[value="job"]');
+    if (job && !job.checked) { job.checked = true; job.dispatchEvent(new Event('change')); }
+    go('tech'); render(); getDrill('tech');
   });
   $('ivPdfTop').addEventListener('click', () => makePdf($('ivPdfTop')));
   $('ivPdfBottom').addEventListener('click', () => makePdf($('ivPdfBottom')));
@@ -408,6 +408,11 @@
   // ---------- tech questions and resume roast ----------
   function renderDrill(kind) {
     const set = (ST.drills || {})[kind]; const box = $(`${kind}List`);
+    $(`${kind}Practice`).disabled = !(set && set.questions.length);
+    if (kind === 'tech') {
+      if (!ST.interviews.some((x) => x.id === techIv)) techIv = ST.liveInterview || ST.activeInterview || '';
+      $('techIv').innerHTML = ST.interviews.length ? ST.interviews.map((x) => `<option value="${x.id}" ${x.id === techIv ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</option>`).join('') : '<option value="">No interviews yet</option>';
+    }
     if (!set || !set.questions.length) { box.innerHTML = `<div class="card muted">No questions yet. Click "${kind === 'tech' ? 'Get tech questions' : 'Roast my resume'}".</div>`; return; }
     renderQuestions(set, box, kind);
   }
@@ -415,12 +420,13 @@
     const btn = $(`${kind}Get`); const state = $(`${kind}State`);
     if (kind === 'roast' && !(window.RM.S.resumeText || '').trim() && !(window.RM.S.factSheet || '').trim()) { warn('Paste your resume in the box first.'); return; }
     btn.disabled = true; state.textContent = `Writing questions...${window.RM?.S?.useCodex ? ' Codex can take up to a minute.' : ''}`;
-    const r = await api.iv.drill(kind);
+    const r = await api.iv.drill(kind, kind === 'tech' ? techIv : '');
     btn.disabled = false; state.textContent = r.ok ? `Added by ${r.model}.` : '';
     if (!r.ok) { warn(r.error); return; }
     render(r.state);
   }
   $('techGet').addEventListener('click', () => getDrill('tech'));
+  $('techIv').addEventListener('change', () => { techIv = $('techIv').value; });
   $('roastGet').addEventListener('click', async () => { await window.RM.save({ resumeText: $('resumeText').value }); getDrill('roast'); });
   $('techPractice').addEventListener('click', () => practice('tech'));
   $('roastPractice').addEventListener('click', () => practice('roast'));

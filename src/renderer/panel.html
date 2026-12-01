@@ -167,21 +167,18 @@
       <div id="sub-questions" class="ivsub">
         <div class="hero art slim" data-art="questions" data-photo="questions"><div class="herotext"><h2>Know what they'll ask.</h2><p>Get likely questions, then write and keep your best answers.</p></div></div>
         <div class="card">
-          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost">Turn Q&amp;A into a PDF</button></div>
+          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost">Turn Q&amp;A into a PDF</button><button id="ivTechJD" class="ghost" title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed."></textarea></label>
           <button id="ivAddQs" class="ghost">Add these questions</button>
-          <details id="ivAdvanced" class="advanced"><summary>Advanced</summary>
-            <div class="row"><button id="ivTechJD" class="ghost">Likely technical questions</button><span id="ivTechJDState" class="muted small">Reads this job's description and notes, then adds technical questions they might ask.</span></div>
-            <label>Rules for my answers in this interview<textarea id="ivRules" rows="3" placeholder="For example: Keep answers under 90 seconds. Always mention HyperXite when it fits. Say 'around 98%' instead of exact decimals. Never mention salary."></textarea></label>
-            <p id="ivRulesSaved" class="muted small">Saves as you type. Sample answers, coaching and live answers in this call all follow these rules.</p>
-          </details>
         </div>
         <div id="ivQList"></div>
         <div class="row" id="ivPdfRow"><button id="ivPdfBottom" class="ghost">Turn Q&amp;A into a PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
         <div class="card" id="ivNotesCard"><h2>My notes for this interview</h2>
           <textarea id="ivNotes" rows="5" placeholder="Anything about this interview: who you're talking to, things to mention, questions to ask them, reminders."></textarea>
-          <div class="row"><span id="ivNotesSaved" class="muted small">Saves as you type. Sample answers and coaching read these notes too.</span></div></div>
+          <div class="row"><span id="ivNotesSaved" class="muted small">Saves as you type. Sample answers and coaching read these notes too.</span></div>
+          <label>Rules for my answers in this interview<textarea id="ivRules" rows="3" placeholder="For example: Keep answers under 90 seconds. Always mention HyperXite when it fits. Say 'around 98%' instead of exact decimals."></textarea></label>
+          <p id="ivRulesSaved" class="muted small">Saves as you type. Sample answers, coaching and live answers in this call all follow these rules.</p></div>
       </div>
 
       <div id="sub-stories" class="ivsub">
@@ -203,7 +200,8 @@
             <label class="check"><input type="checkbox" value="resume"> My resume projects</label>
             <label class="check"><input type="checkbox" value="ee"> EE fundamentals</label>
             <label class="check"><input type="checkbox" value="embedded"> Embedded and firmware</label>
-            <label class="check"><input type="checkbox" value="job"> Matched to my interview</label>
+            <label class="check"><input type="checkbox" value="job"> Matched to this interview</label>
+            <select id="techIv" title="Which interview's job description to match"></select>
           </div>
           <div class="row"><button id="techGet" class="primary">Get tech questions</button><button id="techPractice" class="ghost">Practice these</button><span id="techState" class="muted small"></span></div>
         </div>

@@ -582,3 +582,9 @@ body.incall .callctl:not(.gone) { display: inline-flex !important; }
 .advanced > summary { cursor: pointer; color: var(--muted); }
 .ivcardbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 290px; }
 @media (max-width: 760px) { .ivcardbtns { width: 100%; } }
+/* Tech questions: the interview menu sits next to its checkbox */
+#techTopics { align-items: center; }
+#techIv { width: auto; max-width: 340px; }
+/* Question cards: the question keeps room; the buttons move below it when space is tight */
+.qrow { flex-wrap: wrap; }
+.qrow > .grow { min-width: 280px; }

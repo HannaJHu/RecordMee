@@ -549,14 +549,6 @@ function setupIPC() {
   });
   ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
-  // Likely technical questions for one interview, from its job description and notes. Added to that interview.
-  ipcMain.handle('iv:techFor', wrap(async (_e, ivId) => {
-    const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
-    const notes = library.search(`${iv.role || ''} ${iv.company} project design circuit firmware sensor`, { limit: 5, maxChars: 6000 });
-    const r = await interviewAI.techQuestions({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), topics: ['job', 'ee', 'embedded'], avoid: iv.questions.map((q) => q.text), notes });
-    const added = interviews.addQuestions(ivId, r.questions, 'tech');
-    return { state: ivState(), model: writerName(r.model), added: added.length };
-  }));
   ipcMain.handle('iv:live', (_e, id) => { interviews.setLive(id); return ivState(); });
   // Add an interview to your calendar: a calendar file (opens Outlook or Windows Calendar), or Google Calendar in your browser.
   ipcMain.handle('iv:calendar', wrap(async (_e, ivId, kind) => {
@@ -609,16 +601,17 @@ function setupIPC() {
     return { draft: { ...r, unchecked }, state: ivState() };
   }));
   // New technical questions, or resume roast questions, added to their practice set.
-  ipcMain.handle('iv:drill', wrap(async (_e, kind) => {
+  ipcMain.handle('iv:drill', wrap(async (_e, kind, ivId) => {
     if (!DRILLS[kind]) throw new Error('Unknown practice set.');
     const set = interviews.get(kind); const avoid = set.questions.map((q) => q.text);
-    const job = interviews.data.interviews.find((x) => x.id === interviews.data.activeInterview);
+    // "Matched to my interview" uses the interview you picked on the Tech questions page (else the live or open one).
+    const job = interviews.data.interviews.find((x) => x.id === (ivId || interviews.liveId()));
     const notes = library.search(kind === 'roast' ? 'resume project internship built designed result' : 'project design circuit firmware sensor test', { limit: 6, maxChars: 8000 });
     const r = kind === 'roast'
       ? await interviewAI.roastQuestions({ ...prepModels(), settings: aiSettings(), avoid, notes })
       : await interviewAI.techQuestions({ ...prepModels(), settings: aiSettings(), interview: withAttach(job), topics: settings.techTopics, avoid, notes });
     const added = interviews.addQuestions(kind, r.questions, kind === 'roast' ? 'roast' : 'tech');
-    return { state: ivState(), model: r.model, firstId: added[0]?.id || '' };
+    return { state: ivState(), model: writerName(r.model), firstId: added[0]?.id || '' };
   }));
   // Prepare before the call: sample answers for every question in this interview, saved so they show instantly live.
   ipcMain.handle('iv:prepare', wrap(async (_e, ivId) => {
