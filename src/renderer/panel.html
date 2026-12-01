@@ -446,6 +446,17 @@
         <label class="check"><input type="checkbox" id="addonBrief"> <span><b>Before you join</b>. A small card on Home and Live call before an interview, with who you meet, last time's tips, your top stories and 2 questions to ask.</span></label>
         <label class="check"><input type="checkbox" id="addonRoundModes"> <span><b>Round modes</b>. Tell the app if a round is behavioral, technical or a design review, and answers take that shape. Set it on the interview page.</span></label>
       </div>
+      <div class="card" id="squadCard">
+        <h2>Cheer squad</h2>
+        <p class="muted small">When you move on to the next round, these friends walk in and cheer for you. Tap the ones you want. Pick none and they take turns.</p>
+        <label class="check"><input type="checkbox" id="squadOn"> Cheer squad on</label>
+        <div id="squadGrid" class="squadgrid"></div>
+        <h3 class="small">Your own cheerleaders</h3>
+        <p class="muted small">Add a picture or GIF. A PNG with a see-through background looks best. They stay on this laptop only.</p>
+        <div id="squadOwn" class="squadgrid own"></div>
+        <div class="row"><label class="inline small">How many walk in<select id="squadCount"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+          <span class="grow"></span><button id="squadClear" class="ghost small">Surprise me</button><button id="squadTry" class="ghost">Try it</button></div>
+      </div>
       <div class="card">
         <h2>Call mode</h2>
         <label>Mode<select id="mode"><option value="sales">Sales or customer call</option><option value="interview-practice">Interview practice</option></select></label>
@@ -568,6 +579,7 @@
 <script src="logos.js"></script>
 <script src="echo.js"></script>
 <script src="mdlite.js"></script>
+<script src="squad.js"></script>
 <script src="celebrate.js"></script>
 <script src="capture.js"></script>
 <script src="panel.js"></script>

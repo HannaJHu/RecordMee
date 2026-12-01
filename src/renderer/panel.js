@@ -16,7 +16,7 @@ const PHOTO_SLOTS = [['celebrate', 'Celebration (your own GIF or video when you 
 const photoUrls = {}; let photoKey = '';
 async function applyPhotos(photos = {}) {
   const key = JSON.stringify(photos); if (key === photoKey) return; photoKey = key;
-  for (const [slot] of PHOTO_SLOTS) {
+  for (const [slot] of [...PHOTO_SLOTS, ...SQUAD_SLOTS]) {
     if (photoUrls[slot]) { URL.revokeObjectURL(photoUrls[slot]); delete photoUrls[slot]; }
     if (photos[slot]) {
       const r = await api.photoGet(slot);
@@ -30,7 +30,35 @@ async function applyPhotos(photos = {}) {
   document.body.classList.toggle('has-backdrop', Boolean(photoUrls.background));
   renderPhotoList(photos);
 }
+// ---------- cheer squad picker ----------
+const SQUAD_SLOTS = [['cheer1', 'Your cheerleader 1'], ['cheer2', 'Your cheerleader 2'], ['cheer3', 'Your cheerleader 3']];
+function renderSquad(s = S) {
+  if (!s || !window.Squad) return;
+  const picks = s.squadPicks || [];
+  $('squadOn').checked = s.squadOn !== false; $('squadCount').value = String(s.squadCount || 3);
+  $('squadGrid').innerHTML = Squad.CAST.map((c) => `<button class="squadtile" data-squad="${c.id}" aria-pressed="${picks.includes(c.id)}" title="${esc(c.line)}">
+    <span class="sqart">${Squad.svg(c.id)}</span><b>${esc(c.name)}</b><span class="muted">${esc(c.line)}</span></button>`).join('');
+  const photos = s.photos || {};
+  $('squadOwn').innerHTML = SQUAD_SLOTS.map(([slot]) => photos[slot] && photoUrls[slot]
+    ? `<div class="squadtile ownpic" aria-pressed="${picks.includes(slot)}"><button class="sqpick" data-squad="${slot}" title="Tap to pick"><img src="${photoUrls[slot]}" alt=""></button>
+        <span class="row small"><button class="ghost small" data-own="${slot}">Change</button><button class="ghost small" data-ownx="${slot}">Remove</button></span></div>`
+    : `<button class="squadtile add" data-own="${slot}"><span class="plus">+</span><span class="muted">Add a picture</span></button>`).join('');
+  document.querySelectorAll('[data-squad]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.squad; const cur = new Set(S.squadPicks || []);
+    if (cur.has(id)) cur.delete(id); else cur.add(id);
+    save({ squadPicks: [...cur] });
+  }));
+  document.querySelectorAll('[data-own]').forEach((b) => b.addEventListener('click', async () => { const r = await api.photoPick(b.dataset.own); if (r && r.error) warn(r.error); }));
+  document.querySelectorAll('[data-ownx]').forEach((b) => b.addEventListener('click', () => api.photoClear(b.dataset.ownx)));
+  document.querySelectorAll('#squadGrid .sqart').forEach((el) => Squad.joints(el));
+}
+$('squadOn').addEventListener('change', () => save({ squadOn: $('squadOn').checked }));
+$('squadCount').addEventListener('change', () => save({ squadCount: Number($('squadCount').value) }));
+$('squadClear').addEventListener('click', () => save({ squadPicks: [] }));
+$('squadTry').addEventListener('click', () => window.celebrate({ title: 'Whoop whoop!', text: 'This is how your squad cheers for you.' }));
+
 function renderPhotoList(photos = {}) {
+  renderSquad();
   $('photoList').innerHTML = PHOTO_SLOTS.map(([slot, name]) => `<div class="photorow"><span class="thumb" style="${photoUrls[slot] ? `background-image:url('${photoUrls[slot]}')` : ''}"></span>
     <span class="grow">${esc(name)}</span><button class="ghost" data-pick="${slot}">${photos[slot] ? 'Change' : 'Choose'}</button>${photos[slot] ? `<button class="ghost" data-unpick="${slot}">Remove</button>` : ''}</div>`).join('');
   $('photoList').querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', async () => { const r = await api.photoPick(b.dataset.pick); if (r && r.error) warn(r.error); }));
@@ -189,7 +217,7 @@ const LOOK = { color: (v) => v, fontSize: Number, width: Number, lines: Number, 
 function fill(s) {
   S = s;
   CHECKS.forEach((k) => { $(k).checked = Boolean(s[k]); });
-  showAddons(s);
+  showAddons(s); renderSquad(s);
   SELECTS.forEach((k) => { $(k).value = s[k]; });
   $('triggerMouseButton').value = String(s.triggerMouseButton || 0);
   $('triggerAccelerator').value = s.triggerAccelerator || ''; $('expandAccelerator').value = s.expandAccelerator || '';

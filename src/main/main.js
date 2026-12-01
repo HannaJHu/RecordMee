@@ -987,16 +987,18 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
     return { files: filesList(), skipped };
   });
   // Your own page photos. Copied into %APPDATA%\RecordMee\photos, so they stay on this laptop only.
-  const PHOTO_SLOTS = ['home', 'practice', 'live', 'questions', 'stories', 'learned', 'facts', 'settings', 'background', 'celebrate'];
+  const PHOTO_SLOTS = ['home', 'practice', 'live', 'questions', 'stories', 'learned', 'facts', 'settings', 'background', 'celebrate', 'cheer1', 'cheer2', 'cheer3'];
+  const MOVING = (slot) => slot === 'celebrate' || /^cheer/.test(slot); // GIFs allowed
   const photoDir = () => path.join(app.getPath('userData'), 'photos');
   // The celebration slot also takes a GIF or a short video (your own congratulations animation).
   const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm' };
   ipcMain.handle('photo:pick', async (_e, slot) => {
     if (!PHOTO_SLOTS.includes(slot)) return { ok: false };
-    const exts = slot === 'celebrate' ? ['gif', 'mp4', 'webm', 'png', 'jpg', 'jpeg', 'webp'] : ['jpg', 'jpeg', 'png', 'webp'];
-    const r = await dialog.showOpenDialog(panel, { title: slot === 'celebrate' ? 'Pick your celebration GIF or video' : 'Pick a photo', properties: ['openFile'], filters: [{ name: slot === 'celebrate' ? 'GIF, video or picture' : 'Photos', extensions: exts }] });
+    const exts = slot === 'celebrate' ? ['gif', 'mp4', 'webm', 'png', 'jpg', 'jpeg', 'webp'] : MOVING(slot) ? ['png', 'gif', 'webp', 'jpg', 'jpeg'] : ['jpg', 'jpeg', 'png', 'webp'];
+    const title = slot === 'celebrate' ? 'Pick your celebration GIF or video' : MOVING(slot) ? 'Pick your cheerleader (a PNG with a see-through background looks best)' : 'Pick a photo';
+    const r = await dialog.showOpenDialog(panel, { title, properties: ['openFile'], filters: [{ name: MOVING(slot) ? 'GIF or picture' : 'Photos', extensions: exts }] });
     if (r.canceled || !r.filePaths[0]) return { ok: false };
-    const ext = path.extname(r.filePaths[0]).toLowerCase(); if (!MIME[ext] || !exts.includes(ext.slice(1))) return { ok: false, error: 'Pick a JPG, PNG or WEBP photo.' };
+    const ext = path.extname(r.filePaths[0]).toLowerCase(); if (!MIME[ext] || !exts.includes(ext.slice(1))) return { ok: false, error: MOVING(slot) ? 'Pick a PNG, GIF, WEBP or JPG.' : 'Pick a JPG, PNG or WEBP photo.' };
     if (fs.statSync(r.filePaths[0]).size > 40 * 1024 * 1024) return { ok: false, error: 'That file is over 40 MB. Try a shorter clip.' };
     fs.mkdirSync(photoDir(), { recursive: true });
     const name = `${slot}-${Date.now().toString(36)}${ext}`;
