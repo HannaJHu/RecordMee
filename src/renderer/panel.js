@@ -152,10 +152,10 @@ addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'a
 const PAGES = {
   home: { title: 'Home' },
   interviews: { title: 'My interviews' },
-  practice: { title: 'Practice', sec: 'interview', sub: 'practice' },
+  practice: { title: 'Practice', sec: 'interview', sub: 'practice', group: 'practice', tab: 'Say it out loud' },
   questions: { title: 'Interview questions', sec: 'interview', sub: 'questions' },
-  tech: { title: 'Tech questions', sec: 'interview', sub: 'tech' },
-  roast: { title: 'Resume roast', sec: 'interview', sub: 'roast' },
+  tech: { title: 'Practice', sec: 'interview', sub: 'tech', group: 'practice', tab: 'Tech questions' },
+  roast: { title: 'Practice', sec: 'interview', sub: 'roast', group: 'practice', tab: 'Resume roast' },
   stories: { title: 'My stories', sec: 'interview', sub: 'stories' },
   learned: { title: 'My voice', group: 'voice', tab: 'What it learned' },
   live: { title: 'Live call' },
@@ -182,7 +182,7 @@ function showTab(name) {
   document.body.dataset.group = name === 'home' ? 'home' : ['live', 'report'].includes(name) ? 'live' : name;
   $('pageTitle').textContent = pg.title;
   // My facts and My voice each hold a few pages, shown as small tabs at the top.
-  const ORDER = ['facts', 'background', 'library', 'voice', 'learned'];
+  const ORDER = ['practice', 'tech', 'roast', 'facts', 'background', 'library', 'voice', 'learned'];
   const groupPages = pg.group ? ORDER.filter((k) => PAGES[k].group === pg.group).map((k) => [k, PAGES[k]]) : [];
   $('pageTabs').innerHTML = groupPages.map(([k, v]) => `<button data-page="${k}" class="${k === name ? 'on' : ''}">${v.tab}</button>`).join('');
   $('pageTabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.page)));
@@ -568,6 +568,18 @@ function renderTranscript() {
   const allMe = !sp && lines.every((x) => x.who === 'ME');
   const name = (w) => (w === 'ME' ? 'You' : 'Them');
   $('callTranscript').innerHTML = lines.map((x, i) => { const w = sp ? sp[i] : x.who; return `<p class="turn ${allMe ? '' : w === 'ME' ? 'me' : 'them'}">${allMe ? '' : `<b>${name(w)}${sp ? '*' : ''}</b> `}${esc(x.text)}</p>`; }).join('');
+  // Your answers: how long each one was (at about 150 words a minute) and the words you used most.
+  const mine = lines.filter((x, i) => (sp ? sp[i] : x.who) === 'ME').map((x) => x.text).filter((t) => t.split(/\s+/).length >= 8);
+  if (!allMe && mine.length) {
+    const secs = mine.map((t) => Math.round(t.split(/\s+/).length / 2.5));
+    const fmt = (n) => (n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n} s`);
+    const fill = (S && S.fillerWords) || []; const count = {};
+    for (const t of mine) for (const f of fill) { const n = (t.toLowerCase().match(new RegExp(`\\b${f.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g')) || []).length; if (n) count[f] = (count[f] || 0) + n; }
+    const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, n]) => `${w} (${n})`).join(', ');
+    const long = secs.filter((x) => x > 120).length;
+    $('callLengths').innerHTML = `<b>Your answers</b> · ${mine.length} answers · about ${fmt(Math.round(secs.reduce((a, b) => a + b, 0) / secs.length))} each · longest ${fmt(Math.max(...secs))}${long ? ` · <span class="warnword">${long} over 2 minutes</span>` : ''}${top ? ` · most used ${esc(top)}` : ''}`;
+    $('callLengths').hidden = false;
+  } else $('callLengths').hidden = true;
   $('callWho').hidden = !(allMe || sp);
   $('callWho').textContent = sp ? 'Guess again' : 'Guess who said what (free AI)';
   $('callWhoState').textContent = sp ? '* Guessed by AI. It can be wrong.' : allMe ? 'Both voices came through your mic, so the app could not tell who spoke.' : '';
@@ -589,7 +601,7 @@ $('callPdfBtn').addEventListener('click', async () => {
   if (!CALL) return; const b = $('callPdfBtn'); b.disabled = true; b.textContent = 'Making it...';
   const r = await api.callPdf(CALL.id); b.disabled = false; b.textContent = 'Make into PDF'; if (!r.ok) warn(r.error);
 });
-// What the app learned from this call (Smart analyze runs by itself after each call, or with the button).
+// What the app learned from this call (Find questions and tips runs by itself after each call, or with the button).
 function renderAnalysis(a) {
   $('callAnalysis').hidden = !a;
   if (!a) return;
@@ -602,7 +614,7 @@ const OUTCOME_NOTE = { next: 'Nice! The interview moved to its next round, and t
 function renderOutcome(c) {
   $('callOutcome').hidden = !c || c.mode !== 'interview-practice';
   document.querySelectorAll('#callOutcome [data-co]').forEach((b) => b.classList.toggle('on', Boolean(c) && b.dataset.co === c.outcome));
-  $('callOutcomeNote').textContent = c && c.outcome ? (c.analysis ? OUTCOME_NOTE[c.outcome] : `${OUTCOME_NOTE[c.outcome]} Click Smart analyze so the app can learn from it.`.replace('and the app learned what worked. ', '')) : '';
+  $('callOutcomeNote').textContent = c && c.outcome ? (c.analysis ? OUTCOME_NOTE[c.outcome] : `${OUTCOME_NOTE[c.outcome]} Click Find questions and tips so the app can learn from it.`.replace('and the app learned what worked. ', '')) : '';
 }
 // Real interview or Practice (set by itself when the call started; tap to change)
 function renderKind(c) { document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.classList.toggle('on', Boolean(c) && b.dataset.kind === c.kind)); }
@@ -635,7 +647,7 @@ async function showTally() {
 showTally();
 $('callAnalyzeBtn').addEventListener('click', async () => {
   if (!CALL) return; const b = $('callAnalyzeBtn'); b.disabled = true; b.textContent = 'Analyzing...';
-  const r = await api.callAnalyze(CALL.id); b.disabled = false; b.textContent = 'Smart analyze';
+  const r = await api.callAnalyze(CALL.id); b.disabled = false; b.textContent = 'Find questions and tips';
   if (!r.ok) { warn(r.error); return; } renderAnalysis(r); CALL.analysis = r; renderOutcome(CALL); window.IV && window.IV.reload();
 });
 api.onCallAnalyzed((d) => { if (CALL && d.file && d.file.endsWith(CALL.id)) renderAnalysis(d); window.IV && window.IV.reload(); });

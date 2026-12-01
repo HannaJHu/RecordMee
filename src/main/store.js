@@ -12,6 +12,7 @@ const DEFAULTS = {
   sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
   addonCueCards: false, addonChips: false, addonBrief: false, addonRoundModes: false, // add-ons, off until you turn them on
   cueMode: 'full',
+  practicePersona: '',      // practice interviewer: '', 'recruiter', 'lead' or 'manager'
   squadOn: true, squadPicks: [], squadCount: 3, // cheer squad: [] picks = surprise me           // cue card mode: 'full' answer or 'points'
   interviewLessons: { worked: [], avoid: [] }, // learned from calls you marked moved on / didn't move on
   learnFromCalls: true,      // after each call, learn your voice from it and add the questions asked to the interview

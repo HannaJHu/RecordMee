@@ -776,3 +776,26 @@ details.advanced[open] > summary::after { content: " ▾"; }
 body[data-group="home"]:not(.incall) .topbar .callctl { display: none; }
 .photolist .photorow { flex-wrap: wrap; }
 #squadCard { grid-column: 1 / -1; }
+
+/* Practice upgrades */
+.nextlist { display: grid; gap: 6px; }
+.nextq { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); cursor: pointer; font: inherit; }
+.nextq:hover { border-color: var(--accent); }
+.nextq b { font-weight: 600; font-size: 14px; }
+.fixedpills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.fixedpill { background: #e5f6ec; color: #1f7a45; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; }
+[data-theme="dark"] .fixedpill { background: #1d3a2b; color: #8fe0b0; }
+.oddstag { display: inline-block; margin-left: 8px; font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 8px; vertical-align: 2px; }
+.ivcard .ring { position: relative; width: 46px; height: 46px; flex: none; margin-right: 12px; align-self: center; }
+.ivcard .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+
+/* Hover explainers: a dotted line means "hover me" */
+[data-tip] { position: relative; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+[data-tip]:hover::after, [data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 50; width: max-content; max-width: 240px;
+  background: var(--text); color: var(--card); font-size: 12px; font-weight: 400; line-height: 1.35; padding: 6px 9px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.15); white-space: normal; }
+.lengthstats { font-size: 13px; color: var(--muted); background: var(--surface-2, #f4f1ea); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
+.lengthstats b { color: var(--text); }
+.lengthstats .warnword { color: var(--warn, #b45309); }
+.ivcard > .grow { min-width: 0; }
+.ivcard .ivcardtools { flex-wrap: wrap; }
+.ivcard .ivcardtools input[type="datetime-local"] { max-width: 190px; }

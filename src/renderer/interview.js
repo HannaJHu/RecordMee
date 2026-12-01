@@ -97,7 +97,26 @@
     if (!qs.some((q) => q.id === currentQ)) currentQ = (qs.find((q) => !q.attempts.length) || qs[0]).id;
     $('ivPick').innerHTML = qs.map((q, i) => `<option value="${q.id}">${i + 1}. ${esc(q.text.slice(0, 80))}${q.attempts.length ? ' ✓' : ''}</option>`).join('');
     $('ivPick').value = currentQ;
-    showQuestion();
+    showQuestion(); renderNextList(qs);
+  }
+  // Practice these next: low scores or missed parts on the last try, and real-call questions with no kept answer.
+  function renderNextList(qs) {
+    const avg = (s) => { const v = Object.values(s || {}).map(Number).filter((x) => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+    const items = [];
+    for (const q of qs) {
+      const last = q.attempts[q.attempts.length - 1];
+      if (last) {
+        const a = avg(last.scores); const missed = (last.beats || []).filter((b) => !b.hit).length;
+        if ((a && a < 3.5) || missed >= 2) items.push({ q, why: a && a < 3.5 ? `Last score ${a.toFixed(1)} of 5` : `Missed ${missed} parts last time`, rank: (a || 3) - missed * 0.3 });
+      } else if ((q.heardIn || []).length && !q.answer?.approved) items.push({ q, why: `Asked in a real call, no answer kept`, rank: 1 });
+    }
+    items.sort((a, b) => a.rank - b.rank);
+    $('ivNextCard').hidden = !items.length;
+    $('ivNextList').innerHTML = items.slice(0, 5).map((x) => `<button class="nextq" data-nextq="${x.q.id}"><b>${esc(x.q.text)}</b><span class="muted small">${esc(x.why)}</span></button>`).join('');
+    $('ivNextList').querySelectorAll('[data-nextq]').forEach((b) => b.addEventListener('click', () => {
+      currentQ = b.dataset.nextq; $('ivPick').value = currentQ; $('ivResult').innerHTML = ''; showQuestion();
+      if ($('ivAutoRead').checked) speak(question().text); $('ivQ').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }));
   }
   function showQuestion() {
     const q = question();
@@ -181,6 +200,9 @@
     if (v.text) $('ivLive').textContent = v.text;
   });
 
+  const TIPS = { Situation: 'Where and when. One or two sentences of background.', Task: 'What your job was, or the goal.', Action: 'What YOU did, step by step. The biggest part.', Result: 'What changed, with a number if you have one.',
+    Present: 'Who you are now.', Past: 'What you did before that led here.', Future: 'What you want next, and why this job.', Answer: 'The direct answer, said first.', Reasoning: 'Why it is true, step by step.',
+    Assumptions: 'What you took for granted, said out loud.', Tradeoffs: 'What you gave up, and why it was worth it.', Check: 'How you would test that the answer is right.', Ownership: 'The part you personally did.', Proof: 'How you know the number is real.' };
   function showResult(q, setId, said, seconds, r) {
     const [lo, hi] = target(q);
     const technical = q.type === 'technical';
@@ -190,8 +212,9 @@
     const SC = { answered: 'Answered it', structure: 'Structure', specific: 'Specific', impact: 'Impact', delivery: 'Delivery' };
     const scores = r.scores && typeof r.scores === 'object' ? Object.entries(SC).filter(([k]) => r.scores[k]) : [];
     $('ivResult').innerHTML = `<div class="card">
+      ${(r.fixed || []).length ? `<div class="fixedpills"><span class="muted small">What you fixed</span>${r.fixed.map((f) => `<span class="fixedpill">✓ ${esc(f)}</span>`).join('')}</div>` : ''}
       ${scores.length ? `<div class="scores">${scores.map(([k, n]) => { const v = Math.max(1, Math.min(5, Math.round(Number(r.scores[k]) || 0))); return `<div class="score s${v}"><b>${v}<i>/5</i></b><span>${n}</span></div>`; }).join('')}</div>` : ''}
-      <div class="beats">${(r.beats || []).map((b) => `<span class="beat ${b.hit ? 'hit' : ''}">${b.hit ? '✓' : '○'} ${esc(b.name)}</span>`).join('')}</div>
+      <div class="beats">${(r.beats || []).map((b) => `<span class="beat ${b.hit ? 'hit' : ''}"${TIPS[b.name] ? ` data-tip="${esc(TIPS[b.name])}"` : ''}>${b.hit ? '✓' : '○'} ${esc(b.name)}</span>`).join('')}</div>
       ${r.goodLine ? `<p class="muted small" style="margin:12px 0 4px">Your best line</p><div class="goodline">${esc(r.goodLine)}</div>` : ''}
       ${r.praise ? `<p>${esc(r.praise)}</p>` : ''}
       <p class="muted small" style="margin:12px 0 4px">One thing to fix</p><div class="fix">${esc(r.fix)}</div>
@@ -233,12 +256,22 @@
   const cueLines = (full) => full.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 5).map((s) => s.split(/\s+/).slice(0, 6).join(' ').replace(/[,.;]$/, ''));
 
   // ---------- question lists (an interview, tech questions, resume roast) ----------
+  // How likely a question is: it matches the job post, or they asked it in real calls.
+  const STOP = new Set('about would could should their there which where what when your yours with from have this that tell describe time give example experience project work team'.split(' '));
+  const keys = (t) => [...new Set(String(t).toLowerCase().match(/[a-z][a-z0-9+-]{4,}/g) || [])].filter((w) => !STOP.has(w));
+  function oddsTags(q, set) {
+    const out = []; const post = String(set.posting || '').toLowerCase();
+    if (post) { const k = keys(q.text); const hit = k.filter((w) => post.includes(w)).length; if (hit >= 2 || (k.length === 1 && hit === 1)) out.push('In the job post'); }
+    const n = (q.heardIn || []).length; if (n) out.push(n === 1 ? 'Asked in 1 call' : `Asked in ${n} calls`);
+    return out;
+  }
   function renderQuestions(set, box, setId) {
     box.innerHTML = set.questions.length ? set.questions.map((q) => {
       const a = q.answer?.approved ? q.answer : null; const d = q.draft || null;
       const type = TYPE_NAMES[q.type] || q.type;
       const typeShown = type && !q.text.toLowerCase().includes(type.toLowerCase()) ? type : '';
-      return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>
+      const odds = oddsTags(q, set);
+      return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[typeShown, SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="ghost" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
@@ -520,7 +553,9 @@
       const p = ST.progress[x.id] || {};
       const roundNo = (x.rounds || []).filter((r) => r.outcome === 'next').length + 1;
       const badge = x.status === 'offer' ? '<i class="ivbadge offer">Offer 🎉</i>' : x.status === 'rejected' ? '<i class="ivbadge closed">Didn\'t move on</i>' : x.status === 'done' ? '<i class="ivbadge closed">Done</i>' : `<i class="ivbadge">Round ${roundNo} · ${esc(ST.stages[x.stage] || x.stage)}</i>`;
-      return `<div class="ivcard ${x.status === 'done' || x.status === 'rejected' ? 'isdone' : ''}"><div class="grow">
+      const ready = p.questions ? Math.round(100 * (0.65 * (p.kept || 0) + 0.35 * (p.practiced || 0)) / p.questions) : 0;
+      const ring = `<div class="ring" title="Ready: answers kept count most, practiced questions count too"><svg viewBox="0 0 36 36" width="46" height="46"><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--line)" stroke-width="3.5"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${(ready * 0.974).toFixed(1)} 100" transform="rotate(-90 18 18)"/></svg><b>${ready}%</b></div>`;
+      return `<div class="ivcard ${x.status === 'done' || x.status === 'rejected' ? 'isdone' : ''}">${ring}<div class="grow">
           <div class="t">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}<b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''} ${badge}</div>
           <div class="muted small">${esc(whenText(x.when))} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
           <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
@@ -586,6 +621,8 @@
     window.refreshAttach && window.refreshAttach('posting');
     if (!isEdit) $('ivGuess').click(); // start with likely questions right away, so practice can begin
   });
+  window.RM && window.rm.getSettings().then((s) => { $('ivPersona').value = s.practicePersona || ''; });
+  $('ivPersona').addEventListener('change', () => window.rm.saveSettings({ practicePersona: $('ivPersona').value }));
   $('ivRoundType').addEventListener('change', async () => { const cur = iv(); if (cur) render(await api.iv.save({ id: cur.id, roundType: $('ivRoundType').value })); });
   $('ivEdit').addEventListener('click', () => {
     const cur = iv(); editing = true;

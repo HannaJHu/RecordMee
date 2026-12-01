@@ -17,8 +17,8 @@
     <button data-tab="interviews"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>My interviews</span></button>
     <button data-tab="practice"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Practice</span></button>
     <button data-tab="questions"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Interview questions</span></button>
-    <button data-tab="tech"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6-6 6-6M15 6l6 6-6 6"/></svg><span>Tech questions</span></button>
-    <button data-tab="roast"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Resume roast</span></button>
+    <button data-tab="tech" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6-6 6-6M15 6l6 6-6 6"/></svg><span>Tech questions</span></button>
+    <button data-tab="roast" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Resume roast</span></button>
     <div class="navlabel">Calls</div>
     <button data-tab="report"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span>Call reports</span></button>
     <div class="navlabel">About me</div>
@@ -153,7 +153,7 @@
           <div class="herotext"><h2>Say it out loud. Get one fix.</h2><p>Every try teaches the app how you talk.</p></div>
         </div>
         <div class="card">
-          <div class="row"><label class="inline">Interview<select id="ivSet"></select></label></div>
+          <div class="row"><label class="inline">Interview<select id="ivSet"></select></label><label class="inline">Interviewer<select id="ivPersona"><option value="">Anyone</option><option value="recruiter">Recruiter</option><option value="lead">Engineering lead</option><option value="manager">Hiring manager</option></select></label></div>
           <div id="ivEmpty" class="empty" hidden></div>
           <div id="ivPractice">
           <div class="row"><label class="inline">Question<select id="ivPick"></select></label><label class="check" style="margin:0"><input type="checkbox" id="ivAutoRead" checked> Read questions out loud</label><button id="ivSpeak" class="iconbtn speak" title="Read it to me" aria-label="Read the question to me"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>
@@ -171,12 +171,13 @@
           </div>
         </div>
         <div id="ivResult"></div>
+        <div class="card" id="ivNextCard" hidden><h2>Practice these next</h2><p class="muted small">Your weakest last tries, and questions they really asked you with no answer kept yet.</p><div id="ivNextList" class="nextlist"></div></div>
       </div>
 
       <div id="sub-questions" class="ivsub">
         <div class="hero art slim" data-art="questions" data-photo="questions"><div class="herotext"><h2>Know what they'll ask.</h2><p>Get likely questions, then write and keep your best answers.</p></div></div>
         <div class="card">
-          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost">Turn Q&amp;A into a PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
+          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost" hidden>Turn Q&amp;A into a PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed.&#10;Or paste a whole prep guide (### Q: blocks) to bring in its answers too."></textarea></label>
           <button id="ivAddQs" class="ghost">Add these questions</button>
@@ -188,12 +189,14 @@
           <p class="muted small">These show on the Live call page during your call, so you have them ready at the end.</p>
         </div>
         <div id="ivQList"></div>
+        <details class="more" id="ivMore"><summary>More for this interview (notes, rules, PDF)</summary>
         <div class="row" id="ivPdfRow"><button id="ivPdfBottom" class="ghost">Turn Q&amp;A into a PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
         <div class="card" id="ivNotesCard"><h2>My notes for this interview</h2>
           <textarea id="ivNotes" rows="5" placeholder="Anything about this interview: who you're talking to, things to mention, questions to ask them, reminders."></textarea>
           <div class="row"><span id="ivNotesSaved" class="muted small">Saves as you type. Sample answers and coaching read these notes too.</span></div>
           <label>Rules for my answers in this interview<textarea id="ivRules" rows="3" placeholder="For example: Keep answers under 90 seconds. Always mention HyperXite when it fits. Say 'around 98%' instead of exact decimals."></textarea></label>
           <p id="ivRulesSaved" class="muted small">Saves as you type. Sample answers, coaching and live answers in this call all follow these rules.</p></div>
+        </details>
       </div>
 
       <div id="sub-stories" class="ivsub">
@@ -283,7 +286,7 @@
       <div class="row" id="cueModeRow" hidden><span class="small">Captions show</span><div class="seg" id="cueMode"><button data-cue="full">My full answer</button><button data-cue="points">Key points only</button></div></div>
       <label class="check"><input type="checkbox" id="liveEcho"> I'm on laptop speakers (ignore their voice in my mic)</label>
       <details class="more"><summary>More</summary>
-      <label class="check"><input type="checkbox" id="liveHideHead"> Hide the headline (jump right into the answer)</label>
+      <label class="check"><input type="checkbox" id="liveHideHead"> Hide the <span data-tip="The short first line of an answer, shown before the rest.">headline</span> (jump right into the answer)</label>
       <label class="check"><input type="checkbox" id="liveExpand"> Show my next point when I pause</label>
       </details>
       <p class="muted small">You can still tap Right Ctrl or the round AI button any time for an answer right now.</p>
@@ -437,7 +440,7 @@
         </details>
         <div class="row"><button id="openArena" class="ghost small">Compare AIs side by side</button></div>
         <label>Special words to listen for, separated by commas<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
-        <label>How the app hears the call<select id="sttEngine"><option value="deepgram">Deepgram, most accurate ($200 free credit)</option><option value="local">On this laptop (free, works offline)</option></select></label>
+        <label>How the app <span data-tip="Speech-to-text turns voices into words. Deepgram does it online and is very accurate. The free option runs on your laptop.">hears the call</span><select id="sttEngine"><option value="deepgram">Deepgram, most accurate ($200 free credit)</option><option value="local">On this laptop (free, works offline)</option></select></label>
       </div>
       <div class="card">
         <h2>Money spent</h2>
@@ -570,7 +573,7 @@
       <div class="row"><button id="callBack" class="ghost small">← All call reports</button></div>
       <div class="card calldetail">
         <div class="row callhead"><h2 id="callTitle">Call report</h2>
-          <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" class="ghost small">Make into PDF</button><button id="callAnalyzeBtn" class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Smart analyze</button></div>
+          <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" class="ghost small">Make into PDF</button><button id="callAnalyzeBtn" class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Find questions and tips</button></div>
         <div class="row" id="callRenameRow" hidden><input id="callRenameInput" placeholder="Name this call"><button id="callRenameSave" class="primary small">Save</button><button id="callRenameCancel" class="ghost small">Cancel</button></div>
         <div id="callMeta" class="muted small"></div>
         <div class="outcomerow" id="callKindRow"><span class="muted small">This was a</span>
@@ -580,6 +583,7 @@
           <span id="callNextPick" hidden>Next round<select id="callNextStage"></select><button id="callNextGo" class="primary small">Save</button></span>
           <span id="callOutcomeNote" class="muted small"></span></div>
         <div id="callAnalysis" class="callanalysis" hidden></div>
+        <div id="callLengths" class="lengthstats" hidden></div>
         <div id="report" class="report muted">Your report shows here when a call ends.</div>
         <details id="callTranscriptBox" hidden><summary>Full transcript</summary>
           <div class="row"><button id="callWho" class="ghost small">Guess who said what (free AI)</button><span id="callWhoState" class="muted small"></span></div>

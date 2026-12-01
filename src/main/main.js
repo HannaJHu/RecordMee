@@ -219,9 +219,11 @@ Return JSON only:
       const [q] = interviews.addQuestions(iv.id, [{ text: a.q }], 'heard');
       const target = q || iv.questions.find((x) => x.text.toLowerCase() === a.q.toLowerCase());
       if (q) addedQ++;
+      if (target) target.heardIn = [...new Set([...(target.heardIn || []), path.basename(file)])]; // for the "Asked in N calls" tag
       if (target && !target.answer?.approved && !target.draft) interviews.saveDraft(iv.id, target.id, { cues: cueLinesOf(a.answer), full: a.answer, model: 'What you said in the call' });
     }
     addedQ += interviews.addQuestions(iv.id, (out.likelyNext || []).slice(0, 10).map(String), 'ai').length;
+    interviews.save();
   }
   const analysis = { at: new Date().toISOString(), model: providers.label(out.model).replace(/\s*\(.*\)$/, ''), asked: asked.map((a) => a.q), improve: (out.improve || []).map(String).slice(0, 5), worked: (out.worked || []).map(String).slice(0, 4),
     learned: { lines: (out.bestLines || []).length, notes: (out.styleNotes || []).length, samples: fresh.length }, addedQuestions: addedQ, ivId: iv?.id || '' };
@@ -812,14 +814,28 @@ function setupIPC() {
   }));
   ipcMain.handle('iv:grade', wrap(async (_e, ivId, qId, transcript, seconds) => {
     const iv = interviews.get(ivId); const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
-    const r = await interviewAI.grade({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), question: q, transcript, seconds });
-    interviews.addAttempt(ivId, qId, { transcript, seconds, beats: r.beats, fix: r.fix });
+    const prev = (q.attempts || [])[q.attempts.length - 1] || null;
+    const r = await interviewAI.grade({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), question: q, transcript, seconds, persona: settings.practicePersona || '' });
+    const fillerCount = (() => { const c = new WordCounter(settings.fillerWords); c.add(transcript); return Object.values(c.snapshot().filler || {}).reduce((a, b) => a + (Number(b) || 0), 0); })();
+    interviews.addAttempt(ivId, qId, { transcript, seconds, beats: r.beats, fix: r.fix, scores: r.scores || null, fillers: fillerCount });
+    // What you fixed since your last try at this question: shown as small pills.
+    const hits = (b) => (b || []).filter((x) => x.hit).length;
+    const avg = (s) => { const v = Object.values(s || {}).map(Number).filter((x) => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+    const fixed = [];
+    if (prev) {
+      if (typeof prev.fillers === 'number' && fillerCount < prev.fillers) fixed.push(`${prev.fillers - fillerCount} fewer filler words`);
+      const [lo, hi] = TARGET[q.type] || TARGET.general;
+      const off = (s) => (s < lo ? lo - s : s > hi ? s - hi : 0);
+      if (off(seconds) + 5 < off(prev.seconds || 0)) fixed.push(`Closer to ${lo} to ${hi} seconds`);
+      if (hits(r.beats) > hits(prev.beats)) fixed.push(`Hit ${hits(r.beats) - hits(prev.beats)} more part${hits(r.beats) - hits(prev.beats) > 1 ? 's' : ''}`);
+      if (prev.scores && avg(r.scores) - avg(prev.scores) >= 0.4) fixed.push(`Score up ${(avg(r.scores) - avg(prev.scores)).toFixed(1)}`);
+    }
     const learnedNow = learnStyle(r.styleNotes, q.text);
     const best = addBestLine(settings.bestLines || [], r.goodLine, q.text);
     if (best) { settings = store.saveSettings({ bestLines: best }); both('settings', settings); }
     // Count filler words in this try, for free, on this laptop.
     const counter = new WordCounter(settings.fillerWords); counter.add(transcript);
-    return { result: { ...r, fillers: counter.snapshot().filler, learnedNow }, state: ivState() };
+    return { result: { ...r, fillers: counter.snapshot().filler, learnedNow, fixed, firstTry: !prev }, state: ivState() };
   }));
   ipcMain.handle('iv:followUp', (_e, ivId, text) => { const [q] = interviews.addQuestions(ivId, [text], 'followup'); return { state: ivState(), qId: q?.id }; });
 

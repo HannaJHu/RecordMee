@@ -161,7 +161,12 @@ Return JSON: {"cues":["..."],"number":"","storyId":"","full":"...","sources":[".
 
 // 4. Coach one practice try: which beats she hit, her best line, ONE fix, a stronger version built
 //    from her own sentences, and one follow-up question. Technical stage: ask "why / what if", never give the answer.
-async function grade({ keys, models, geminiKind, settings, interview, question, transcript, seconds }) {
+const PERSONAS = {
+  recruiter: 'THE INTERVIEWER IS A RECRUITER: cares about clear, friendly communication, motivation for the company, and a short, easy-to-follow story. Light on technical depth. The follow-up should be about fit, interest or logistics.',
+  lead: 'THE INTERVIEWER IS AN ENGINEERING LEAD: cares about technical depth, what ME personally built, numbers, tradeoffs and how ME debugged. Be strict on vague parts. The follow-up should dig into a technical detail ("why that part?", "how did you measure it?").',
+  manager: 'THE INTERVIEWER IS A HIRING MANAGER: cares about ownership, results, teamwork, and whether ME would do well on the team this summer. The follow-up should be about impact, a hard moment, or working with others.',
+};
+async function grade({ keys, models, geminiKind, settings, interview, question, transcript, seconds, persona = '' }) {
   const [lo, hi] = TARGET[question.type] || TARGET.general;
   const technical = question.type === 'technical';
   const roast = interview.id === 'roast';
@@ -182,7 +187,7 @@ ME'S ANSWER (speech-to-text, may have small mistakes):
 ${transcript}
 
 Coach this try using the coaching rules.
-- beats: the parts this question type needs (for STAR: Situation, Task, Action, Result; for intro: Present, Past, Future; for technical: Answer, Reasoning, Assumptions, Tradeoffs, Check), each marked hit true or false.
+${PERSONAS[persona] ? `${PERSONAS[persona]}\n` : ''}- beats: the parts this question type needs (for STAR: Situation, Task, Action, Result; for intro: Present, Past, Future; for technical: Answer, Reasoning, Assumptions, Tradeoffs, Check), each marked hit true or false.
 - scores: rate 1 to 5 each, honestly and strictly (3 = fine, 5 = could not be better): answered (did ME answer the actual question), structure (right shape for the type), specific (real project, actions, numbers), impact (clear result and why it mattered), delivery (length, filler words, clarity).
 - goodLine: ME's single best sentence, copied word for word from the answer.
 - praise: one honest sentence about what worked.
