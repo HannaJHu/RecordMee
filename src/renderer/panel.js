@@ -9,6 +9,34 @@ let factsDirty = false; // the fact sheet box has changes that are not saved yet
 function paintLogos(root = document) { root.querySelectorAll('[data-logo]').forEach((el) => { if (!el.dataset.done) { el.innerHTML = window.Logos ? Logos.logo(el.dataset.logo, Number(el.dataset.size) || 18) : ''; el.dataset.done = '1'; } }); }
 paintLogos();
 
+// ---------- your page photos ----------
+// Each page's banner can show your own photo. The bytes come from %APPDATA%\RecordMee\photos through the main process.
+const PHOTO_SLOTS = [['home', 'Home'], ['practice', 'Practice'], ['questions', 'Questions and answers'], ['stories', 'My stories'],
+  ['learned', 'What I learned'], ['live', 'Live call'], ['facts', 'My facts'], ['settings', 'Settings'], ['background', 'Whole app background (soft and blurred)']];
+const photoUrls = {}; let photoKey = '';
+async function applyPhotos(photos = {}) {
+  const key = JSON.stringify(photos); if (key === photoKey) return; photoKey = key;
+  for (const [slot] of PHOTO_SLOTS) {
+    if (photoUrls[slot]) { URL.revokeObjectURL(photoUrls[slot]); delete photoUrls[slot]; }
+    if (photos[slot]) {
+      const r = await api.photoGet(slot);
+      if (r && r.bytes) photoUrls[slot] = URL.createObjectURL(new Blob([r.bytes], { type: r.mime }));
+    }
+    document.querySelectorAll(`[data-photo="${slot}"]`).forEach((el) => {
+      el.classList.toggle('has-photo', Boolean(photoUrls[slot]));
+      if (photoUrls[slot]) el.style.setProperty('--photo', `url("${photoUrls[slot]}")`); else el.style.removeProperty('--photo');
+    });
+  }
+  document.body.classList.toggle('has-backdrop', Boolean(photoUrls.background));
+  renderPhotoList(photos);
+}
+function renderPhotoList(photos = {}) {
+  $('photoList').innerHTML = PHOTO_SLOTS.map(([slot, name]) => `<div class="photorow"><span class="thumb" style="${photoUrls[slot] ? `background-image:url('${photoUrls[slot]}')` : ''}"></span>
+    <span class="grow">${esc(name)}</span><button class="ghost" data-pick="${slot}">${photos[slot] ? 'Change' : 'Choose'}</button>${photos[slot] ? `<button class="ghost" data-unpick="${slot}">Remove</button>` : ''}</div>`).join('');
+  $('photoList').querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', async () => { const r = await api.photoPick(b.dataset.pick); if (r && r.error) warn(r.error); }));
+  $('photoList').querySelectorAll('[data-unpick]').forEach((b) => b.addEventListener('click', () => api.photoClear(b.dataset.unpick)));
+}
+
 // ---------- pages ----------
 // One page per item in the sidebar. Practice pages share one section; interview.js shows the right part.
 const PAGES = {
@@ -76,6 +104,7 @@ function fill(s) {
     const v = $(`${k}V`); if (v) v.textContent = s.overlay[k];
   }
   $('showRules').checked = Boolean(s.overlay.showRules);
+  applyPhotos(s.photos || {});
   renderLearned(s.styleNotes || []); renderBest(s.bestLines || []);
   if (document.activeElement !== $('resumeText')) $('resumeText').value = s.resumeText || '';
   document.querySelectorAll('#techTopics input').forEach((c) => { c.checked = (s.techTopics || []).includes(c.value); });

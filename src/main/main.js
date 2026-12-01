@@ -594,6 +594,32 @@ function setupIPC() {
     const skipped = r.canceled ? [] : store.addKnowledge(r.filePaths);
     return { files: store.listKnowledge(), skipped };
   });
+  // Your own page photos. Copied into %APPDATA%\RecordMee\photos, so they stay on this laptop only.
+  const PHOTO_SLOTS = ['home', 'practice', 'live', 'questions', 'stories', 'learned', 'facts', 'settings', 'background'];
+  const photoDir = () => path.join(app.getPath('userData'), 'photos');
+  const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+  ipcMain.handle('photo:pick', async (_e, slot) => {
+    if (!PHOTO_SLOTS.includes(slot)) return { ok: false };
+    const r = await dialog.showOpenDialog(panel, { title: 'Pick a photo', properties: ['openFile'], filters: [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false };
+    const ext = path.extname(r.filePaths[0]).toLowerCase(); if (!MIME[ext]) return { ok: false, error: 'Pick a JPG, PNG or WEBP photo.' };
+    fs.mkdirSync(photoDir(), { recursive: true });
+    const name = `${slot}-${Date.now().toString(36)}${ext}`;
+    fs.copyFileSync(r.filePaths[0], path.join(photoDir(), name));
+    const old = (settings.photos || {})[slot]; if (old) try { fs.unlinkSync(path.join(photoDir(), path.basename(old))); } catch { /* already gone */ }
+    settings = store.saveSettings({ photos: { ...(settings.photos || {}), [slot]: name } }); both('settings', settings);
+    return { ok: true };
+  });
+  ipcMain.handle('photo:get', (_e, slot) => {
+    const name = (settings.photos || {})[slot]; if (!name) return null;
+    try { const file = path.join(photoDir(), path.basename(name)); return { mime: MIME[path.extname(file).toLowerCase()] || 'image/jpeg', bytes: fs.readFileSync(file) }; } catch { return null; }
+  });
+  ipcMain.handle('photo:clear', (_e, slot) => {
+    const name = (settings.photos || {})[slot];
+    if (name) try { fs.unlinkSync(path.join(photoDir(), path.basename(name))); } catch { /* already gone */ }
+    const photos = { ...(settings.photos || {}) }; delete photos[slot];
+    settings = store.saveSettings({ photos }); both('settings', settings); return { ok: true };
+  });
   ipcMain.handle('knowledge:remove', (_e, name) => { store.removeKnowledge(name); return store.listKnowledge(); });
   // Free local speech model
   ipcMain.handle('model:status', () => ({ ready: localstt.modelReady(modelsRoot()), sizeMB: localstt.MODEL.sizeMB }));

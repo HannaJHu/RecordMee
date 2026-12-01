@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src blob:; script-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src blob:; script-src 'self' blob:">
 <title>RecordMee</title>
 <link rel="stylesheet" href="theme.css">
 </head>
 <body data-group="home">
+<div id="backdrop" data-photo="background" aria-hidden="true"></div>
 <aside>
   <div class="brand"><img src="../../build/icon.png" alt=""><b>RecordMee</b></div>
   <nav id="sidenav">
@@ -54,7 +55,7 @@
   <section id="tab-home" class="tab on">
     <div class="homegrid">
       <div class="homemain">
-        <div class="hero art" id="homeTip" data-art="home">
+        <div class="hero art" id="homeTip" data-art="home" data-photo="home">
           <div class="herotext">
             <h2>Ready for your next call?</h2>
             <p>Put on headphones and click Start call. Answers show up by themselves when they ask a question.</p>
@@ -129,7 +130,7 @@
     </div>
 
       <div id="sub-practice" class="ivsub on">
-        <div class="hero art slim" data-art="practice">
+        <div class="hero art slim" data-art="practice" data-photo="practice">
           <div class="herotext"><h2>Say it out loud. Get one fix.</h2><p>Every try teaches the app how you talk.</p></div>
         </div>
         <div class="card">
@@ -154,6 +155,7 @@
       </div>
 
       <div id="sub-questions" class="ivsub">
+        <div class="hero art slim" data-art="questions" data-photo="questions"><div class="herotext"><h2>Know what they'll ask.</h2><p>Get likely questions, then write and keep your best answers.</p></div></div>
         <div class="card">
           <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
@@ -164,6 +166,7 @@
       </div>
 
       <div id="sub-stories" class="ivsub">
+        <div class="hero art slim" data-art="stories" data-photo="stories"><div class="herotext"><h2>Your best stories, ready.</h2><p>Eight to ten real stories answer most questions.</p></div></div>
         <div class="card">
           <h2>My stories</h2>
           <p class="muted">Most interview questions can be answered with 8 to 10 real stories. The app drafts them from your fact sheet and your Claude chats. Check every fact, then keep the ones that are right.</p>
@@ -200,6 +203,7 @@
   </section>
 
   <section id="tab-learned" class="tab">
+    <div class="hero art slim" data-art="learned" data-photo="learned"><div class="herotext"><h2>It learns how you talk.</h2><p>How you like to say things, saved from every practice.</p></div></div>
     <div class="card">
       <h2>What I learned about how you talk</h2>
       <p class="muted">After each practice, the app compares what you said with its sample answer and saves what you like to do differently. Your future sample answers and live answers follow these. Change or delete anything that's wrong.</p>
@@ -226,6 +230,7 @@
   </section>
 
   <section id="tab-live" class="tab">
+    <div class="hero art slim" data-art="live" data-photo="live"><div class="herotext"><h2>Answers while you talk.</h2><p>Answers show up while you talk. Tap Right Ctrl any time.</p></div></div>
     <div class="card handsfree">
       <h2>Hands-free</h2>
       <label class="check"><input type="checkbox" id="liveAuto"> Answer by itself when they ask a question</label>
@@ -254,6 +259,7 @@
   </section>
 
   <section id="tab-facts" class="tab">
+    <div class="hero art slim" data-art="facts" data-photo="facts"><div class="herotext"><h2>Only what's true about you.</h2><p>Your projects, numbers and products. The AI only says what is here.</p></div></div>
     <div class="card">
       <h2>My fact sheet</h2>
       <p class="muted">This is the most important page. The AI uses only these facts for your projects, numbers and products. Without it, answers are generic.</p>
@@ -344,6 +350,7 @@
   </section>
 
   <section id="tab-settings" class="tab">
+    <div class="hero art slim" data-art="settings" data-photo="settings"><div class="herotext"><h2>Make it yours.</h2><p>Keys, AIs, captions and your own photos.</p></div></div>
     <div class="grid2">
       <div class="card">
         <h2>Keys</h2>
@@ -356,6 +363,11 @@
         <label><i data-logo="groq"></i> Groq key (free) <span id="kQ" class="muted"></span><input id="keyGroq" type="password" placeholder="gsk_..."></label>
         <div class="row"><button id="saveKeys" class="primary">Save keys</button><button id="testKeys" class="ghost">Test my keys</button></div>
         <div id="keyTest" class="small"></div>
+      </div>
+      <div class="card" id="photosCard">
+        <h2>Page photos</h2>
+        <p class="muted">Pick your own photo for each page. Photos stay on this laptop only.</p>
+        <div id="photoList" class="photolist"></div>
       </div>
       <div class="card">
         <h2><i data-logo="codex"></i> Codex with your ChatGPT plan</h2>

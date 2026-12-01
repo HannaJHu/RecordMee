@@ -368,3 +368,78 @@ label i[data-logo] { margin-right: 4px; }
 
 /* Small screens: banner text stays readable */
 @media (max-width: 1100px) { .hero.art h2 { font-size: 24px; } .hero.art { min-height: 150px; } }
+
+/* ===================== 0.5.8 look: her mood board =====================
+   Main colors come from her photos: limestone, cream, sand and soft white. Aqua from the pools is the
+   fresh highlight. Purple and sky blue stay as accents (main buttons, links, live states). */
+:root {
+  --bg: #F6F2EC; --side: #EFE9E1; --card: #FFFDF9; --surface-2: #F3EEE6;
+  --text: #2B2521; --ink-2: #554C44; --muted: #7D7268;
+  --line: #E8E0D4; --line-strong: #DCD2C3;
+  --accent: #6B4FB8; --accent-soft: #EEE8F8; --accent-hover: #5A40A3;
+  --sky: #2F86C9; --sky-soft: #E6F1F9;
+  --aqua: #3FA9A5; --aqua-soft: #DFF2F0; --pool: #9ED8D4;
+  --sand: #E9DFD0; --stone: #D9CDBB; --lilac: #ECE5F6; --ice: #E3EEF4; --mark: #D9EEEC;
+  --hi: inset 0 1px 0 rgba(255, 255, 255, .8);
+}
+:root[data-theme="dark"] {
+  --bg: #171412; --side: #13110F; --card: #201C19; --surface-2: #29241F;
+  --text: #F1EBE3; --ink-2: #D2C8BC; --muted: #A59A8D;
+  --line: #332D27; --line-strong: #433B33;
+  --accent: #B9A4F2; --accent-soft: #2C2540; --accent-hover: #CAB9F6;
+  --sky: #82C2EE; --sky-soft: #1C2A35; --aqua: #74CFCA; --aqua-soft: #18302F; --pool: #2F5F5C;
+  --sand: #2C2620; --stone: #3A322A; --lilac: #2C2540; --ice: #1E2A31; --mark: #1D3230;
+}
+/* Sidebar tiles in the new palette: stone and aqua, with purple and blue accents */
+aside nav [data-tab="home"] { --tile: var(--sand); --tile-ink: #8A6A45; }
+aside nav [data-tab="practice"], aside nav [data-tab="questions"], aside nav [data-tab="tech"], aside nav [data-tab="roast"], aside nav [data-tab="stories"] { --tile: var(--aqua-soft); --tile-ink: #2C8C88; }
+aside nav [data-tab="learned"] { --tile: var(--lilac); --tile-ink: var(--accent); }
+aside nav [data-tab="live"], aside nav [data-tab="report"] { --tile: var(--sky-soft); --tile-ink: var(--sky); }
+aside nav [data-tab="facts"], aside nav [data-tab="voice"], aside nav [data-tab="library"], aside nav [data-tab="background"] { --tile: #F4E9DD; --tile-ink: #9A6E4A; }
+aside nav [data-tab="arena"] { --tile: var(--accent-soft); --tile-ink: var(--accent); }
+:root[data-theme="dark"] aside nav [data-tab="home"], :root[data-theme="dark"] aside nav [data-tab="facts"], :root[data-theme="dark"] aside nav [data-tab="voice"],
+:root[data-theme="dark"] aside nav [data-tab="library"], :root[data-theme="dark"] aside nav [data-tab="background"] { --tile: var(--stone); --tile-ink: #E4C9A6; }
+:root[data-theme="dark"] aside nav [data-tab="practice"], :root[data-theme="dark"] aside nav [data-tab="questions"], :root[data-theme="dark"] aside nav [data-tab="tech"],
+:root[data-theme="dark"] aside nav [data-tab="roast"], :root[data-theme="dark"] aside nav [data-tab="stories"] { --tile: var(--aqua-soft); --tile-ink: var(--aqua); }
+:root[data-theme="dark"] aside nav [data-tab="learned"], :root[data-theme="dark"] aside nav [data-tab="arena"] { --tile: var(--accent-soft); --tile-ink: var(--accent); }
+.seg button.on { box-shadow: 0 1px 2px rgba(43,37,33,.1); }
+.seg button.on::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--aqua); margin-right: 7px; vertical-align: 1px; }
+
+/* Banners: painted limestone and pool water until her own photo is picked */
+.hero.art, .hero.art[data-art="practice"] { color: #fff;
+  background:
+    radial-gradient(70% 120% at 100% 100%, rgba(120, 205, 200, .85) 0%, rgba(120, 205, 200, 0) 60%),
+    radial-gradient(60% 90% at 78% 0%, rgba(255, 236, 214, .9) 0%, rgba(255, 236, 214, 0) 60%),
+    radial-gradient(80% 140% at 0% 0%, rgba(120, 98, 82, .9) 0%, rgba(120, 98, 82, 0) 70%),
+    linear-gradient(115deg, #8D7765 0%, #B9A48F 38%, #CFC2B0 62%, #8FC9C5 100%); }
+.hero.art[data-art="live"], .hero.art[data-art="settings"] { background:
+    radial-gradient(70% 120% at 100% 0%, rgba(255, 214, 190, .75) 0%, rgba(255, 214, 190, 0) 60%),
+    radial-gradient(70% 120% at 80% 100%, rgba(186, 170, 232, .8) 0%, rgba(186, 170, 232, 0) 60%),
+    linear-gradient(115deg, #6A5A86 0%, #8E7FA8 45%, #C7A9B8 100%); }
+.hero.art[data-art="learned"], .hero.art[data-art="stories"] { background:
+    radial-gradient(70% 120% at 100% 100%, rgba(150, 214, 210, .8) 0%, rgba(150, 214, 210, 0) 60%),
+    linear-gradient(115deg, #9A8C7E 0%, #C8BBAA 50%, #E4DACB 100%); }
+/* With her photo: the photo, plus a soft shade on the left so the white words stay readable */
+.hero.art.has-photo, .hero.art.has-photo[data-art] {
+  background: linear-gradient(100deg, rgba(36, 28, 22, .62) 0%, rgba(36, 28, 22, .3) 42%, rgba(36, 28, 22, 0) 72%), var(--photo) center / cover no-repeat; }
+.hero.art.has-photo::after { opacity: .08; }
+.hero.art.slim { margin-bottom: 14px; }
+.works i { background: rgba(255, 255, 255, .95); }
+
+/* Whole app background: her photo, blurred and faint */
+#backdrop { position: fixed; inset: -40px; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .4s ease;
+  background: var(--photo) center / cover no-repeat; filter: blur(28px) saturate(.9); }
+body.has-backdrop #backdrop { opacity: .32; }
+:root[data-theme="dark"] body.has-backdrop #backdrop { opacity: .16; }
+body.has-backdrop aside { background: color-mix(in srgb, var(--side) 82%, transparent); }
+
+/* Page photos list */
+.photolist { display: grid; gap: 6px; }
+.photorow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.photorow:last-child { border-bottom: 0; }
+.photorow .thumb { width: 56px; height: 34px; border-radius: var(--radius-xs); background: var(--surface-2) center / cover no-repeat; border: 1px solid var(--line); flex: none; }
+.photorow button { padding: 5px 12px; }
+
+/* ChatGPT's logo is black; make it light in dark mode */
+:root[data-theme="dark"] .logo[aria-label="ChatGPT"] { color: #F1EBE3 !important; }
+.topbar h1 { white-space: nowrap; }
