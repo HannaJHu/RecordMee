@@ -192,8 +192,11 @@ window.rm.onAnswer((a) => {
     $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');
-  } else if (a.state === 'head') { headText += a.text; render(); showState(); }
-  else if (a.state === 'body') { bodyText += a.text; render(); showState(); }
+  } else if (a.state === 'head') {
+    // Headline hidden: a backup AI still writes its first line as a "headline", so show it as the start of the answer instead.
+    if (S && S.hideHeadline) bodyText += a.text; else headText += a.text;
+    render(); showState();
+  } else if (a.state === 'body') { bodyText += a.text; render(); showState(); }
   else if (a.state === 'done') {
     done = true; ask.classList.remove('busy'); markUnchecked(a.unchecked);
     const warn = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';

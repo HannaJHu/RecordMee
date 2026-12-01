@@ -141,7 +141,13 @@ in ME's voice. No quotes, no label, no markdown.`;
 
 const SCRIPT_TASK = `Write what ME says out loud right after a one-line headline that already states the key fact.
 2 to 4 sentences, about 40 to 80 words, in ME's voice. Add the how, the why, a concrete detail or result.
-Do not repeat the headline word for word. No label, no quotes, no markdown.`;
+Do not repeat the headline word for word. No label, no quotes, no markdown.
+If one of ME'S PREPARED ANSWERS fits the question, say it word for word and in full, however long it is.`;
+
+// No headline: jump right into the answer.
+const DIRECT_TASK = `Write what ME says out loud to answer, starting right away with the answer itself (no summary line first).
+3 to 5 sentences, about 60 to 110 words, in ME's voice. Lead with the key fact, then the how, the why, a concrete detail or result.
+If one of ME'S PREPARED ANSWERS fits the question, say it word for word and in full, however long it is. No label, no quotes, no markdown.`;
 
 // Streams from any AI (Claude, ChatGPT, Gemini, Groq) with the same prompt. Adds the cost to the running total.
 // Opus 5.5 always thinks a little first, so it gets more room.
@@ -159,8 +165,10 @@ async function streamAny({ keys, settings, model, maxTokens, notes, transcript, 
 // Starts the headline and the script together. Each streams into its own callback.
 // keys: { claude, openai, gemini, groq }
 function answer({ keys, settings, transcript, notes = [], onHead, onBody, signal }) {
+  // Headline hidden in Settings: one stream, straight into the answer (also a little faster and cheaper).
+  if (settings.hideHeadline) return { head: Promise.resolve(''), body: streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: DIRECT_TASK, onText: onBody, signal }) };
   const head = streamAny({ keys, settings, model: settings.fastModel, maxTokens: 60, notes, transcript, task: HEADLINE_TASK, onText: onHead, signal });
-  const body = streamAny({ keys, settings, model: settings.smartModel, maxTokens: 400, notes, transcript, task: SCRIPT_TASK, onText: onBody, signal });
+  const body = streamAny({ keys, settings, model: settings.smartModel, maxTokens: 700, notes, transcript, task: SCRIPT_TASK, onText: onBody, signal });
   return { head, body };
 }
 

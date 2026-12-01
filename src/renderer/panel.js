@@ -172,7 +172,7 @@ function fill(s) {
   $('dailyCapUSD').value = s.dailyCapUSD;
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
   $('themeBtn').textContent = s.theme === 'dark' ? '☀ Light' : '☾ Dark';
-  $('liveAuto').checked = Boolean(s.alwaysAnswer); $('liveExpand').checked = Boolean(s.expandPoints); $('liveEcho').checked = s.echoFilter !== false;
+  $('liveAuto').checked = Boolean(s.alwaysAnswer); $('liveHideHead').checked = Boolean(s.hideHeadline); $('liveExpand').checked = Boolean(s.expandPoints); $('liveEcho').checked = s.echoFilter !== false;
   if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
   if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';
   if (document.activeElement !== $('factSheet') && !factsDirty) $('factSheet').value = s.factSheet || '';
@@ -219,6 +219,7 @@ CHECKS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).che
 SELECTS.forEach((k) => $(k).addEventListener('change', () => save({ [k]: $(k).value }).then(() => { if (k === 'sttEngine') refreshKeys(); })));
 $('triggerMouseButton').addEventListener('change', () => save({ triggerMouseButton: Number($('triggerMouseButton').value) }));
 $('liveAuto').addEventListener('change', () => save({ alwaysAnswer: $('liveAuto').checked }));
+$('liveHideHead').addEventListener('change', () => save({ hideHeadline: $('liveHideHead').checked }));
 $('liveExpand').addEventListener('change', () => save({ expandPoints: $('liveExpand').checked }));
 $('resetCaptions').addEventListener('click', () => save({ overlay: { x: null, y: null, width: 620, lines: 3, buttonX: null, buttonY: null } }));
 $('liveEcho').addEventListener('change', () => save({ echoFilter: $('liveEcho').checked }));

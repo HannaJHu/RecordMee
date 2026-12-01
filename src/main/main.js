@@ -313,7 +313,7 @@ async function askAnswer(source) {
     const a = prepared.answer;
     call.answering?.abort(); call.answering = null;
     both('answer', { state: 'start', source, heard });
-    both('answer', { state: 'head', text: a.cues[0] || prepared.question.text });
+    if (!settings.hideHeadline) both('answer', { state: 'head', text: a.cues[0] || prepared.question.text });
     // Your own full answer, word for word, so you can read it out. Just the key points if there is no full answer.
     const rest = a.full ? a.full : [...a.cues.slice(1), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
     if (rest) both('answer', { state: 'body', text: rest });
@@ -350,6 +350,7 @@ async function askAnswer(source) {
       try {
         await claude.answerWith({ keys, settings: aiSettings({ live: true }), model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
           mark(); const before = all; all += t;
+          if (settings.hideHeadline) { const b = t.replace(/\n+/g, ' '); bodyText += b; both('answer', { state: 'body', text: b }); return; } // no headline: all one answer
           // Line 1 is the headline, the rest is the script.
           const cut = all.indexOf('\n'); const was = before.indexOf('\n');
           if (cut < 0) { headText += t; both('answer', { state: 'head', text: t }); }
