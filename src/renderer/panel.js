@@ -163,7 +163,7 @@ function showTab(name) {
   if (pg.sub && window.IV) window.IV.sub(pg.sub);
   if (name === 'interviews' && window.IV) window.IV.reload();
   if (name === 'home') refreshHome();
-  if (name === 'report' && !reportLoading) showCalls($('callPick').value);
+  if (name === 'report' && !reportLoading) showCalls(callId);
   if (name === 'settings' && !window.codexChecked) { window.codexChecked = true; api.codexStatus().then((r) => showCodex(r)).catch(() => {}); }
 }
 
@@ -195,6 +195,7 @@ function fill(s) {
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
   $('themeBtn').textContent = s.theme === 'dark' ? '☀ Light' : '☾ Dark';
   $('liveAuto').checked = Boolean(s.alwaysAnswer); $('liveHideHead').checked = Boolean(s.hideHeadline); $('liveExpand').checked = Boolean(s.expandPoints); $('liveEcho').checked = s.echoFilter !== false;
+  $('talkCard').hidden = s.echoFilter !== false; // on laptop speakers both voices reach your mic, so talk time would be wrong
   if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
   if (document.activeElement !== $('keyterms')) $('keyterms').value = s.keyterms || '';
   if (document.activeElement !== $('factSheet') && !factsDirty) $('factSheet').value = s.factSheet || '';
@@ -454,21 +455,66 @@ api.onStatus((st) => {
 
 // ---------- call reports: the newest call shows first; pick any earlier call from the list ----------
 var reportLoading = false; // var: showTab may run before this line
+let CALLS = []; let callId = '';
+const callWhen = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 async function showCalls(pick) {
-  const list = await api.callsList();
-  const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  $('callPick').innerHTML = list.length ? list.map((c, i) => `<option value="${esc(c.id)}">${esc(when(c.startedAt))}${i === 0 ? ' (latest)' : ''}</option>`).join('') : '<option value="">No calls yet</option>';
-  if (!list.length) { $('report').textContent = 'Your report shows here when a call ends.'; $('callMeta').textContent = ''; $('callTranscriptBox').hidden = true; return; }
-  $('callPick').value = pick && list.some((c) => c.id === pick) ? pick : list[0].id;
-  showCall($('callPick').value);
+  CALLS = await api.callsList();
+  if (pick && CALLS.some((c) => c.id === pick)) callId = pick;
+  if (!CALLS.some((c) => c.id === callId)) callId = CALLS[0]?.id || '';
+  renderCallCards();
+  if (callId) showCall(callId); else { $('callTitle').textContent = 'Call report'; $('report').textContent = 'Your report shows here when a call ends.'; $('callMeta').textContent = ''; $('callTranscriptBox').hidden = true; $('callRename').hidden = true; }
 }
+// One small card per call, newest first. Search looks at the name, the summary and the date.
+function renderCallCards() {
+  const term = $('callSearch').value.trim().toLowerCase();
+  const list = CALLS.filter((c) => !term || `${c.title} ${c.summary} ${callWhen(c.startedAt)}`.toLowerCase().includes(term));
+  $('callCards').innerHTML = list.length ? list.map((c, i) => `<button class="callcard ${c.id === callId ? 'on' : ''}" data-call="${esc(c.id)}">
+      <b>${esc(c.title)}</b><span class="muted small">${esc(callWhen(c.startedAt))}${CALLS[0].id === c.id ? ' · latest' : ''} · ${c.words.toLocaleString()} words</span>
+      ${c.summary ? `<span class="small sum">${esc(c.summary)}</span>` : ''}</button>`).join('')
+    : `<p class="muted small">${CALLS.length ? 'No calls match that search.' : 'No calls yet. Your calls show here after they end.'}</p>`;
+  $('callCards').querySelectorAll('[data-call]').forEach((b) => {
+    b.addEventListener('click', () => { callId = b.dataset.call; renderCallCards(); showCall(callId); });
+    b.addEventListener('dblclick', () => { callId = b.dataset.call; showCall(callId).then(startRename); });
+  });
+}
+let CALL = null;
 async function showCall(id) {
-  const c = await api.callGet(id); if (!c) return;
-  $('report').textContent = c.report || 'No report for this call. Turn on "After-call report" in Settings to get one next time.';
-  $('callMeta').textContent = `${String(c.transcript).split(/\s+/).filter(Boolean).length.toLocaleString()} words`;
-  $('callTranscript').textContent = c.transcript || ''; $('callTranscriptBox').hidden = !c.transcript;
+  const c = await api.callGet(id); if (!c) return; CALL = c;
+  $('callTitle').textContent = c.title; $('callRename').hidden = false; $('callRenameRow').hidden = true;
+  $('report').classList.toggle('muted', !c.report);
+  $('report').innerHTML = c.report ? window.mdLite(c.report) : '<p>No report for this call. Turn on "After-call report" in Settings to get one next time.</p>';
+  $('callMeta').textContent = `${callWhen(c.startedAt)} · ${String(c.transcript).split(/\s+/).filter(Boolean).length.toLocaleString()} words`;
+  $('callTranscriptBox').hidden = !c.transcript;
+  renderTranscript();
 }
-$('callPick').addEventListener('change', () => showCall($('callPick').value));
+// The transcript as turns. When every line came through your mic (so it all says ME), names are hidden,
+// unless a free AI has guessed who said what.
+function renderTranscript() {
+  const lines = []; for (const l of String(CALL.transcript || '').split('\n')) { const m = l.match(/^(ME|THEM):\s?(.*)$/); if (m) lines.push({ who: m[1], text: m[2] }); else if (l.trim() && lines.length) lines[lines.length - 1].text += ` ${l.trim()}`; }
+  const sp = CALL.speakers && CALL.speakers.length === lines.length ? CALL.speakers : null;
+  const allMe = !sp && lines.every((x) => x.who === 'ME');
+  const name = (w) => (w === 'ME' ? 'You' : 'Them');
+  $('callTranscript').innerHTML = lines.map((x, i) => { const w = sp ? sp[i] : x.who; return `<p class="turn ${allMe ? '' : w === 'ME' ? 'me' : 'them'}">${allMe ? '' : `<b>${name(w)}${sp ? '*' : ''}</b> `}${esc(x.text)}</p>`; }).join('');
+  $('callWho').hidden = !(allMe || sp);
+  $('callWho').textContent = sp ? 'Guess again' : 'Guess who said what (free AI)';
+  $('callWhoState').textContent = sp ? '* Guessed by AI. It can be wrong.' : allMe ? 'Both voices came through your mic, so the app could not tell who spoke.' : '';
+}
+$('callWho').addEventListener('click', async () => {
+  if (!CALL) return; $('callWho').disabled = true; $('callWhoState').textContent = 'Reading the transcript...';
+  const r = await api.callSpeakers(CALL.id); $('callWho').disabled = false;
+  if (!r.ok) { $('callWhoState').textContent = ''; warn(r.error); return; }
+  CALL.speakers = r.speakers; renderTranscript();
+});
+function startRename() { $('callRenameRow').hidden = false; $('callRenameInput').value = CALL?.title || ''; $('callRenameInput').focus(); $('callRenameInput').select(); }
+async function saveRename() {
+  if (!CALL) return; const r = await api.callRename(CALL.id, $('callRenameInput').value);
+  if (!r.ok) { warn(r.error); return; } $('callRenameRow').hidden = true; showCalls(CALL.id);
+}
+$('callRename').addEventListener('click', startRename);
+$('callRenameSave').addEventListener('click', saveRename);
+$('callRenameCancel').addEventListener('click', () => { $('callRenameRow').hidden = true; });
+$('callRenameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveRename(); if (e.key === 'Escape') $('callRenameRow').hidden = true; });
+$('callSearch').addEventListener('input', renderCallCards);
 api.onReport((r) => {
   if (r.loading) { reportLoading = true; showTab('report'); $('report').textContent = 'Writing your report...'; return; }
   reportLoading = false; showTab('report'); showCalls(r.file ? r.file.split(/[\\/]/).pop() : '');
@@ -508,7 +554,12 @@ function showCatalog(cat) {
   $('libFolders').innerHTML = cat.folders.map((f) => `<div class="row small"><span>${esc(f.title)}</span><button class="ghost" data-folder="${esc(f.title)}">Remove</button></div>`).join('');
   $('libFolders').querySelectorAll('[data-folder]').forEach((b) => b.addEventListener('click', async () => showCatalog(await api.lib.removeFolder(b.dataset.folder))));
   const opts = cat.packs.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-  $('activePack').innerHTML = `<option value="">All my notes</option>${opts}`; $('activePack').value = cat.activePack || '';
+  // Topics with the same name get a number, so "spacex" saved twice doesn't look like one choice.
+  const seen = {}; const named = cat.packs.map((p) => { seen[p.name] = (seen[p.name] || 0) + 1; return { ...p, shown: seen[p.name] > 1 ? `${p.name} (${seen[p.name]})` : p.name }; });
+  $('activePack').innerHTML = `<option value="">All my chats (best for most calls)</option>${named.map((p) => `<option value="${esc(p.id)}">Only the topic ${esc(p.shown)}</option>`).join('')}`;
+  $('activePack').value = cat.activePack || '';
+  const act = named.find((p) => p.id === cat.activePack);
+  $('packNote').textContent = act ? `Only the chats in your "${act.shown}" topic are searched during calls. Topics are made on My facts, Claude chats.` : 'Live answers search all your imported Claude chats. You can narrow it to one topic here.';
   const pick = $('packPick').value;
   $('packPick').innerHTML = `<option value="">New topic</option>${opts}`;
   $('packPick').value = cat.packs.some((p) => p.id === pick) ? pick : '';

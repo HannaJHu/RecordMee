@@ -17,6 +17,7 @@ const { fileText } = require('./filetext');
 const spending = require('./spending');
 const { qaHtml } = require('./qapdf');
 const { calendarEvent } = require('./calendar');
+const { autoTitle, summaryLine, turns } = require('./callnotes');
 const updater = require('./updater');
 const { addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET } = require('./interviews');
 const interviewAI = require('./interviewAI');
@@ -738,19 +739,47 @@ function setupIPC() {
   ipcMain.handle('spending:summary', () => spending.summary());
   // Call reports: every saved call, newest first, and one call in full.
   const callsDir = () => path.join(app.getPath('userData'), 'calls');
+  const readCall = (id) => { const f = path.join(callsDir(), path.basename(String(id || ''))); return { f, r: JSON.parse(fs.readFileSync(f, 'utf8')) }; };
   ipcMain.handle('calls:list', () => {
     let names = []; try { names = fs.readdirSync(callsDir()).filter((f) => f.endsWith('.json')); } catch { return []; }
-    return names.sort().reverse().slice(0, 200).map((f) => {
+    return names.sort().reverse().slice(0, 300).map((f) => {
       try {
         const r = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8'));
-        return { id: f, startedAt: r.startedAt, mode: r.mode || '', hasReport: Boolean(r.report), words: String(r.transcript || '').split(/\s+/).filter(Boolean).length };
+        return { id: f, startedAt: r.startedAt, mode: r.mode || '', title: autoTitle(r), named: Boolean(r.title), summary: summaryLine(r.report),
+          hasReport: Boolean(r.report), words: String(r.transcript || '').split(/\s+/).filter(Boolean).length };
       } catch { return null; }
     }).filter(Boolean);
   });
   ipcMain.handle('calls:get', (_e, id) => {
-    const f = path.join(callsDir(), path.basename(String(id || '')));
-    try { const r = JSON.parse(fs.readFileSync(f, 'utf8')); return { id: path.basename(f), startedAt: r.startedAt, mode: r.mode, report: r.report || '', transcript: r.transcript || '', stats: r.stats || null, file: f }; } catch { return null; }
+    try { const { f, r } = readCall(id); return { id: path.basename(f), startedAt: r.startedAt, mode: r.mode, title: autoTitle(r), report: r.report || '', transcript: r.transcript || '', speakers: r.speakers || null, stats: r.stats || null, file: f }; } catch { return null; }
   });
+  // Rename a call (empty name = back to the automatic one). Only the name changes; the transcript stays as it was.
+  ipcMain.handle('calls:rename', (_e, id, title) => {
+    try { const { f, r } = readCall(id); r.title = String(title || '').trim().slice(0, 120); fs.writeFileSync(f, JSON.stringify(r, null, 2)); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  // Who said what: when both voices came through the mic, every line says ME. A free AI guesses each line's speaker.
+  // The guess is saved next to the transcript (the original lines are never changed).
+  ipcMain.handle('calls:speakers', wrap(async (_e, id) => {
+    const { f, r } = readCall(id);
+    const lines = turns(r.transcript).slice(0, 300);
+    if (!lines.length) throw new Error('This call has no transcript.');
+    const { keys, models, geminiKind } = prepModels(); if (!models.length) throw new Error('Add an AI key in Settings first (Groq and Gemini are free).');
+    const user = `This is a speech-to-text transcript of a ${r.mode === 'interview-practice' ? 'job interview' : 'call'} between ME (the student) and THEM (the other person). The speaker labels may be wrong, because both voices went through one mic.
+For each numbered line, say who most likely said it: ME or THEM. Questions and prompts are usually THEM; answers about ME's own background are ME.
+${lines.map((l, i) => `${i + 1}. ${l.text}`).join('\n')}
+Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} items.`;
+    let last = null;
+    for (const model of models) {
+      try {
+        const out = await providers.stream({ model, keys, geminiKind, system: 'You label speakers in transcripts. Reply with JSON only.', user, maxTokens: 1500, timeoutMs: 60000 });
+        const sp = (interviewAI.parseJson(out.text).speakers || []).map((x) => (/them/i.test(x) ? 'THEM' : 'ME'));
+        if (sp.length !== lines.length) throw new Error('The AI returned the wrong number of lines. Try again.');
+        r.speakers = sp; fs.writeFileSync(f, JSON.stringify(r, null, 2));
+        return { speakers: sp, model: writerName(model) };
+      } catch (e) { last = e; }
+    }
+    throw last || new Error('No AI could read this transcript.');
+  }));
   ipcMain.handle('knowledge:list', () => filesList());
   ipcMain.handle('knowledge:add', async () => {
     const r = await dialog.showOpenDialog(panel, { properties: ['openFile', 'multiSelections'],

@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('rm', {
   setAiPlan: (plan) => ipcRenderer.invoke('ai:plan', plan),
   callsList: () => ipcRenderer.invoke('calls:list'),
   callGet: (id) => ipcRenderer.invoke('calls:get', id),
+  callRename: (id, title) => ipcRenderer.invoke('calls:rename', id, title),
+  callSpeakers: (id) => ipcRenderer.invoke('calls:speakers', id),
   listKnowledge: () => ipcRenderer.invoke('knowledge:list'),
   addKnowledge: () => ipcRenderer.invoke('knowledge:add'),
   removeKnowledge: (name) => ipcRenderer.invoke('knowledge:remove', name),
