@@ -531,3 +531,6 @@ aside .version { padding-top: 2px; }
 .spendtop b { display: block; font-size: 22px; font-weight: 500; }
 .spendtop span { color: var(--muted); font-size: 12px; }
 .spendrows .row { justify-content: space-between; margin: 4px 0; }
+/* Which AI writes sample answers */
+.writerrow { justify-content: flex-end; align-items: center; gap: 8px; margin: 0 0 10px; }
+select.writerpick { width: auto; max-width: 260px; }

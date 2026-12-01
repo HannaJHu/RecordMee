@@ -42,7 +42,7 @@ const meText = (settings, notes = [], stories = []) => [
   (settings.styleNotes || []).length ? `HOW ME LIKES TO SAY THINGS (learned from practice):\n${settings.styleNotes.map((n) => `- ${n.text}`).join('\n')}` : '',
   (settings.bestLines || []).length ? `ME'S BEST LINES FROM PRACTICE (copy this phrasing and rhythm):\n${settings.bestLines.slice(-15).map((b) => `- ${b.line}`).join('\n')}` : '',
   settings.resumeText?.trim() ? `ME'S RESUME:\n${settings.resumeText.trim().slice(0, 6000)}` : '',
-  settings.background?.trim() ? `ME'S EXTRA NOTES AND FILES (project files, design docs, board summaries):\n${settings.background.trim().slice(0, 20000)}` : '',
+  settings.background?.trim() ? `ME'S EXTRA NOTES AND FILES (project files, design docs, board summaries):\n${settings.background.trim().slice(0, 12000)}` : '',
   stories.length ? `ME'S STORY BANK:\n${stories.map((s) => `[${s.id}] ${s.title}: S ${s.situation} | T ${s.task} | A ${s.action} | R ${s.result} | number ${s.number || '-'}`).join('\n')}` : '',
   notes.length ? `LIBRARY NOTES (ME's past chats and prep):\n${notes.map((n, i) => `[note ${i + 1}] ${n.title}\n${n.text}`).join('\n\n')}` : '',
 ].filter(Boolean).join('\n\n');
@@ -126,7 +126,7 @@ ${aboutInterview(interview)}
 
 QUESTION (${question.type}): ${question.text}
 
-${question.answer?.full ? `ME'S CURRENT KEPT ANSWER (ME wrote or approved this; write a fresh take that keeps ME's voice, order and favorite lines):\n${question.answer.full}\n\n` : ''}Write ME's answer for this question, using the right shape for its type.
+${question.draft?.full ? `AN EARLIER SAMPLE ME DID NOT LIKE (write a clearly different version, with a different opening and different wording; keep only the true facts):\n${question.draft.full}\n\n` : ''}${question.answer?.full ? `ME'S CURRENT KEPT ANSWER (ME wrote or approved this; write a fresh take that keeps ME's voice, order and favorite lines):\n${question.answer.full}\n\n` : ''}Write ME's answer for this question, using the right shape for its type.
 ${SHAPES}
 - Sound like ME talking: first person, plain words, short sentences, warm and a little excited. Pick the 2 or 3 details that matter most and leave the rest for follow-up questions. ${question.type === 'technical' ? '' : 'No more than one or two technical terms.'}
 - cues: 3 to 5 very short cue lines ME can glance at (a few words each), in the order ME would say them.

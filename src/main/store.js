@@ -9,6 +9,7 @@ const KNOWLEDGE_TYPES = { '.pdf': 'application/pdf', '.txt': 'text/plain', '.md'
 const DEFAULTS = {
   settingsVersion: 3,
   mode: 'interview-practice', // 'interview-practice' | 'sales'
+  sampleWriter: '',          // which AI writes sample answers ('' = automatic, free first)
   alwaysAnswer: true,         // hands-free: answer by itself when they ask a question
   expandPoints: true,         // small hint with your next point when you pause mid-answer
   echoFilter: true,           // on laptop speakers, ignore their voice coming back through your mic

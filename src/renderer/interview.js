@@ -13,6 +13,9 @@
   const loading = {}; // questions with an AI draft on the way
   const editQ = {}; // kept answers you are editing
   const fresh = {}; // samples written just now (shown open)
+  let WR = { list: [], chosen: '' }; // the AIs you can pick to write sample answers
+  async function loadWriters() { try { WR = await api.iv.writers(); } catch { /* keep the old list */ } render(); }
+  const writerSelect = () => `<select class="writerpick" title="Which AI writes the sample answer"><option value="">Automatic (free AI first)</option>${WR.list.map((w) => `<option value="${esc(w.id)}" ${w.id === WR.chosen ? 'selected' : ''}>${esc(w.label)}</option>`).join('')}${WR.chosen && !WR.list.some((w) => w.id === WR.chosen) ? `<option value="${esc(WR.chosen)}" selected>${esc(WR.chosen)} (no key yet)</option>` : ''}</select>`;
 
   const iv = () => ST && ST.interviews.find((x) => x.id === ST.activeInterview);
   const setObj = (id) => (ST && (DRILL_NAMES[id] ? (ST.drills || {})[id] : ST.interviews.find((x) => x.id === id))) || null;
@@ -57,6 +60,7 @@
     document.querySelectorAll('#ivSubnav button').forEach((b) => b.classList.toggle('on', b.dataset.sub === name));
     document.querySelectorAll('.ivsub').forEach((s) => s.classList.toggle('on', s.id === `sub-${name}`));
     $('ivSetup').hidden = name !== 'questions'; // the interview details only matter on Questions and answers
+    if (['questions', 'tech', 'roast'].includes(name)) loadWriters(); // keys may have changed in Settings
   }
 
   // ---------- practice ----------
@@ -224,10 +228,16 @@
       return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>
         <div class="qsrc" style="margin-top:6px">${[typeShown, SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="row" style="margin:0"><button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="ghost" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
-        ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${window.RM?.S?.useCodex ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
+        ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${a ? (editQ[q.id] ? editorHtml(q, a, 'kept') : keptHtml(q, a)) : ''}
         ${d && !loading[q.id] ? editorHtml(q, d, 'draft') : ''}</div>`;
     }).join('') : '';
+    if (set.questions.length) box.insertAdjacentHTML('afterbegin', `<div class="row writerrow"><span class="muted small">Sample answers written by</span>${writerSelect()}</div>`);
+    box.querySelectorAll('select.writerpick').forEach((sel) => sel.addEventListener('change', () => {
+      WR.chosen = sel.value; document.querySelectorAll('select.writerpick').forEach((x) => { x.value = sel.value; });
+      window.RM.save({ sampleWriter: sel.value });
+    }));
+    box.querySelectorAll('[data-again]').forEach((b) => b.addEventListener('click', () => draft(setId, b.dataset.again)));
     box.querySelectorAll('[data-draft]').forEach((b) => b.addEventListener('click', () => draft(setId, b.dataset.draft)));
     box.querySelectorAll('[data-prac]').forEach((b) => b.addEventListener('click', () => practice(setId, b.dataset.prac)));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => render(await api.iv.removeQuestion(setId, b.dataset.del))));
@@ -285,13 +295,13 @@
       ${!kept && (d.sources || []).length ? `<details><summary>Where the facts came from</summary>${d.sources.map((x) => `<div class="src">${esc(x)}</div>`).join('')}</details>` : ''}
       <div class="row"><button class="primary" data-keep="${q.id}">${kept ? 'Save my answer' : hasKept ? 'Keep this one instead' : 'Keep this version'}</button>
         <button class="ghost" data-recue="${q.id}">Rewrite key points</button>
-        ${kept ? `<button class="ghost" data-cancel="${q.id}">Cancel</button>` : hasKept ? `<button class="ghost" data-drop="${q.id}">Throw it away</button>` : ''}
+        ${kept ? `<button class="ghost" data-cancel="${q.id}">Cancel</button>` : `<button class="ghost" data-again="${q.id}" title="Don't like it? Write a different one">Write another one</button>${writerSelect()}${hasKept ? `<button class="ghost" data-drop="${q.id}">Throw it away</button>` : ''}`}
         <span class="muted small ednote">${kept ? 'Changed the full answer? Click Rewrite key points to update the bullets.' : `Written by ${esc(d.model || 'AI')}. Your changes save as you type.`}</span></div></div>`;
     return kept ? `<div class="kept">${body}</div>` : `<details class="draftbox" ${fresh[q.id] || !hasKept ? 'open' : ''} style="margin-top:10px"><summary>${title}</summary>${body}</details>`;
   }
   async function draft(setId, qId) {
     loading[qId] = true; render();
-    const r = await api.iv.draftAnswer(setId, qId);
+    const r = await api.iv.draftAnswer(setId, qId, WR.chosen);
     delete loading[qId];
     if (!r.ok) { render(); warn(r.error); return; }
     fresh[qId] = true; render(r.state);
@@ -403,5 +413,5 @@
     startNew: () => { if (!ST) { api.iv.state().then((st) => { ST = st; startNew(); }); return; } startNew(); },
   };
   sub('practice');
-  api.iv.state().then(render);
+  api.iv.state().then(render); loadWriters();
 })();

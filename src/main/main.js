@@ -268,8 +268,9 @@ async function readMyFiles() {
   filesText = { all: all.trim(), chars };
 }
 const filesList = () => store.listKnowledge().map((f) => ({ ...f, chars: filesText.chars[f.name] ?? null }));
-function aiSettings() {
-  const files = filesText.all;
+// live: a shorter slice of your files, so live answers stay fast (the library search adds the best bits).
+function aiSettings({ live = false } = {}) {
+  const files = live ? filesText.all.slice(0, 12000) : filesText.all;
   if (!attachments) return files ? { ...settings, background: joinText(settings.background, files) } : settings;
   return { ...settings, factSheet: joinText(settings.factSheet, attachments.text('facts')),
     background: joinText(joinText(settings.background, attachments.text('background')), files), resumeText: joinText(settings.resumeText, attachments.text('resume')) };
@@ -318,7 +319,7 @@ async function askAnswer(source) {
   if (overlay && !overlay.isVisible()) overlay.showInactive(); // hidden with the X: show again for a new answer
   both('answer', { state: 'start', source, heard });
   const { head, body } = claude.answer({
-    keys, settings: aiSettings(), transcript, notes, signal: ctrl.signal,
+    keys, settings: aiSettings({ live: true }), transcript, notes, signal: ctrl.signal,
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
   });
@@ -338,7 +339,7 @@ async function askAnswer(source) {
       both('answer', { state: 'backup', model: bm, reason });
       let all = '';
       try {
-        await claude.answerWith({ keys, settings: aiSettings(), model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
+        await claude.answerWith({ keys, settings: aiSettings({ live: true }), model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
           mark(); const before = all; all += t;
           // Line 1 is the headline, the rest is the script.
           const cut = all.indexOf('\n'); const was = before.indexOf('\n');
@@ -481,10 +482,26 @@ function setupIPC() {
   // ---------- Interview prep ----------
   // Free AIs first (Groq, then Gemini), Claude Haiku last, so practice doesn't use your Claude credit.
   // Interview prep: Codex on your ChatGPT plan first (if turned on), then the free AIs, then Claude Haiku.
-  const prepModels = () => {
+  // The AIs that write samples and coach practice. The one you picked goes first; the rest are backups.
+  const prepModels = (only = '') => {
     const keys = aiKeys(); const cat = liveCatalog();
-    return { keys, geminiKind: settings.geminiKind, models: [settings.useCodex && 'codex', cat.groq.models[0], cat.gemini.models[0], 'claude-haiku-5-5'].filter((m) => m && keys[providers.providerOf(m)]) };
+    const usable = (m) => m && keys[providers.providerOf(m)];
+    if (only) { if (!usable(only)) throw new Error(only === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[providers.providerOf(only)]?.name || 'AI'} key in Settings, or pick another AI.`); return { keys, geminiKind: settings.geminiKind, models: [only] }; }
+    const list = [settings.sampleWriter, settings.useCodex && 'codex', cat.groq.models[0], cat.gemini.models[0], 'claude-haiku-5-5'];
+    return { keys, geminiKind: settings.geminiKind, models: [...new Set(list.filter(usable))] };
   };
+  // The menu of AIs that can write a sample answer: the best model from each service you have a key for.
+  const writers = () => {
+    const keys = aiKeys(); const cat = liveCatalog(); const out = [];
+    for (const p of ['codex', 'groq', 'gemini', 'claude', 'openai']) {
+      if (!cat[p] || !keys[p]) continue;
+      const ms = p === 'claude' ? ['claude-haiku-5-5', 'claude-sonnet-5-5'] : cat[p].models.slice(0, p === 'gemini' ? 2 : 1);
+      for (const m of ms) out.push({ id: m, label: providers.label(m) });
+    }
+    return out;
+  };
+  const writerName = (m) => providers.label(m).replace(/\s*\(.*\)$/, '');
+  ipcMain.handle('iv:writers', () => ({ list: writers(), chosen: settings.sampleWriter || '' }));
   ipcMain.handle('codex:status', async () => {
     const found = codexFound(true);
     return { ...(await codex.status(found)), path: found ? found.exe : '', on: Boolean(settings.useCodex) };
@@ -530,11 +547,13 @@ function setupIPC() {
   }));
   ipcMain.handle('iv:saveStory', (_e, story) => { interviews.saveStories([story]); return ivState(); });
   ipcMain.handle('iv:deleteStory', (_e, id) => { interviews.deleteStory(id); return ivState(); });
-  ipcMain.handle('iv:draftAnswer', wrap(async (_e, ivId, qId) => {
+  ipcMain.handle('iv:draftAnswer', wrap(async (_e, ivId, qId, model) => {
     const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
     const notes = library.search(q.text, { limit: 6, maxChars: 7000 });
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
-    const r = await interviewAI.draftAnswer({ ...prepModels(), settings: aiSettings(), interview: withAttach(interviews.get(ivId)), question: q, notes, stories });
+    if (model === 'codex') codex.resume(); // you picked Codex on purpose: really try it
+    const r0 = await interviewAI.draftAnswer({ ...prepModels(model || ''), settings: aiSettings(), interview: withAttach(interviews.get(ivId)), question: q, notes, stories });
+    const r = { ...r0, model: writerName(r0.model) };
     const unchecked = claude.uncheckedNumbers(`${(r.cues || []).join(' ')} ${r.number || ''} ${r.full || ''}`, sourcesFor(notes, stories.map((s) => `${s.result} ${s.number}`).join('\n')));
     interviews.saveDraft(ivId, qId, { ...r, unchecked });
     return { draft: { ...r, unchecked }, state: ivState() };
@@ -563,7 +582,7 @@ function setupIPC() {
       try {
         const r = await interviewAI.draftAnswer({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), question: q, notes, stories });
         const unchecked = claude.uncheckedNumbers(`${(r.cues || []).join(' ')} ${r.number || ''} ${r.full || ''}`, sourcesFor(notes, stories.map((s) => `${s.result} ${s.number}`).join('\n')));
-        interviews.saveDraft(ivId, q.id, { ...r, unchecked }); model = r.model; done++;
+        interviews.saveDraft(ivId, q.id, { ...r, model: writerName(r.model), unchecked }); model = writerName(r.model); done++;
       } catch (e) { lastErr = e; }
     }
     send(panel, 'prep', { done, total: todo.length, finished: true });
@@ -628,7 +647,7 @@ function setupIPC() {
       const tries = [model, ...liveCatalog()[p].models.filter((m) => m !== model)].slice(0, 3);
       for (const m of tries) {
         try {
-          const out = await claude.answerWith({ keys, settings: aiSettings(), model: m, transcript, notes, onCost: (c) => { usd = c; },
+          const out = await claude.answerWith({ keys, settings: aiSettings({ live: true }), model: m, transcript, notes, onCost: (c) => { usd = c; },
             onText: (t) => { if (!first) first = Date.now() - t0; send(panel, 'arena', { model, text: t }); } });
           send(panel, 'arena', { model, asked: model, done: true, firstMs: first, totalMs: Date.now() - t0, usd, used: m, unchecked: claude.uncheckedNumbers(out, sources) });
           return;
