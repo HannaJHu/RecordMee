@@ -270,6 +270,12 @@ async function readMyFiles() {
   filesText = { all: all.trim(), chars };
 }
 const filesList = () => store.listKnowledge().map((f) => ({ ...f, chars: filesText.chars[f.name] ?? null }));
+// Live answers: your settings plus the rules you wrote for the interview this call is for.
+function liveSettings() {
+  const base = aiSettings({ live: true });
+  const iv = interviews && interviews.get(interviews.liveId());
+  return iv && iv.rules ? { ...base, background: joinText(`RULES ME SET FOR THIS INTERVIEW (${iv.company}). Always follow them:\n${iv.rules}`, base.background) } : base;
+}
 // live: a shorter slice of your files, so live answers stay fast (the library search adds the best bits).
 function aiSettings({ live = false } = {}) {
   const files = live ? filesText.all.slice(0, 12000) : filesText.all;
@@ -328,7 +334,7 @@ async function askAnswer(source) {
   if (overlay && !overlay.isVisible()) overlay.showInactive(); // hidden with the X: show again for a new answer
   both('answer', { state: 'start', source, heard });
   const { head, body } = claude.answer({
-    keys, settings: aiSettings({ live: true }), transcript, notes, signal: ctrl.signal,
+    keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal,
     onHead: (t) => { mark(); headText += t; both('answer', { state: 'head', text: t }); },
     onBody: (t) => { mark(); bodyText += t; both('answer', { state: 'body', text: t }); },
   });
@@ -348,7 +354,7 @@ async function askAnswer(source) {
       both('answer', { state: 'backup', model: bm, reason });
       let all = '';
       try {
-        await claude.answerWith({ keys, settings: aiSettings({ live: true }), model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
+        await claude.answerWith({ keys, settings: liveSettings(), model: bm, transcript, notes, signal: ctrl.signal, onText: (t) => {
           mark(); const before = all; all += t;
           if (settings.hideHeadline) { const b = t.replace(/\n+/g, ' '); bodyText += b; both('answer', { state: 'body', text: b }); return; } // no headline: all one answer
           // Line 1 is the headline, the rest is the script.
@@ -543,6 +549,14 @@ function setupIPC() {
   });
   ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
+  // Likely technical questions for one interview, from its job description and notes. Added to that interview.
+  ipcMain.handle('iv:techFor', wrap(async (_e, ivId) => {
+    const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
+    const notes = library.search(`${iv.role || ''} ${iv.company} project design circuit firmware sensor`, { limit: 5, maxChars: 6000 });
+    const r = await interviewAI.techQuestions({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), topics: ['job', 'ee', 'embedded'], avoid: iv.questions.map((q) => q.text), notes });
+    const added = interviews.addQuestions(ivId, r.questions, 'tech');
+    return { state: ivState(), model: writerName(r.model), added: added.length };
+  }));
   ipcMain.handle('iv:live', (_e, id) => { interviews.setLive(id); return ivState(); });
   // Add an interview to your calendar: a calendar file (opens Outlook or Windows Calendar), or Google Calendar in your browser.
   ipcMain.handle('iv:calendar', wrap(async (_e, ivId, kind) => {

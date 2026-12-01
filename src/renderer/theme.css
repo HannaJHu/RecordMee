@@ -565,3 +565,20 @@ body.incall .callctl:not(.gone) { display: inline-flex !important; }
 /* About me: small tabs and a one-line description under the page title */
 .pagedesc { margin: -4px 0 10px; }
 #pageTabs { margin-bottom: 8px; }
+
+/* My interviews: use the full width; buttons sit on the right and never overlap the text */
+.ivcard > .grow { flex: 1; min-width: 0; }
+.ivcard .t { overflow-wrap: anywhere; }
+.ivcardtools label.inline { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
+.ivcardbtns { flex: 0 0 auto; width: 150px; }
+.ivcardbtns button { width: 100%; }
+@media (max-width: 760px) { .ivcard { flex-direction: column; } .ivcardbtns { width: 100%; flex-direction: row; flex-wrap: wrap; } .ivcardbtns button { width: auto; } }
+/* Setup guide close button */
+
+.guidex { position: absolute; top: 14px; right: 16px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 20px; line-height: 1; padding: 0; cursor: pointer; }
+.guidex:hover { color: var(--text); border-color: var(--line-strong, var(--line)); }
+/* Advanced options on Interview questions */
+.advanced { margin-top: 12px; }
+.advanced > summary { cursor: pointer; color: var(--muted); }
+.ivcardbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 290px; }
+@media (max-width: 760px) { .ivcardbtns { width: 100%; } }

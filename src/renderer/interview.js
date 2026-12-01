@@ -51,6 +51,7 @@
       $('ivLiveNow').classList.toggle('islive', live);
       $('ivPdfRow').hidden = !cur.questions.length || editing;
       if (document.activeElement !== $('ivNotes') && $('ivNotes').dataset.iv !== cur.id) { $('ivNotes').value = cur.notes || ''; $('ivNotes').dataset.iv = cur.id; }
+      if (document.activeElement !== $('ivRules') && $('ivRules').dataset.iv !== cur.id) { $('ivRules').value = cur.rules || ''; $('ivRules').dataset.iv = cur.id; }
     } else $('ivQList').innerHTML = '';
     renderDrill('tech'); renderDrill('roast');
     renderCards(); renderLivePick();
@@ -373,6 +374,24 @@
       $('ivNotesSaved').textContent = 'Saved. Sample answers and coaching read these notes too.';
     }, 700);
   });
+  let rulesTimer = null;
+  $('ivRules').addEventListener('input', () => {
+    const id = $('ivRules').dataset.iv; if (!id) return;
+    $('ivRulesSaved').textContent = 'Saving...'; clearTimeout(rulesTimer);
+    rulesTimer = setTimeout(async () => {
+      const st = await api.iv.save({ id, rules: $('ivRules').value }); if (st) { ST = st; }
+      $('ivRulesSaved').textContent = 'Saved. Sample answers, coaching and live answers in this call all follow these rules.';
+    }, 700);
+  });
+  $('ivTechJD').addEventListener('click', async () => {
+    const cur = iv(); if (!cur) return;
+    $('ivTechJD').disabled = true; $('ivTechJDState').textContent = `Reading the job description...${window.RM?.S?.useCodex ? ' Codex can take up to a minute.' : ''}`;
+    const r = await api.iv.techFor(cur.id);
+    $('ivTechJD').disabled = false;
+    if (!r.ok) { $('ivTechJDState').textContent = ''; warn(r.error); return; }
+    $('ivTechJDState').textContent = `Added ${r.added} technical questions below${r.model ? `, written by ${r.model}` : ''}.`;
+    render(r.state);
+  });
   $('ivPdfTop').addEventListener('click', () => makePdf($('ivPdfTop')));
   $('ivPdfBottom').addEventListener('click', () => makePdf($('ivPdfBottom')));
   $('ivDraftAll').addEventListener('click', () => { const cur = iv(); if (cur) { prepEl = $('ivGuessState'); prepareAll(cur.id, prepEl, $('ivDraftAll')); } });
@@ -445,7 +464,7 @@
           <div class="muted small">${esc(whenText(x.when))} · ${esc(ST.stages[x.stage] || x.stage)} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
           <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
             <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to Google Calendar</button></div></div>
-        <div class="ivcardbtns"><button class="primary" data-join="${x.id}">Join call</button><button class="ghost" data-openq="${x.id}">Open</button><button class="ghost" data-openp="${x.id}">Practice</button></div></div>`;
+        <div class="ivcardbtns"><button class="primary" data-join="${x.id}">Join call</button><button class="ghost" data-openq="${x.id}">Open</button><button class="ghost" data-openp="${x.id}">Practice</button><button class="ghost" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Turn into PDF</button></div></div>`;
     }).join('') : `<p class="muted">${ST.interviews.length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
     const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
     $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));
@@ -454,6 +473,10 @@
       const st = await api.iv.save({ id: el.dataset.when, when: el.value }); render(st);
     }));
     const cal = (b, kind) => b.addEventListener('click', async () => { const r = await api.iv.calendar(b.dataset[kind === 'google' ? 'gcal' : 'cal'], kind); if (!r.ok) warn(r.error); });
+    $('ivCards').querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true; const t = b.textContent; b.textContent = 'Making it...';
+      const r = await api.iv.pdf(b.dataset.pdf); b.disabled = false; b.textContent = t; if (!r.ok) warn(r.error);
+    }));
     $('ivCards').querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => joinCall(b.dataset.join)));
     $('ivCards').querySelectorAll('[data-gcal]').forEach((b) => cal(b, 'google'));
   }

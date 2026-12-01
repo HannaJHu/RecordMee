@@ -171,6 +171,11 @@
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed."></textarea></label>
           <button id="ivAddQs" class="ghost">Add these questions</button>
+          <details id="ivAdvanced" class="advanced"><summary>Advanced</summary>
+            <div class="row"><button id="ivTechJD" class="ghost">Likely technical questions</button><span id="ivTechJDState" class="muted small">Reads this job's description and notes, then adds technical questions they might ask.</span></div>
+            <label>Rules for my answers in this interview<textarea id="ivRules" rows="3" placeholder="For example: Keep answers under 90 seconds. Always mention HyperXite when it fits. Say 'around 98%' instead of exact decimals. Never mention salary."></textarea></label>
+            <p id="ivRulesSaved" class="muted small">Saves as you type. Sample answers, coaching and live answers in this call all follow these rules.</p>
+          </details>
         </div>
         <div id="ivQList"></div>
         <div class="row" id="ivPdfRow"><button id="ivPdfBottom" class="ghost">Turn Q&amp;A into a PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
@@ -485,7 +490,7 @@
   <div class="row"><button id="consentCancel" class="ghost">Cancel</button><button id="consentGo" class="primary" disabled>Start</button></div>
 </dialog>
 
-<dialog id="guide" class="guide"><div id="guideBody"></div>
+<dialog id="guide" class="guide"><button id="gClose" class="guidex" title="Close the setup guide">×</button><div id="guideBody"></div>
   <div class="foot"><button id="gBack" class="ghost">Back</button><span id="gStep" class="muted small"></span><span class="grow"></span><button id="gSkip" class="ghost">Skip for now</button><button id="gNext" class="primary">Next</button></div>
 </dialog>
 

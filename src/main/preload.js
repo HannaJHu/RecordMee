@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('rm', {
     setActive: (id) => ipcRenderer.invoke('iv:active', id),
     setLive: (id) => ipcRenderer.invoke('iv:live', id),
     pdf: (ivId) => ipcRenderer.invoke('iv:pdf', ivId),
+    techFor: (ivId) => ipcRenderer.invoke('iv:techFor', ivId),
     calendar: (ivId, kind) => ipcRenderer.invoke('iv:calendar', ivId, kind),
     addQuestions: (ivId, text) => ipcRenderer.invoke('iv:addQuestions', ivId, text),
     removeQuestion: (ivId, qId) => ipcRenderer.invoke('iv:removeQuestion', ivId, qId),

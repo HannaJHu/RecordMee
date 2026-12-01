@@ -126,6 +126,8 @@
   }
   $('gNext').addEventListener('click', () => go(1, true));
   $('gSkip').addEventListener('click', () => go(1, false));
+  // The X: close the guide. It won't open by itself again; reopen it any time from "Setup guide" in the sidebar.
+  $('gClose').addEventListener('click', () => { try { localStorage.setItem('rmGuideClosed', '1'); } catch { /* ignore */ } dlg.close(); });
   $('gBack').addEventListener('click', () => { if (step > 0) go(-1, false); });
   // Closing with Esc counts as "later": it opens again next time until finished.
   dlg.addEventListener('close', () => window.RM.refreshHome());
@@ -136,6 +138,7 @@
   const autoOpen = async (tries = 0) => {
     const s = await api.getSettings();
     if (s.setupDone) return;
+    try { if (localStorage.getItem('rmGuideClosed') === '1') return; } catch { /* ignore */ }
     if (!window.RM || !window.RM.S) { if (tries < 40) setTimeout(() => autoOpen(tries + 1), 250); return; }
     window.Guide.open(0);
   };
