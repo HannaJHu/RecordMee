@@ -1161,6 +1161,8 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
   ipcMain.on('trigger', () => askAnswer('button'));
   ipcMain.on('expand', () => askAnswer('expand'));
   ipcMain.on('shorter', () => askAnswer('shorter'));
+  // A link you clicked in a text box opens in your browser (web links only).
+  ipcMain.on('link:open', (_e, url) => { try { const u = new URL(String(url)); if (u.protocol === 'https:' || u.protocol === 'http:') shell.openExternal(u.href); } catch { /* not a link */ } });
   // Recap: show what they just asked, from the transcript (no AI, instant).
   ipcMain.on('recap', () => {
     if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }

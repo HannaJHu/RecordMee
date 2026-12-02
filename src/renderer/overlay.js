@@ -31,9 +31,18 @@ function apply(settings) {
   const W = innerWidth; const H = innerHeight;
   box.style.width = `${o.width}px`;
   box.style.left = `${o.x ?? Math.round((W - o.width) / 2)}px`; box.style.top = `${o.y ?? Math.round(H * 0.62)}px`;
-  ask.style.left = `${o.buttonX ?? W - o.buttonSize - 24}px`; ask.style.top = `${o.buttonY ?? 90}px`;
   ask.style.display = settings.showButton ? 'block' : 'none';
+  ask.classList.toggle('pill', settings.buttonStyle !== 'round');
+  if (!ask.classList.contains('busy')) setAskLabel();
+  // Keep the button fully on screen, even after it grew from a round button to a wider "Get answer" one.
+  const bw = ask.offsetWidth || o.buttonSize; const bh = ask.offsetHeight || o.buttonSize;
+  ask.style.left = `${Math.max(8, Math.min(o.buttonX ?? W - bw - 24, W - bw - 8))}px`; ask.style.top = `${Math.max(8, Math.min(o.buttonY ?? 90, H - bh - 8))}px`;
   placeNudge(); showState(); layout(true);
+}
+// The on-screen button: "Get answer" (or a small round AI button). It says Thinking while the answer comes.
+function setAskLabel(busy = false) {
+  const words = !S || S.buttonStyle !== 'round';
+  ask.querySelector('span').textContent = words ? (busy ? 'Thinking...' : 'Get answer') : 'AI';
 }
 function placeNudge() { nudge.style.left = box.style.left; nudge.style.top = `${parseInt(box.style.top, 10) - 46}px`; }
 
@@ -192,7 +201,7 @@ window.rm.onAnswer((a) => {
   clearTimeout(clearTimer);
   if (a.state === 'start') {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
-    stopAuto(); ask.classList.add('busy'); setText(''); $('chips').hidden = true;
+    stopAuto(); ask.classList.add('busy'); setAskLabel(true); setText(''); $('chips').hidden = true;
     $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');
@@ -202,16 +211,16 @@ window.rm.onAnswer((a) => {
     render(); showState();
   } else if (a.state === 'body') { bodyText += a.text; render(); showState(); }
   else if (a.state === 'done') {
-    done = true; ask.classList.remove('busy'); markUnchecked(a.unchecked);
+    done = true; ask.classList.remove('busy'); setAskLabel(); markUnchecked(a.unchecked);
     const warn = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';
     timing.textContent = a.partial === 'recap' ? '' : [a.partial, warn.replace(/^ · /, '')].filter(Boolean).join(' · ');
     showChips();
     showState(); if (mode() === 'auto') setTimeout(startAuto, 800);
   } else if (a.state === 'fallback') {
-    done = true; ask.classList.remove('busy'); tag = 'from your notes';
+    done = true; ask.classList.remove('busy'); setAskLabel(); tag = 'from your notes';
     headText = a.text || ''; bodyText = ''; render(a.text ? '' : 'Nothing in your notes matches.');
     timing.textContent = a.reason || 'offline';
-  } else if (a.state === 'error') { ask.classList.remove('busy'); answer = ''; setText('', a.text); timing.textContent = ''; clearTimer = setTimeout(clear, 6000); }
+  } else if (a.state === 'error') { ask.classList.remove('busy'); setAskLabel(); answer = ''; setText('', a.text); timing.textContent = ''; clearTimer = setTimeout(clear, 6000); }
   else if (a.state === 'clear') clear();
 });
 

@@ -841,3 +841,21 @@ aside nav .dot.todo { background: #E0A33A; } /* to do: warm amber, clearly not t
 body.incall #tab-live.on { display: flex; flex-direction: column; }
 body.incall #tab-live > .grid { order: -1; }
 body.incall #tab-live > .hero { display: none; }
+
+/* Blue links in text boxes, like Google Docs */
+.linkwrap { position: relative; }
+.linkback { position: absolute; inset: 0; box-sizing: border-box; border-style: solid; border-color: transparent; overflow: hidden;
+  white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; color: var(--text); pointer-events: none; z-index: 0; }
+.linkback .lk { color: #1a73e8; text-decoration: underline; text-underline-offset: 2px; }
+:root[data-theme="dark"] .linkback .lk { color: #8ab4f8; }
+.linkwrap textarea { position: relative; z-index: 1; white-space: pre-wrap; overflow-wrap: break-word; }
+.linkwrap textarea.haslinks { color: transparent; caret-color: var(--text); background: transparent; }
+.linkwrap:has(textarea.haslinks) { background: var(--card); border-radius: var(--radius-sm); }
+.linkwrap textarea.haslinks::selection { color: transparent; background: rgba(26, 115, 232, .25); }
+.linktip { position: absolute; z-index: 5; display: flex; align-items: center; gap: 10px; max-width: 360px; padding: 6px 8px 6px 12px;
+  background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.14); font-size: 13px; }
+.linktip .lurl { color: #1a73e8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.linktip button { flex: none; border: 0; background: var(--accent-soft); color: var(--accent); border-radius: 8px; padding: 4px 10px; font-weight: 600; cursor: pointer; }
+/* The Attach file button no longer sits on top of a long label */
+label.haslink { padding-right: 104px; }
+label.haslink > .linkwrap, label.haslink > textarea { margin-right: -104px; width: calc(100% + 104px); }

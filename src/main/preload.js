@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('rm', {
   expand: () => ipcRenderer.send('expand'),
   shorter: () => ipcRenderer.send('shorter'),
   recap: () => ipcRenderer.send('recap'),
+  openLink: (url) => ipcRenderer.send('link:open', url),
   overlayMouse: (inside) => ipcRenderer.send('overlay:mouse', inside),
   saveOverlay: (patch) => ipcRenderer.send('overlay:save', patch),
   dismiss: () => ipcRenderer.send('overlay:dismiss'),

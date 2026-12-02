@@ -54,6 +54,7 @@ const DEFAULTS = {
   panicAccelerator: 'Ctrl+Shift+H', // hide/show overlay
   hideFromShare: true,
   showButton: true,
+  buttonStyle: 'words',      // on-screen button: 'words' (Get answer) or 'round' (AI)
   fillerWords: ['um', 'uh', 'like', 'basically', 'you know', 'kind of', 'sort of', 'literally', 'actually', 'so yeah'],
   background: '',
   overlay: {
