@@ -293,7 +293,7 @@ async function showPlans() {
   const p = plans[chosen];
   $('aiPlanNote').textContent = chosen && p && p.smart
     ? `${PLAN_TEXT[chosen]} Answers from ${p.smartName.replace(/\s*\(.*\)$/, '').split(',')[0]}, ${perAnswerText(p.usd)}. If it runs out of credit, the backup AI answers instead.`
-    : !(plans.cheapest.smart || plans.balanced.smart || plans.best.smart) ? 'Pick one and the app chooses the AIs for you. Add a key above to see prices.'
+    : !(plans.cheapest.smart || plans.balanced.smart || plans.best.smart) ? 'Pick one and the app chooses the AIs for you. Add a key in the Keys section to see prices.'
     : `Pick one and the app chooses the AIs for you. Save money is ${perAnswerText(plans.cheapest.usd)}, Balanced ${perAnswerText(plans.balanced.usd)}, Best answers ${perAnswerText(plans.best.usd)}.`;
 }
 document.querySelectorAll('#aiPlan button').forEach((b) => b.addEventListener('click', async () => {
@@ -370,7 +370,7 @@ function filterSettings(raw) {
       g.classList.toggle('nomatch', Boolean(q) && !gAny); if (title) title.classList.toggle('nomatch', Boolean(q) && !gAny);
       if (gAny) secAny = true;
     });
-    sec.classList.toggle('hit', Boolean(q) && secAny); if (secAny) any = true;
+    sec.classList.toggle('found', Boolean(q) && secAny); if (secAny) any = true;
   });
   $('setNoMatch').hidden = !q || any;
 }
@@ -522,7 +522,7 @@ async function beginCall() {
       Capture.stop(); setLive(false); await api.stopCall();
       if (c.error) warn(`Could not capture audio: ${c.error.message}`);
     }
-  } finally { starting = false; }
+  } catch (e) { Capture.stop(); setLive(false); warn(e?.message || 'The call could not start.'); } finally { starting = false; }
 }
 $('askBtn').addEventListener('click', () => api.trigger());
 $('expandBtn').addEventListener('click', () => api.expand());

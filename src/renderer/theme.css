@@ -1009,7 +1009,7 @@ body.incall .bankmini { display: flex; align-items: center; gap: 8px; max-width:
 .setbody { min-width: 0; max-width: 780px; container-type: inline-size; }
 .setsec { display: none; } .setsec.on { display: block; }
 .setbody.searching .setsec { display: none; }
-.setbody.searching .setsec.hit { display: block; margin-bottom: 30px; }
+.setbody.searching .setsec.found { display: block; margin-bottom: 30px; }
 .setbody.searching .setlead, .setbody.searching .setnote { display: none; }
 .setnomatch { padding: 24px 4px; }
 #tab-settings .sethead { font: 400 26px/1.2 var(--serif); letter-spacing: -0.01em; margin: 0 0 6px; }

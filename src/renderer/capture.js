@@ -66,6 +66,7 @@ const Capture = {
     const mark = (k) => { steps[k] = performance.now() - t0; };
     // All at the same time: audio engine, mic, and (for a call) their audio.
     const ctxP = this.warm().then((c) => { mark('engine'); return c; });
+    ctxP.catch(() => {}); // handled where it is awaited; never an unhandled rejection after Cancel
     const n = ++micOpens;
     const micP = navigator.mediaDevices.getUserMedia(MIC).then((s) => {
       mark('mic');

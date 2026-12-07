@@ -7,9 +7,9 @@ const path = require('path');
 
 test('perf.log lines carry the time the event happened, not the time they were written', () => {
   const perf = require('../src/main/perf');
-  const at = Date.parse('2026-12-07T10:00:00.000Z');
+  const at = Date.now() - 60000; // a minute ago (a fixed date would fail once it is more than a day old)
   const l = perf.line('ui.call.live', { ms: 1684, at });
-  assert.match(l, /^2026-12-07T10:00:00\.000Z ui\.call\.live ms=1684$/);
+  assert.equal(l, `${new Date(at).toISOString()} ui.call.live ms=1684`);
   assert.doesNotMatch(l, /at=/);
   assert.match(perf.line('x', { at: 'junk' }), new RegExp(`^${new Date().toISOString().slice(0, 13)}`)); // odd value: now
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-perf-'));

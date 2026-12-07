@@ -22,7 +22,7 @@ class Library {
   load() {
     try { return JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { return { chats: [], notes: [], folders: [], packs: [], activePack: '' }; }
   }
-  save() { fs.writeFileSync(this.file, JSON.stringify(this.data)); this.index = null; }
+  save() { fs.writeFileSync(this.file, JSON.stringify(this.data)); this.index = null; this.gen = (this.gen || 0) + 1; }
 
   // ---------- import the claude.ai export ----------
   // Accepts the downloaded .zip or the unzipped conversations.json.
@@ -158,12 +158,12 @@ class Library {
   // take many seconds to index, and doing it in one go froze the call's audio and buttons while it started).
   // The old search keeps working until the new one is ready. Resolves with the number of pieces.
   async buildAsync() {
-    const key = this.data.activePack;
+    const key = this.data.activePack; const gen = this.gen || 0;
     const ms = new MiniSearch({ fields: ['title', 'text'], storeFields: ['title', 'text'], searchOptions: { boost: { title: 2 }, fuzzy: 0.15, prefix: true } });
     const docs = []; let n = 0;
     for (const d of this.docsForPack()) for (const piece of chunk(d.text)) docs.push({ id: n++, title: d.title, text: piece });
     await ms.addAllAsync(docs, { chunkSize: 200 });
-    if (this.data.activePack !== key) return this.count; // the pack changed meanwhile: the next search builds the right one
+    if (this.data.activePack !== key || (this.gen || 0) !== gen) return this.count; // something changed meanwhile: the next search builds the right one
     this.index = ms; this.indexKey = key; this.count = n;
     return n;
   }
