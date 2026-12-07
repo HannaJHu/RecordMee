@@ -38,6 +38,7 @@ ask.addEventListener('pointerdown', (e) => {
   window.rm.overlayDrag('start', 'move');
 });
 ask.addEventListener('pointermove', (e) => {
+  if (press && !(e.buttons & 1)) { end(e); return; } // the mouse came up somewhere we didn't hear about
   if (press && !press.moved && Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) > 3) { press.moved = true; ask.classList.add('dragging'); }
 });
 function end(e) {

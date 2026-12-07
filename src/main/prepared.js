@@ -3,6 +3,7 @@
 // Her own lines only count when they look like a question, and only the question part is matched,
 // so her answer (which shares words with many saved questions) never pulls up a different saved answer.
 const { similar } = require('./turns');
+const { isQuestion } = require('./question');
 
 const LEAD = /^(?:(?:so|okay|ok|alright|all right|great|and|now|um|uh|well|next|first|then|question)[,.]?\s+)*/i;
 const QWORD = /^(what|what's|whats|how|how's|why|when|where|which|who|whose|can|could|would|will|do|does|did|is|are|was|were|have|has|should|tell me|walk me through|describe|explain|give me an example|talk (?:to me )?about)\b/i;
@@ -47,20 +48,21 @@ function findPrepared({ turns, source, match, lastAnswer = '' }) {
     const m = match(q);
     return m ? { prepared: m, heard: q, from: 'me' } : null;
   }
-  // Tapped: look at the last 4 lines. Their lines first (newest first), then the question part of her lines,
-  // then her whole lines (their voice can land in her mic without looking like a question).
+  // Tapped: the newest question in the last 4 lines is the one to answer (their line, or the question part of hers).
+  // An older question is never answered instead, so a new question with no saved answer gets a fresh AI answer.
+  // If no line looks like a question at all, try whole lines, newest first (their voice can land in her mic
+  // without question words).
   const recent = list.slice(-4).reverse();
-  const passes = [
-    (t) => (t.speaker === 'them' ? t.text : ''),
-    (t) => (t.speaker === 'me' && !reading(t.text) ? questionPart(t.text) : ''),
-    (t) => (t.speaker === 'me' && !reading(t.text) ? t.text : ''),
-  ];
-  for (const pick of passes) {
-    for (const t of recent) {
-      const text = pick(t); if (!text) continue;
-      const m = match(text);
-      if (m) return { prepared: m, heard: text, from: t.speaker };
-    }
+  for (const t of recent) {
+    const text = t.speaker === 'them' ? (isQuestion(t.text) !== 'no' ? t.text : '') : (reading(t.text) ? '' : questionPart(t.text));
+    if (!text) continue;
+    const m = match(text);
+    return m ? { prepared: m, heard: text, from: t.speaker } : null;
+  }
+  for (const t of recent) {
+    if (t.speaker === 'me' && reading(t.text)) continue;
+    const m = match(t.text);
+    if (m) return { prepared: m, heard: t.text, from: t.speaker };
   }
   return null;
 }

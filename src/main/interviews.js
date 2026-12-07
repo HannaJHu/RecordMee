@@ -280,9 +280,11 @@ class Interviews {
   // ("No saved answer matched. Closest: ... (38%)"). Uses the same score as matchAnswer.
   closest(heard) {
     if (!heard) return null;
-    const best = this.scored(heard).sort((a, b) => (b.score - a.score) || (b.loose - a.loose))[0];
+    const raw = (x) => Math.max(0, x.score - (x.kept ? 0.01 : 0)); // without the small tie-break bonus for kept answers
+    const close = (x) => Math.min(1, Math.max(raw(x), x.loose * 0.99));
+    const best = this.scored(heard).sort((a, b) => (close(b) - close(a)) || (b.live - a.live))[0];
     if (!best) return null;
-    return { question: best.question.text, ivId: best.ivId, pct: Math.round(Math.min(1, Math.max(best.score, best.loose * 0.99)) * 100) };
+    return { question: best.question.text, ivId: best.ivId, pct: Math.round(close(best) * 100) };
   }
 
   // Your kept answers that are somewhat like the question, for the AI to reuse word for word where they fit.

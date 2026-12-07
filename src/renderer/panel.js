@@ -529,7 +529,7 @@ const showAnswer = (extra = '') => { $('answer').textContent = `${headText}${bod
 api.onAnswer((a) => {
   $('answer').classList.remove('muted'); // real text: full contrast
   if (a.state === 'start') { headText = ''; bodyText = ''; $('answer').textContent = a.heard ? `Heard: ${a.heard}\n\n...` : '...'; }
-  if (a.state === 'start' && a.source !== 'recap') showMatch(a.match);
+  if ((a.state === 'start' && a.source !== 'recap') || (a.state === 'error' && a.match)) showMatch(a.match);
   if (a.state === 'head') { headText += a.text; showAnswer(); }
   if (a.state === 'body') { bodyText += a.text; showAnswer(); }
   if (a.state === 'done') {

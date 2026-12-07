@@ -175,3 +175,20 @@ test('closest saved question, for the "No saved answer matched" line', () => {
   assert.ok(c.pct > 0 && c.pct < 100, String(c.pct));
   assert.equal(ivs.closest(''), null);
 });
+
+test('closest ignores the kept-answer tie break, and a new question on tap never brings back an older answer', () => {
+  const { Interviews } = require('../src/main/interviews');
+  const { findPrepared } = require('../src/main/prepared');
+  const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-close2-')));
+  const a = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
+  const [q1, q2] = ivs.addQuestions(a, ['Tell me about a time you worked with a team.', 'What is your greatest weakness?'], 'mine');
+  ivs.saveDraft(a, q1.id, { cues: ['x'], full: 'Team answer' });
+  ivs.keepAnswer(a, q2.id, { cues: ['y'], full: 'Weakness answer' });
+  const c = ivs.closest('Which team are you on right now?');
+  assert.equal(c.question, 'Tell me about a time you worked with a team.');
+  const turns = [{ speaker: 'them', text: 'What is your greatest weakness?' }, { speaker: 'me', text: 'I over prepare.' }, { speaker: 'them', text: 'Which team are you on right now?' }];
+  assert.equal(findPrepared({ turns, source: 'button', match: (t) => ivs.matchAnswer(t) }), null);
+  // Not a question ("take your time"): the question before it still counts
+  const turns2 = [{ speaker: 'them', text: 'What is your greatest weakness?' }, { speaker: 'them', text: 'Take your time.' }];
+  assert.equal(findPrepared({ turns: turns2, source: 'button', match: (t) => ivs.matchAnswer(t) }).prepared.answer.full, 'Weakness answer');
+});

@@ -469,7 +469,7 @@ async function askAnswer(source) {
   // A new AI answer needs your AI keys (your own prepared answers above don't).
   const keys = aiKeys();
   const needed = [settings.fastModel, settings.smartModel].map(providers.providerOf).filter((p) => !keys[p]);
-  if (needed.length) { both('answer', { state: 'error', text: needed[0] === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
+  if (needed.length) { both('answer', { state: 'error', match: matchInfo, text: needed[0] === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
 
   call.answering?.abort();
   const ctrl = new AbortController(); call.answering = ctrl;

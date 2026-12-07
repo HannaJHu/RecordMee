@@ -155,7 +155,11 @@ function endPress(e) {
 }
 for (const [el, kind] of [[$('grip'), 'move'], [view, 'move'], [$('heard'), 'move'], [$('resize'), 'resize']]) {
   el.addEventListener('pointerdown', (e) => { e.stopPropagation(); startPress(e, kind); });
-  el.addEventListener('pointermove', (e) => { if (press && Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) > 3) press.moved = true; });
+  el.addEventListener('pointermove', (e) => {
+    if (!press) return;
+    if (!(e.buttons & 1)) { endPress(e); return; } // the mouse came up somewhere we didn't hear about
+    if (Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) > 3) press.moved = true;
+  });
   el.addEventListener('pointerup', endPress);
   el.addEventListener('lostpointercapture', () => endPress());
 }
