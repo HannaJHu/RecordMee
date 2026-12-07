@@ -206,7 +206,9 @@ function warn(msg, go = '') {
   if (!go && /in Settings/.test(msg || '')) go = 'settings'; // every "in Settings" message gets the button
   warnMsg = msg || ''; warnGo = go;
   const onSettings = page === 'settings' && go === 'settings';
-  $('warn').hidden = !warnMsg || onSettings;
+  // On Home, the setup checklist already says what is missing: no second yellow note about it.
+  const setupShown = page === 'home' && go === 'settings' && $('setupCard') && !$('setupCard').hidden;
+  $('warn').hidden = !warnMsg || onSettings || setupShown;
   $('warn').innerHTML = warnMsg ? `<span>${esc(warnMsg)}</span>${go ? '<button class="ghost small" id="warnGo">Go to Settings</button>' : ''}` : '';
   if (go && $('warnGo')) $('warnGo').addEventListener('click', () => showTab(go));
 }
@@ -234,6 +236,7 @@ function fill(s) {
   $('dailyCapUSD').value = s.dailyCapUSD;
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
   $('themeBtn').textContent = s.theme === 'dark' ? '☀ Light' : '☾ Dark';
+  document.querySelectorAll('#themeSeg [data-theme-pick]').forEach((b) => b.classList.toggle('on', b.dataset.themePick === (s.theme === 'dark' ? 'dark' : 'light')));
   $('liveAuto').checked = Boolean(s.alwaysAnswer); $('liveHideHead').checked = Boolean(s.hideHeadline); $('liveExpand').checked = Boolean(s.expandPoints); $('liveEcho').checked = s.echoFilter !== false;
   $('talkCard').hidden = s.echoFilter !== false; // on laptop speakers both voices reach your mic, so talk time would be wrong
   if (window.Capture) Capture.echoFilter = s.echoFilter !== false;
@@ -445,6 +448,7 @@ async function renderBrief(s = S) {
 
 $('expandBtn').disabled = true;
 $('askBtn').textContent = 'Show answer now'; $('askBtn').disabled = true; $('askBtn').title = 'Start a call first';
+$('recapBtn').disabled = true; $('shorterBtn').disabled = true;
 
 async function stopCall() { Capture.stop(); setLive(false); await api.stopCall(); }
 function setLive(on) {
@@ -452,6 +456,8 @@ function setLive(on) {
   $('askBtn').disabled = !on; $('askBtn').title = on ? '' : 'Start a call first'; $('expandBtn').disabled = !on;
   $('callState').textContent = on ? 'Live' : 'Not in a call'; $('callState').classList.toggle('live', on);
   document.body.classList.toggle('incall', on); // during a call, Show answer now and End call stay on every page
+  $('recapBtn').disabled = !on; $('shorterBtn').disabled = !on;
+  $('transcriptEmpty').hidden = on || $('transcript').childElementCount > 0;
 }
 
 api.onCapture(async (c) => {
@@ -472,7 +478,7 @@ api.onTranscript((t) => {
     el.innerHTML = `<b>${t.speaker === 'me' ? 'You' : 'Them'}</b><span></span>`;
     box.appendChild(el); interim[t.speaker] = el;
   }
-  const el = interim[t.speaker];
+  const el = interim[t.speaker]; $('transcriptEmpty').hidden = true;
   el.querySelector('span').textContent = t.text; el.classList.toggle('interim', !t.final);
   if (t.final) interim[t.speaker] = null;
   if (atBottom) box.scrollTop = box.scrollHeight;
@@ -653,7 +659,7 @@ $('callNextGo').addEventListener('click', () => setCallOutcome('next', $('callNe
 async function showTally() {
   const t = await api.callTally(); const n = t.next + t.rejected + t.offer;
   const text = n ? `So far ${t.next + t.offer} moved on, ${t.rejected} didn't${t.offer ? `, ${t.offer} offer${t.offer === 1 ? '' : 's'} 🎉` : ''}.` : '';
-  $('callTally').textContent = text; $('ivTally').textContent = text;
+  $('callTally').textContent = text; $('ivTally').textContent = text; $('ivTally').hidden = !text;
 }
 showTally();
 $('callAnalyzeBtn').addEventListener('click', async () => {
@@ -711,7 +717,8 @@ function allItems() {
 
 function showCatalog(cat) {
   CAT = cat;
-  $('libSummary').textContent = `${cat.chats.length} chats, ${cat.notes.length} project and memory notes, ${cat.folders.length} folders`;
+  $('libSummary').textContent = cat.chats.length || cat.notes.length || cat.folders.length
+    ? `${cat.chats.length} chats, ${cat.notes.length} project and memory notes, ${cat.folders.length} folders` : 'Nothing imported yet';
   $('libFolders').innerHTML = cat.folders.map((f) => `<div class="row small"><span>${esc(f.title)}</span><button class="ghost" data-folder="${esc(f.title)}">Remove</button></div>`).join('');
   $('libFolders').querySelectorAll('[data-folder]').forEach((b) => b.addEventListener('click', async () => showCatalog(await api.lib.removeFolder(b.dataset.folder))));
   const opts = cat.packs.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
@@ -814,7 +821,7 @@ $('draftFacts').addEventListener('click', async () => {
 // ---------- my voice ----------
 let recording = false;
 function showSamples(list) {
-  $('vList').innerHTML = list.length ? list.map((x, i) => `<div class="tip"><b>${esc(x.q)}</b><br>${esc(x.a)}<br><button class="ghost" data-del="${i}">Delete</button></div>`).join('') : 'None yet.';
+  $('vList').innerHTML = list.length ? list.map((x, i) => `<div class="tip"><b>${esc(x.q)}</b><br>${esc(x.a)}<div class="row sampleact"><button class="linkbtn small" data-del="${i}">Delete</button></div></div>`).join('') : 'None yet.';
   $('vList').querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
     const next = (S.voiceSamples || []).filter((_, i) => i !== Number(b.dataset.del)); save({ voiceSamples: next });
   }));
@@ -834,15 +841,18 @@ $('vRec').addEventListener('click', async () => {
   } else {
     Capture.stop(); recording = false; $('vRec').textContent = 'Start recording'; $('vState').textContent = 'Finishing...';
     const r = await api.voiceStop();
-    $('vText').value = r.text || $('vText').value; $('vState').textContent = 'Fix any misheard words, then Save.';
+    $('vText').value = r.text || $('vText').value; vSaveState(); $('vState').textContent = 'Fix any misheard words, then Save.';
   }
 });
-api.onVoice((v) => { if (recording) $('vText').value = v.text; });
+api.onVoice((v) => { if (recording) { $('vText').value = v.text; vSaveState(); } });
+// Save this sample: only when there is something to save.
+function vSaveState() { $('vSave').disabled = !$('vText').value.trim(); }
+$('vText').addEventListener('input', vSaveState);
 $('vSave').addEventListener('click', () => {
   const a = $('vText').value.trim(); if (!a) return;
   const q = $('vqCustom').value.trim() || $('vq').value;
   save({ voiceSamples: [...(S.voiceSamples || []), { q, a }] });
-  $('vText').value = ''; $('vqCustom').value = ''; $('vState').textContent = 'Saved.';
+  $('vText').value = ''; vSaveState(); $('vqCustom').value = ''; $('vState').textContent = 'Saved.';
 });
 
 // ---------- home: what's ready and what's left ----------
@@ -884,8 +894,7 @@ $('openGuide').addEventListener('click', () => { if (S && S.setupHidden) save({ 
 $('setupHide').addEventListener('click', () => save({ setupHidden: true }).then(refreshHome));
 // The Setup guide button sits in the sidebar until you are set up, then moves to Settings.
 function placeGuideButton(done) {
-  const b = $('openGuide'); const home = done ? $('lookHelpRow') : document.querySelector('.sidebtns');
-  if (b.parentElement !== home) home.appendChild(b);
+  // Settings, Look and help always has "Open setup guide" too.
   document.querySelector('.sidebtns').hidden = done;
 }
 $('openArena').addEventListener('click', () => showTab('arena'));
@@ -1002,7 +1011,7 @@ const ago = (iso) => {
 async function refreshHomeExtras() {
   const [st, iv] = await Promise.all([api.statsSummary(), api.iv.state()]);
   PRACTICED = st.practiceTries || 0;
-  $('stWords').textContent = st.totalWords.toLocaleString(); $('stWpm').textContent = st.wpm || '-';
+  $('stWords').textContent = st.totalWords.toLocaleString(); $('stWpm').textContent = st.wpm || 0;
   $('stStreak').textContent = st.streak; $('stFillers').textContent = st.fillersPer100; $('stKept').textContent = st.answersKept; $('stKeptWord').textContent = st.answersKept === 1 ? 'answer' : 'answers';
   // Upcoming = interviews you're still preparing. Past = ones where every question has a kept answer.
   const past = (x) => x.when && new Date(x.when) < new Date(Date.now() - 3 * 3600000);
@@ -1019,7 +1028,7 @@ async function refreshHomeExtras() {
   }).join('') : `<p class="muted">${upMode === 'past' ? 'No finished interviews yet. Ones you mark done, or whose date has passed, show here.' : 'No interviews yet. Click "+ New interview" to start preparing.'}</p>`;
   $('upList').querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => window.IV && window.IV.joinCall(b.dataset.join)));
   $('upList').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => { await api.iv.setActive(b.dataset.open); window.IV && await window.IV.reload(b.dataset.open); showTab('practice'); }));
-  $('recentList').innerHTML = st.recent.length ? st.recent.map((r) => `<div class="item"><span class="when">${esc(ago(r.at))}</span><span class="what"><b>${r.kind === 'practice' ? 'Practiced · ' : ''}${esc(r.title)}</b><span>${esc(r.detail)}</span></span></div>`).join('')
+  $('recentList').innerHTML = st.recent.length ? st.recent.map((r) => `<div class="item"><span class="when">${esc(ago(r.at))}</span><span class="what"><b>${r.kind === 'practice' && !/^practic/i.test(r.title) ? 'Practiced · ' : ''}${esc(r.title)}</b>${r.detail && !/^0 words/.test(r.detail) ? `<span>${esc(r.detail)}</span>` : ''}</span></div>`).join('')
     : 'Nothing yet. Practice a question or start a call.';
 }
 document.querySelectorAll('#upSeg button').forEach((b) => b.addEventListener('click', () => {
@@ -1029,3 +1038,5 @@ $('homeNewIv').addEventListener('click', () => { window.IV && window.IV.startNew
 try { if (localStorage.getItem('rmTipHidden') === '1') $('homeTip').hidden = true; } catch { /* ignore */ }
 $('tipClose').addEventListener('click', () => { $('homeTip').hidden = true; try { localStorage.setItem('rmTipHidden', '1'); } catch { /* ignore */ } });
 $('themeBtn').addEventListener('click', () => save({ theme: (S && S.theme === 'dark') ? 'light' : 'dark' }));
+document.querySelectorAll('#themeSeg [data-theme-pick]').forEach((b) => b.addEventListener('click', () => save({ theme: b.dataset.themePick })));
+$('guideAgain').addEventListener('click', () => $('openGuide').click());

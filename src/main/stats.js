@@ -42,10 +42,15 @@ function summary({ interviews, callsDir, fillerWords = [], today }) {
   }
   for (const c of readCalls(callsDir)) {
     const s = c.stats || {};
-    totalWords += s.totalWords || 0; speakSeconds += (s.talkMs?.me || 0) / 1000; days.push(day(c.startedAt));
+    // Older calls (or ones where every line was saved as theirs) have no word count: count your lines in the transcript.
+    const mine = s.totalWords || String(c.transcript || '').split('\n').filter((l) => /^ME:/.test(l)).reduce((n, l) => n + words(l.slice(3)), 0);
+    totalWords += mine; speakSeconds += (s.talkMs?.me || 0) / 1000; days.push(day(c.startedAt));
     fillers += s.fillerTotal || 0;
     const { autoTitle, callKind } = require('./callnotes');
-    activity.push({ kind: 'call', at: c.startedAt, title: callKind(c) === 'real' ? autoTitle(c) : (autoTitle(c) === 'Interview call' || autoTitle(c) === 'Call' ? 'Practice call' : `Practice · ${autoTitle(c)}`), detail: `${s.totalWords || 0} words you said${s.fillerTotal ? ` · ${s.fillerTotal} filler words` : ''}` });
+    const t = autoTitle(c);
+    const title = callKind(c) === 'real' ? t : (t === 'Interview call' || t === 'Call' ? 'Practice call' : /^practice\b/i.test(t) ? t : `Practice · ${t}`);
+    const detail = [mine ? `${mine.toLocaleString('en-US')} words you said` : '', s.fillerTotal ? `${s.fillerTotal} filler words` : ''].filter(Boolean).join(' · ');
+    activity.push({ kind: 'call', at: c.startedAt, title, detail });
   }
   activity.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const kept = sets.reduce((n, iv) => n + iv.questions.filter((q) => q.answer?.approved).length, 0);

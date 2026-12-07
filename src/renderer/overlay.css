@@ -70,3 +70,8 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #ask.pill:hover { background: rgba(124, 92, 255, 1); opacity: 1; }
 #ask.pill.busy span { animation: none; }
 #ask.pill.busy { background: rgba(70, 60, 120, .95); }
+
+/* 0.8.4: the small lines stay readable on light video */
+#heard { font-size: 14px; color: rgba(255,255,255,.9); text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); }
+#meta { font-size: 13px; opacity: .95; justify-content: flex-start; gap: 12px; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); }
+#chips { margin-left: auto; }

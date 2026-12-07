@@ -859,3 +859,112 @@ body.incall #tab-live > .hero { display: none; }
 /* The Attach file button no longer sits on top of a long label */
 label.haslink { padding-right: 104px; }
 label.haslink > .linkwrap, label.haslink > textarea { margin-right: -104px; width: calc(100% + 104px); }
+
+/* ============ 0.8.4 polish (designer review). Warm stone and sand palette kept. ============ */
+/* Contrast */
+.tag.real { color: #1F5F8B; }
+:root[data-theme="dark"] .tag.real { color: #9CD3F7; background: rgba(91, 184, 240, .16); }
+/* Focus: one calm ring in the accent color */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Banners: the full one only on Home. Inside an open interview the header card is enough. */
+body:has(#ivMain:not([hidden])) .ivsub > .hero.art { display: none; }
+:root[data-theme="dark"] .hero.art { filter: brightness(.62) saturate(.85); }
+.ombre { opacity: 1; background-image: linear-gradient(90deg, rgba(155,135,245,.18), rgba(91,184,240,.16) 55%, rgba(255,143,177,.16)); }
+/* Celebration card sits above its confetti (the cheer squad stays on top) */
+canvas.confetti { z-index: 9999; }
+.celebrate { z-index: 10000; }
+
+/* Home */
+.homeside { position: sticky; top: 16px; align-self: start; }
+
+/* Live call: the top bar fits at 1000px (What they asked and Shorter are on the captions too) */
+@media (max-width: 1150px) { #recapBtn, #shorterBtn { display: none !important; } }
+#recapBtn:disabled, #shorterBtn:disabled { opacity: .5; cursor: default; }
+
+/* My interviews */
+.tallypill { flex: none; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2, var(--bg)); color: var(--muted); white-space: nowrap; }
+.tallypill:empty, .tallypill[hidden] { display: none; }
+.ivcard .ivcardtools input[type="datetime-local"] { min-width: 240px; max-width: none; }
+.ivcardbtns .linkbtn { width: auto; justify-self: start; padding: 2px 0; font-size: 13px; }
+.ivcardbtns { grid-template-columns: 1fr 1fr; align-items: center; }
+@media (max-width: 1200px) {
+  .ivcard { flex-wrap: wrap; }
+  .ivcardbtns { width: 100%; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .ivcardbtns button { width: auto; }
+}
+#ivLiveNow.islive { color: var(--aqua); border-color: var(--aqua); background: var(--aqua-soft); }
+#ivLiveNow small { font-size: 11px; margin-left: 6px; text-decoration: underline; opacity: .85; }
+.livedot { background: var(--aqua); }
+/* Rounds as a path, oldest first */
+#ivRoundState { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.rstep { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--surface-2, var(--bg)); color: var(--muted); white-space: nowrap; }
+.rstep.next { background: var(--good-soft, #E3F5EA); color: var(--good, #1E7A46); }
+.rstep.now { background: var(--aqua-soft); color: var(--text); font-weight: 600; }
+.rstep.offer { background: var(--good-soft, #E3F5EA); color: var(--good, #1E7A46); font-weight: 600; }
+.rarrow { color: var(--muted); font-size: 12px; }
+.ivround .seg.outcomes { flex: none; }
+.ivround .seg.outcomes button { white-space: nowrap; }
+.ivround .seg.outcomes button.on::before { display: none; }
+/* Question list: a filter, and kept answers folded to one line */
+.qtools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.qtools .grow { flex: 1; }
+.qtools .writerrow { margin: 0; }
+.qfilter button.on::before { display: none; }
+.keptfold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; }
+.keptfold > summary::-webkit-details-marker { display: none; }
+.keptline { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.keptline b { color: var(--good, #1E7A46); font-weight: 600; }
+.keptshow { flex: none; font-size: 13px; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.keptfold[open] .keptshow { font-size: 0; }
+.keptfold[open] .keptshow::after { content: "Hide"; font-size: 13px; }
+.qrow > .row { align-items: center; }
+.qremove { margin-left: 6px; }
+
+/* Practice: use the width on big screens */
+@media (min-width: 1500px) {
+  #sub-practice.on { display: grid; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 16px; align-items: start; }
+  #sub-practice.on > * { grid-column: 1; }
+  #sub-practice.on > #ivNextCard { grid-column: 2; grid-row: 1 / span 4; margin-top: 0; }
+}
+
+/* My stories */
+.story h3 { font: 400 18px var(--serif); }
+@media (min-width: 1300px) {
+  .story { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  .story .qrow, .story details, .story > label:last-of-type { grid-column: 1 / -1; }
+}
+
+/* Call reports */
+.filterbtn { background: var(--card); color: var(--text); border: 1px solid var(--line-strong); }
+.filterbtn.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; box-shadow: none; }
+.callcard { border-color: var(--line); }
+.report { max-width: 76ch; }
+.report h2, .report h3 { font-family: var(--serif); font-weight: 400; font-size: 18px; }
+
+/* My facts and My voice */
+#factSheet, #vText { max-width: 900px; }
+.sampleact { justify-content: flex-end; margin: 4px 0 0; }
+
+/* Settings */
+#tab-settings .grid2, #advancedBox .grid2 { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+label.check { align-items: flex-start; }
+label.check input { margin-top: 3px; }
+#themeSeg button.on::before { display: none; }
+/* The Advanced fold: the arrow comes before the word, like every other fold */
+details.advanced > summary::after { content: none; }
+details.advanced > summary::before { content: "▸ "; color: var(--muted); font-size: .9rem; }
+details.advanced[open] > summary::before { content: "▾ "; }
+
+/* Setup guide: dots for the steps */
+#gBack[hidden] { display: none; }
+.gdots { display: inline-flex; gap: 6px; vertical-align: middle; }
+.gdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
+.gdots i.done { background: var(--aqua); }
+.gdots i.on { background: var(--accent); width: 18px; border-radius: 999px; }
+
+/* Dark primary buttons: dark text on the light lavender */
+:root[data-theme="dark"] button.primary { color: #17132A; }
+.qtools .writerrow { margin-left: auto; }
+.kept.keptfold { padding: 10px 14px; }
+.keptfold > summary { margin: 0; }

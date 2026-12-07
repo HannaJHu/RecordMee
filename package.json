@@ -40,6 +40,8 @@
     },
     "asarUnpack": [
       "node_modules/sherpa-onnx-*/**",
+      "src/main/localstt.js",
+      "src/main/localstt-host.js",
       "node_modules/uiohook-napi/**"
     ],
     "publish": [

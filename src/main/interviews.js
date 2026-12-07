@@ -61,6 +61,7 @@ const SAME = {
   proudest: 'proud', greatest: 'biggest', main: 'biggest', favourite: 'favorite', weak: 'weakness', weaknesses: 'weakness', strong: 'strength', strengths: 'strength',
   job: 'role', position: 'role', internship: 'role', company: 'here', organization: 'here',
 };
+const SOFT = new Set(['biggest', 'best', 'worst', 'top', 'favorite']); // words that only rank the main word
 const root = (w) => SAME[w] || stem(w);
 function keyWords(text) {
   return new Set((String(text).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []).filter((w) => !STOP.has(w)).map(root));
@@ -71,7 +72,14 @@ function keyWords(text) {
 const plainWords = (t) => new Set((String(t).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []).map(root));
 function matchScore(question, heard, h = keyWords(heard)) {
   const w = keyWords(question); let both = 0; for (const x of w) if (h.has(x)) both++;
-  if (w.size >= 2) return both >= 2 ? both / w.size : 0;
+  if (w.size >= 2) {
+    if (both >= 2) return both / w.size;
+    // A short saved question whose second key word only says "biggest" or "best", and a heard question that is
+    // just the main word: "What are your weaknesses?" for "What is your greatest weakness?".
+    // ("Which team are you on?" still doesn't match "a time you worked with a team": "worked" is not a soft word.)
+    if (w.size === 2 && both === 1 && h.size === 1) { const [x] = h; return [...w].some((k) => k !== x && SOFT.has(k)) ? 0.6 : 0; }
+    return 0;
+  }
   if (!both) return 0;
   if (h.size === 1) return 1; // their whole question is about that one thing ("Tell me about a failure")
   const pw = plainWords(question); const ph = plainWords(heard); let p = 0; for (const x of pw) if (ph.has(x)) p++;

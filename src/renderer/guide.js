@@ -108,8 +108,10 @@
     const s = STEPS[step];
     body.innerHTML = `<h2>${s.title}</h2>${s.html()}`;
     s.after?.();
-    $('gBack').style.visibility = step ? 'visible' : 'hidden';
-    $('gStep').textContent = step < STEPS.length - 1 ? `Step ${step + 1} of ${STEPS.length}` : '';
+    $('gBack').hidden = !step; // no empty slot on step 1
+    // Small dots for the steps. The words stay for screen readers.
+    const last = step >= STEPS.length - 1;
+    $('gStep').innerHTML = last ? '' : `<span class="gdots" aria-hidden="true">${STEPS.map((_, i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</span><span class="sr">Step ${step + 1} of ${STEPS.length}</span>`;
     $('gNext').textContent = step === STEPS.length - 1 ? 'Finish' : step === 0 ? "Let's start" : 'Next';
     $('gSkip').style.display = step === 0 || step === STEPS.length - 1 ? 'none' : '';
   }
@@ -127,7 +129,7 @@
   // Closing with Esc counts as "later": it opens again next time until finished.
   dlg.addEventListener('close', () => window.RM.refreshHome());
 
-  window.Guide = { open(at = 0) { step = at; render(); if (!dlg.open) dlg.showModal(); } };
+  window.Guide = { open(at = 0) { step = at; render(); if (!dlg.open) dlg.showModal(); $('gNext').focus(); } }; // focus the next step, not the ×
 
   // First launch: open by itself until the guide is finished. Waits until the main screen has loaded its settings.
   const autoOpen = async (tries = 0) => {

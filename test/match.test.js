@@ -29,6 +29,8 @@ const MUST_MATCH = [
   ['so why do you wanna work at asp', 2],
   ['What would you say is your biggest weakness?', 3],
   ['what are your biggest weaknesses', 3],
+  ['what are your weaknesses', 3],
+  ['So what would you say are your weaknesses?', 3],
   ['Tell me about a conflict you had with a coworker and how you resolved it.', 4],
   ['can you describe a time you disagreed with a teammate and how did you resolve that', 4],
   ['What was a challenge you faced in a project and how did you overcome it?', 5],
@@ -59,6 +61,8 @@ const MUST_NOT = [
   'Tell me about your classes this quarter.',
   'Is there anything else you would like to add?',
   'How big is the team you would join?',
+  'What are your strengths?',
+  'Which team are you on?',
 ];
 
 function setup({ draftsOnly = false } = {}) {

@@ -51,9 +51,12 @@
       $('ivProgress').textContent = progressText(cur.stage, ST.progress[cur.id] || {});
       $('ivRoundType').value = cur.roundType || '';
       $('ivPdfTop').hidden = !cur.questions.length;
+      const short = String(cur.company || '').split(/\s*\(/)[0].trim();
+      $('ivPaste').placeholder = `${short ? `Why ${short}?` : 'Why this company?'}\nTell me about a time you failed.\nOr paste a whole prep guide (### Q: blocks) to bring in its answers too.`;
       renderQuestions(cur, $('ivQList'), cur.id);
       const live = ST.liveInterview === cur.id;
-      $('ivLiveNow').textContent = live ? '● Live now (click to stop)' : 'This call is happening now';
+      $('ivLiveNow').innerHTML = live ? '<i class="livedot"></i>Live now <small>Stop</small>' : 'This call is happening now';
+      $('ivLiveNow').title = live ? 'Click to stop using this interview for the call' : "Live answers use this interview's saved answers first";
       $('ivLiveNow').classList.toggle('islive', live);
       $('ivPdfRow').hidden = !cur.questions.length || editing;
       renderRound(cur); renderAsk(cur);
@@ -274,21 +277,29 @@
     const n = (q.heardIn || []).length; if (n) out.push(n === 1 ? 'Asked in 1 call' : `Asked in ${n} calls`);
     return out;
   }
+  let qFilter = 'all'; // All / Need an answer / Kept, above the question list
   function renderQuestions(set, box, setId) {
-    box.innerHTML = set.questions.length ? set.questions.map((q) => {
+    const isKept = (q) => Boolean(q.answer?.approved);
+    const shown = set.questions.filter((q) => qFilter === 'all' || (qFilter === 'kept' ? isKept(q) : !isKept(q)));
+    box.innerHTML = shown.length ? shown.map((q) => {
       const a = q.answer?.approved ? q.answer : null; const d = q.draft || null;
       const type = TYPE_NAMES[q.type] || q.type;
       const typeShown = type && !q.text.toLowerCase().includes(type.toLowerCase()) ? type : '';
       const odds = oddsTags(q, set);
       return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="ghost" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
+        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
         ${(q.history || []).length ? historyHtml(q) : ''}
         ${d && !loading[q.id] ? editorHtml(q, d, 'draft') : ''}</div>`;
-    }).join('') : '';
-    if (set.questions.length) box.insertAdjacentHTML('afterbegin', `<div class="row writerrow"><span class="muted small">Sample answers written by</span>${writerSelect()}</div>`);
+    }).join('') : set.questions.length ? `<p class="muted qnone">${qFilter === 'kept' ? 'No kept answers yet.' : 'Every question has an answer you kept.'}</p>` : '';
+    if (set.questions.length) {
+      const n = { all: set.questions.length, need: set.questions.filter((q) => !isKept(q)).length, kept: set.questions.filter(isKept).length };
+      const seg = [['all', 'All'], ['need', 'Need an answer'], ['kept', 'Kept']].map(([k, t]) => `<button data-qf="${k}" class="${qFilter === k ? 'on' : ''}">${t} ${n[k]}</button>`).join('');
+      box.insertAdjacentHTML('afterbegin', `<div class="card qtools"><div class="seg qfilter" role="group" aria-label="Show questions">${seg}</div><span class="grow"></span><div class="row writerrow"><span class="muted small">Sample answers written by</span>${writerSelect()}</div></div>`);
+      box.querySelectorAll('[data-qf]').forEach((b) => b.addEventListener('click', () => { qFilter = b.dataset.qf; renderQuestions(set, box, setId); }));
+    }
     box.querySelectorAll('select.writerpick').forEach((sel) => sel.addEventListener('change', () => {
       WR.chosen = sel.value; document.querySelectorAll('select.writerpick').forEach((x) => { x.value = sel.value; });
       window.RM.save({ sampleWriter: sel.value });
@@ -348,10 +359,12 @@
   const edFields = (ed) => ({ cues: ed.querySelector('.dcues').value.split('\n').map((x) => x.trim()).filter(Boolean), number: ed.querySelector('.dnum').value.trim(), full: ed.querySelector('.dfull').value.trim() });
   // Your kept answer: key points on top, the full answer below, and buttons to change it.
   function keptHtml(q, a) {
-    return `<div class="kept"><p class="muted small" style="margin:12px 0 4px">Your answer · key points</p>
-      <ul class="cues">${a.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number: <b>${esc(a.number)}</b></p>` : ''}
+    const cues = a.cues || [];
+    return `<details class="kept keptfold"><summary><span class="keptline"><b>My answer</b> · ${esc(cues.join(' · ') || (a.full || '').slice(0, 140))}</span><span class="keptshow">Show my answer</span></summary>
+      <p class="muted small" style="margin:12px 0 4px">Key points</p>
+      <ul class="cues">${cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>${a.number ? `<p class="small">Key number <b>${esc(a.number)}</b></p>` : ''}
       ${a.full ? `<details><summary>Full answer</summary><p class="fullans">${esc(a.full)}</p></details>` : ''}
-      <div class="row"><button class="ghost" data-edit="${q.id}">Edit this</button><button class="ghost" data-recue="${q.id}" ${a.full ? '' : 'disabled title="Add a full answer first"'}>Rewrite key points</button></div></div>`;
+      <div class="row"><button class="ghost" data-edit="${q.id}">Edit this</button><button class="ghost" data-recue="${q.id}" ${a.full ? '' : 'disabled title="Add a full answer first"'}>Rewrite key points</button></div></details>`;
   }
   // An answer you can change: a new AI sample (kind "draft") or your kept answer (kind "kept").
   function editorHtml(q, d, kind) {
@@ -400,9 +413,12 @@
   function renderRound(cur) {
     const rounds = cur.rounds || [];
     const done = cur.status === 'rejected' || cur.status === 'offer';
-    $('ivRoundState').textContent = [`Round ${rounds.filter((r) => r.outcome === 'next').length + 1}: ${ST.stages[cur.stage] || cur.stage}`,
-      ...rounds.map((r) => `${ST.stages[r.stage] || r.stage} ${STATUS[r.outcome]}`).reverse().slice(0, 2),
-      cur.status === 'offer' ? '🎉 Offer' : cur.status === 'rejected' ? 'Closed' : ''].filter(Boolean).join(' · ');
+    // Oldest first, like a path: Recruiter ✓ → Technical ✓ → Final (now)
+    const name = (st) => esc(ST.stages[st] || st);
+    const steps = rounds.map((r) => `<span class="rstep ${r.outcome}" title="${name(r.stage)} ${STATUS[r.outcome]}">${name(r.stage)} ${r.outcome === 'rejected' ? '✗' : '✓'}</span>`);
+    if (!done) steps.push(`<span class="rstep now">${name(cur.stage)} (now)</span>`);
+    if (cur.status === 'offer') steps.push('<span class="rstep offer">Offer 🎉</span>');
+    $('ivRoundState').innerHTML = steps.join('<span class="rarrow" aria-hidden="true">→</span>');
     $('ivRound').querySelectorAll('[data-outcome]').forEach((b) => { b.hidden = done && b.dataset.outcome !== cur.status; b.classList.toggle('on', done ? b.dataset.outcome === cur.status : false); b.disabled = done; });
     $('ivUndo').hidden = !rounds.length;
     if (pickFor !== cur.id) $('ivNextPick').hidden = true; // the picker belongs to the interview you opened it on
@@ -534,10 +550,14 @@
     const list = ST.stories || [];
     $('ivStories').innerHTML = list.map((s) => `<div class="card story" data-st="${s.id}">
       <div class="qrow"><div class="grow"><h3>${esc(s.title)}</h3><div class="qsrc">${[...(s.tags || []), s.kept && '✓ Kept'].filter(Boolean).map(esc).join(' · ')}</div></div>
-      <div class="row" style="margin:0"><button class="primary" data-skeep="${s.id}">${s.kept ? 'Save changes' : 'Keep this story'}</button><button class="ghost" data-sdel="${s.id}">Remove</button></div></div>
+      <div class="row" style="margin:0"><button class="${s.kept ? 'ghost' : 'primary'}" data-skeep="${s.id}">${s.kept ? 'Save changes' : 'Keep this story'}</button><button class="linkbtn small" data-sdel="${s.id}">Remove</button></div></div>
       ${['situation', 'task', 'action', 'result'].map((k) => `<label>${k[0].toUpperCase() + k.slice(1)}<textarea data-f="${k}" rows="2">${esc(s[k])}</textarea></label>`).join('')}
       <label>Key number<input data-f="number" value="${esc(s.number || '')}"></label>
       ${(s.sources || []).length ? `<details><summary>Where the facts came from</summary>${s.sources.map((x) => `<div class="src">${esc(x)}</div>`).join('')}</details>` : ''}</div>`).join('');
+    // A kept story: "Save changes" turns into the main button once you change something.
+    $('ivStories').querySelectorAll('.story').forEach((box) => box.addEventListener('input', () => {
+      const b = box.querySelector('[data-skeep]'); if (b) { b.classList.remove('ghost'); b.classList.add('primary'); }
+    }));
     $('ivStories').querySelectorAll('[data-skeep]').forEach((b) => b.addEventListener('click', async () => {
       const box = b.closest('.story'); const s = { id: b.dataset.skeep, kept: true };
       box.querySelectorAll('[data-f]').forEach((f) => { s[f.dataset.f] = f.value.trim(); });
@@ -572,7 +592,7 @@
           <div class="muted small">${esc(whenText(x.when))} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
           <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
             <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to Google Calendar</button></div></div>
-        <div class="ivcardbtns"><button class="primary" data-join="${x.id}">Join call</button><button class="ghost" data-openp="${x.id}">Practice</button><button class="ghost" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Turn into PDF</button>${x.status === 'offer' || x.status === 'rejected' ? '' : `<button class="ghost doneBtn ${x.status === 'done' ? 'isdone' : ''}" data-done="${x.id}" title="${x.status === 'done' ? 'Click to open it again' : 'Move it to the bottom as finished'}">${x.status === 'done' ? '✓ Done' : 'Mark as done'}</button>`}</div></div>`;
+        <div class="ivcardbtns"><button class="primary" data-join="${x.id}" ${['done', 'rejected', 'offer'].includes(x.status) ? 'hidden' : ''}>Join call</button><button class="ghost" data-openp="${x.id}">Practice</button><button class="linkbtn small" data-pdf="${x.id}" ${x.questions.length ? '' : 'disabled title="Add questions first"'}>Save as PDF</button>${x.status === 'offer' || x.status === 'rejected' ? '' : `<button class="${x.status === 'done' ? 'ghost' : 'linkbtn small'} doneBtn ${x.status === 'done' ? 'isdone' : ''}" data-done="${x.id}" title="${x.status === 'done' ? 'Click to open it again' : 'Move it to the bottom as finished'}">${x.status === 'done' ? '✓ Done' : 'Mark as done'}</button>`}</div></div>`;
     }).join('') : `<p class="muted">${ST.interviews.length ? 'No interviews match that search.' : 'No interviews yet. Click "+ New interview" to start.'}</p>`;
     const open = async (id, page) => { pset = id; psetChosen = false; render(await api.iv.setActive(id)); go(page); };
     $('ivCards').querySelectorAll('[data-openq]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openq, 'questions')));

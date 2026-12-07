@@ -201,7 +201,7 @@ window.rm.onAnswer((a) => {
   clearTimeout(clearTimer);
   if (a.state === 'start') {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
-    stopAuto(); ask.classList.add('busy'); setAskLabel(true); setText(''); $('chips').hidden = true;
+    stopAuto(); ask.classList.add('busy'); setAskLabel(true); setText('', 'Thinking...'); $('chips').hidden = true; // a soft hint in the captions until the first words come
     $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');
@@ -212,7 +212,7 @@ window.rm.onAnswer((a) => {
   } else if (a.state === 'body') { bodyText += a.text; render(); showState(); }
   else if (a.state === 'done') {
     done = true; ask.classList.remove('busy'); setAskLabel(); markUnchecked(a.unchecked);
-    const warn = a.unchecked && a.unchecked.length ? ` · check ${a.unchecked.join(', ')}` : '';
+    const warn = a.unchecked && a.unchecked.length ? ` · Double check ${a.unchecked.join(', ')}` : '';
     timing.textContent = a.partial === 'recap' ? '' : [a.partial, warn.replace(/^ · /, '')].filter(Boolean).join(' · ');
     showChips();
     showState(); if (mode() === 'auto') setTimeout(startAuto, 800);

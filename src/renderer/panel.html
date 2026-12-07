@@ -44,7 +44,7 @@
     <span class="meter callctl gone"><i>You</i><b id="lvMe"></b></span>
     <span class="meter callctl gone"><i>Them</i><b id="lvThem"></b></span>
     <span id="spend" class="muted small callctl"></span>
-    <button id="expandBtn" class="ghost callctl" title="A fuller answer to their last question, from all your data (Ctrl+Shift+E)">Expand<span class="long"> my answer</span></button>
+    <button id="expandBtn" class="ghost callctl" title="A fuller answer to their last question, from all your data (Ctrl+Shift+E)">Expand<span class="long">&nbsp;my answer</span></button>
     <button id="recapBtn" class="ghost callctl" hidden title="Show what they just asked">What they asked</button>
     <button id="shorterBtn" class="ghost callctl" hidden title="Say the last answer in 2 or 3 sentences">Shorter</button>
     <button id="askBtn" class="ghost callctl">Answer now</button>
@@ -99,8 +99,8 @@
   <section id="tab-interviews" class="tab">
     <div id="ivNewSlot"></div>
     <div class="card">
-      <div class="row ivlisthead"><input id="ivSearch" type="search" placeholder="Search by company, role or notes"><button id="ivNewFromList" class="primary">+ New interview</button></div>
-      <p class="muted small">Each interview keeps its own questions, answers and notes. Set a date to add it to your calendar. <span id="ivTally"></span></p>
+      <div class="row ivlisthead"><input id="ivSearch" type="search" placeholder="Search by company, role or notes"><span id="ivTally" class="tallypill"></span><button id="ivNewFromList" class="primary">+ New interview</button></div>
+      <p class="muted small">Each interview keeps its own questions, answers and notes. Set a date to add it to your calendar.</p>
       <div id="ivCards"></div>
     </div>
   </section>
@@ -141,9 +141,7 @@
           <span id="ivRoundState" class="muted small"></span>
           <span class="grow"></span>
           <span class="muted small">How did this round go?</span>
-          <button class="ghost small" data-outcome="next">Got the next round</button>
-          <button class="ghost small" data-outcome="rejected">Didn't get it</button>
-          <button class="ghost small" data-outcome="offer">Got an offer</button>
+          <span class="seg outcomes"><button class="small" data-outcome="next">Got the next round</button><button class="small" data-outcome="rejected">Didn't get it</button><button class="small" data-outcome="offer">Got an offer</button></span>
           <button id="ivUndo" class="linkbtn small" hidden title="Take back the last round you marked">Undo last</button>
           <span id="ivNextPick" hidden><select id="ivNextStage"></select><button id="ivNextGo" class="primary small">Start preparing</button><button id="ivNextCancel" class="ghost small">Cancel</button></span>
         </div>
@@ -180,7 +178,7 @@
       <div id="sub-questions" class="ivsub">
         <div class="hero art slim" data-art="questions" data-photo="questions"><div class="herotext"><h2>Know what they'll ask.</h2><p>Get likely questions, then write and keep your best answers.</p></div></div>
         <div class="card">
-          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost" hidden>Turn Q&amp;A into a PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
+          <div class="row"><button id="ivGuess" class="primary">Get likely questions</button><button id="ivDraftAll" class="ghost">Write sample answers for all</button><button id="ivPracticeAll" class="ghost">Practice these</button><button id="ivPdfTop" class="ghost" hidden>Save as PDF</button><button id="ivTechJD" class="ghost" hidden title="Opens Tech questions, matched to this interview's job description">Likely technical questions</button></div>
           <p id="ivGuessState" class="muted small">Questions are AI guesses based on the company and stage. Common questions, not leaked ones.</p>
           <label>Add my own questions (one per line)<textarea id="ivPaste" rows="3" data-pastetext placeholder="Why SpaceX?&#10;Tell me about a time you failed.&#10;Or paste a whole prep guide (### Q: blocks) to bring in its answers too."></textarea></label>
           <button id="ivAddQs" class="ghost">Add these questions</button>
@@ -193,7 +191,7 @@
         </div>
         <div id="ivQList"></div>
         <details class="more" id="ivMore"><summary>More for this interview (notes, rules, PDF)</summary>
-        <div class="row" id="ivPdfRow"><button id="ivPdfBottom" class="ghost">Turn Q&amp;A into a PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
+        <div class="row" id="ivPdfRow"><button id="ivPdfBottom" class="ghost">Save as PDF</button><span class="muted small">Open it next to your call. The live AI still runs, in case you want a fresh answer.</span></div>
         <div class="card" id="ivNotesCard"><h2>My notes for this interview</h2>
           <textarea id="ivNotes" rows="5" placeholder="Anything about this interview: who you're talking to, things to mention, questions to ask them, reminders."></textarea>
           <div class="row"><span id="ivNotesSaved" class="muted small">Saves as you type. Sample answers and coaching read these notes too.</span></div>
@@ -205,8 +203,8 @@
       <div id="sub-stories" class="ivsub">
         <div class="hero art slim" data-art="stories" data-photo="stories"><div class="herotext"><h2>Your best stories, ready.</h2><p>Eight to ten real stories answer most questions.</p></div></div>
         <div class="card">
-          <h2>My stories</h2>
-          <p class="muted">Most interview questions can be answered with 8 to 10 real stories. The app drafts them from your fact sheet and your Claude chats. Check every fact, then keep the ones that are right.</p>
+          <h2>Draft my stories</h2>
+          <p class="muted">The app drafts them from your fact sheet and your Claude chats. Check every fact, then keep the ones that are right.</p>
           <div class="row"><button id="ivFindStories" class="primary">Find my stories</button><span id="ivStoryState" class="muted small"></span></div>
         </div>
         <div id="ivStories"></div>
@@ -214,8 +212,8 @@
 
       <div id="sub-tech" class="ivsub">
         <div class="card">
-          <h2>Tech questions</h2>
-          <p class="muted">Random technical questions to answer out loud. After each try you get one fix and a model answer.</p>
+          <h2>Pick your topics</h2>
+          <p class="muted">Random technical questions to answer out loud. One fix and a model answer after each try.</p>
           <p class="muted small">Pick at least one topic.</p>
           <div class="row" id="techTopics">
             <label class="check"><input type="checkbox" value="resume"> My resume projects</label>
@@ -231,8 +229,8 @@
 
       <div id="sub-roast" class="ivsub">
         <div class="card">
-          <h2>Resume roast</h2>
-          <p class="muted">A tough recruiter picks one line of your resume at a time and pushes back. Defend it out loud with what you did, proof for the numbers, and how it worked.</p>
+          <h2>Paste your resume</h2>
+          <p class="muted">A tough recruiter pushes back on one line at a time. Defend it out loud with what you did, proof for the numbers, and how it worked.</p>
           <label>My resume (paste the text)<textarea id="resumeText" rows="6" placeholder="Paste your resume here. It stays on this laptop." data-attach="resume"></textarea></label>
           <div class="row"><button id="roastGet" class="primary">Roast my resume</button><button id="roastPractice" class="ghost">Practice these</button><span id="roastState" class="muted small"></span></div>
         </div>
@@ -288,7 +286,7 @@
       <label class="check"><input type="checkbox" id="avoidRepeats"> Don't repeat what I already said in this call (new examples, unless they ask me to go deeper)</label>
       <div class="row" id="cueModeRow" hidden><span class="small">Captions show</span><div class="seg" id="cueMode"><button data-cue="full">My full answer</button><button data-cue="points">Key points only</button></div></div>
       <label class="check"><input type="checkbox" id="liveEcho"> I'm on laptop speakers (ignore their voice in my mic)</label>
-      <details class="more"><summary>More</summary>
+      <details class="more"><summary>Headline and next point</summary>
       <label class="check"><input type="checkbox" id="liveHideHead"> Hide the <span data-tip="The short first line of an answer, shown before the rest.">headline</span> (jump right into the answer)</label>
       <label class="check"><input type="checkbox" id="liveExpand"> Show my next point when I pause</label>
       </details>
@@ -304,6 +302,7 @@
     <div class="grid">
       <div class="card tall">
         <h2>Live transcript</h2>
+        <p class="muted small" id="transcriptEmpty">Words show here when the call starts.</p>
         <div id="transcript"></div>
       </div>
       <div class="col">
@@ -321,8 +320,8 @@
     <div class="hero art slim" data-art="facts" data-photo="facts"><div class="herotext"><h2>Only what's true about you.</h2><p>Your projects, numbers and products. The AI only says what is here.</p></div></div>
     <div class="card">
       <h2>My fact sheet</h2>
-      <p class="muted">This is the most important page. The AI uses only these facts for your projects, numbers and products. Without it, answers are generic.</p>
-      <div class="row"><button id="draftFacts" class="primary">Draft it from my files and chats</button><span id="factsState" class="muted"></span></div>
+      <p class="muted">This is the most important page. Without it, answers are generic.</p>
+      <div class="row"><button id="draftFacts" class="ghost">Draft it from my files and chats</button><span id="factsState" class="muted"></span></div>
       <p class="muted small">Reads your Claude chats, folders and files. Costs a few cents. Read it carefully and fix anything wrong. Anything marked [check] needs your eyes.</p>
       <textarea id="factSheet" rows="24" placeholder="About me&#10;- ...&#10;&#10;Projects&#10;- HyperXite: what I did, exact numbers, results&#10;&#10;Key terms: Halbach array, Ansys, ..." data-attach="facts"></textarea>
       <div class="row"><button id="saveFacts" class="primary">Save fact sheet</button><span id="factsSaved" class="muted"></span></div>
@@ -344,7 +343,7 @@
       <label>Or type your own question<input id="vqCustom" placeholder="Optional"></label>
       <div class="row"><button id="vRec" class="primary">Start recording</button><span id="vState" class="muted"></span></div>
       <label>What you said (fix any misheard words)<textarea id="vText" rows="5"></textarea></label>
-      <button id="vSave" class="primary">Save this sample</button>
+      <button id="vSave" class="primary" disabled>Save this sample</button>
     </div>
     <div class="card">
       <h2>Saved samples</h2>
@@ -355,7 +354,7 @@
   <section id="tab-library" class="tab">
     <div class="grid2">
       <div class="card">
-        <h2>Sources <i class="dot" id="dotLib"></i></h2>
+        <h2>Claude chats and folders <i class="dot" id="dotLib"></i></h2>
         <p class="muted">Everything stays on this laptop. During a call, only the few pieces that match the question are sent to the AI.</p>
         <div class="row"><button id="importExport" class="primary">Import my Claude chats (.zip)</button><button id="importFolder" class="ghost">Import an unzipped folder</button></div>
         <p class="muted small">Get the export from claude.ai, Settings, Privacy, Export data. It arrives by email. If it came as several .zip files, pick them all at once (hold Ctrl and click each one). Already unzipped it? Use "Import an unzipped folder" and pick that folder.</p>
@@ -459,7 +458,7 @@
         <label class="check"><input type="checkbox" id="showButton"> Show a Get answer button on screen during calls (works over Zoom, Teams, Edge or any app)</label>
         <label>Button look<select id="buttonStyle"><option value="words">Get answer (with words)</option><option value="round">Small round AI button</option></select></label>
         <label class="check"><input type="checkbox" id="hideFromShare"> Hide the captions when I share my screen</label>
-        <details class="more"><summary>More keys</summary>
+        <details class="more"><summary>Answer keys</summary>
         <label>Mouse button<select id="triggerMouseButton"><option value="0">Off</option><option value="4">Mouse 4 (back side button)</option><option value="5">Mouse 5 (forward side button)</option><option value="3">Middle click</option></select></label>
         <label>Extra key (optional)<input id="triggerAccelerator" placeholder="Click, then press a key"></label>
         <label>Expand my answer key<input id="expandAccelerator" placeholder="Click, then press a key"></label>
@@ -474,7 +473,7 @@
         <label>Box width <span id="widthV"></span><input id="width" type="range" min="200" max="1400"></label>
         <label>Lines showing at once <span id="linesV"></span><input id="lines" type="range" min="1" max="10"></label>
         <label>Background darkness (0 = no box) <span id="opacityV"></span><input id="opacity" type="range" min="0" max="0.9" step="0.05"></label>
-        <details class="more"><summary>More</summary>
+        <details class="more"><summary>Caption lines and button</summary>
         <label class="check"><input type="checkbox" id="showRules"> Thin lines above and below the text</label>
         <label>AI button size <span id="buttonSizeV"></span><input id="buttonSize" type="range" min="28" max="80"></label>
         <label>AI button fade <span id="buttonFadeV"></span><input id="buttonFade" type="range" min="0.1" max="1" step="0.05"></label>
@@ -488,7 +487,7 @@
           <option value="auto">Steady pace</option>
           <option value="manual">Only when I scroll</option></select></label>
         <p class="muted small">Follow my voice moves the text as you say the words.</p>
-        <details class="more"><summary>More</summary>
+        <details class="more"><summary>Pace and fade</summary>
         <label>Pace for steady mode, words per minute <span id="wpmV"></span><input id="wpm" type="range" min="60" max="260" step="10"></label>
         <label>After I scroll, follow again in seconds (0 = stay paused) <span id="resumeAfterV"></span><input id="resumeAfter" type="range" min="0" max="15"></label>
         <label>Slide smoothness, seconds <span id="glideV"></span><input id="glide" type="range" min="0" max="1.5" step="0.05"></label>
@@ -497,7 +496,7 @@
       </div>
       <div class="card" id="lookHelp">
         <h2>Look and help</h2>
-        <div class="row" id="lookHelpRow"><button id="themeBtn" class="ghost small" title="Switch light and dark">☾ Dark</button></div>
+        <div class="row" id="lookHelpRow"><div class="seg" id="themeSeg" role="group" aria-label="Theme"><button data-theme-pick="light">Light</button><button data-theme-pick="dark">Dark</button></div><button id="themeBtn" class="ghost small" hidden title="Switch light and dark">☾ Dark</button><button id="guideAgain" class="ghost small">Open setup guide</button></div>
         <p class="muted small">Dark mode is easier on the eyes at night. The setup guide walks you through keys, facts and your voice again.</p>
       </div>
     </div>
@@ -583,7 +582,7 @@
       <div class="row"><button id="callBack" class="ghost small">← All call reports</button></div>
       <div class="card calldetail">
         <div class="row callhead"><h2 id="callTitle">Call report</h2>
-          <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" class="ghost small">Make into PDF</button><button id="callAnalyzeBtn" class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Find questions and tips</button></div>
+          <button id="callRename" class="ghost small">Rename</button><button id="callPdfBtn" class="ghost small">Save as PDF</button><button id="callAnalyzeBtn" class="ghost small" title="Learn your voice from this call and add the questions asked to the interview">Find questions and tips</button></div>
         <div class="row" id="callRenameRow" hidden><input id="callRenameInput" placeholder="Name this call"><button id="callRenameSave" class="primary small">Save</button><button id="callRenameCancel" class="ghost small">Cancel</button></div>
         <div id="callMeta" class="muted small"></div>
         <div class="outcomerow" id="callKindRow"><span class="muted small">This was a</span>
