@@ -274,6 +274,24 @@ function keyTermsFrom(factSheet) {
   return list.split(',').map((t) => t.replace(/^[-*•\s]+/, '').trim()).filter((t) => t && t.length <= 40).slice(0, 60);
 }
 
+// Her name, so speech-to-text spells it right ("Hanna", not "Hannah"). From settings.userName if there is one,
+// else a "Name: ..." line or "My name is ..." in the fact sheet, else the first line of her resume when it looks like a name.
+// Returns [full name, first name] (empty when no name is found; nothing is made up).
+function nameTermsFrom({ userName = '', factSheet = '', resumeText = '' } = {}) {
+  const ok = (t) => /^[A-Z][a-zA-Z'-]{1,20}(?: [A-Z][a-zA-Z'-]{0,20}){0,2}$/.test(t);
+  const tidy = (t) => String(t || '').replace(/[*_#]/g, '').replace(/[,.;|(].*$/, '').trim();
+  const fs = String(factSheet || '');
+  // A resume's first line, only when it is 2 or 3 words ("Hanna Hu", or "HANNA HU" made "Hanna Hu"), so a heading isn't taken.
+  let firstLine = tidy(String(resumeText || '').split('\n').map((x) => x.trim()).find(Boolean) || '');
+  if (!/^\S+(?: \S+){1,2}$/.test(firstLine)) firstLine = '';
+  else if (firstLine === firstLine.toUpperCase()) firstLine = firstLine.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  const found = [tidy(userName), tidy((fs.match(/^[\s#*-]*(?:full\s+)?name\s*[:\-]\s*(.+)$/im) || [])[1]),
+    tidy((fs.match(/\b[Mm]y name is ([A-Z][a-zA-Z'-]+(?: [A-Z][a-zA-Z'-]+)?)/) || [])[1]), firstLine].find(ok);
+  if (!found) return [];
+  const first = found.split(' ')[0];
+  return [...new Set([found, first])];
+}
+
 // ---------- small helpers that stay on the fast model ----------
 async function jsonCall({ apiKey, settings, system, prompt, schema, maxTokens = 300 }) {
   const model = claudeOnly(settings.fastModel, 'claude-haiku-5-5');
@@ -344,6 +362,6 @@ ${transcript}` }],
 }
 
 module.exports = { POINTS_TASK, shorterTask, VOICE_RULES,
-  answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom,
+  answer, answerWith, styleText, coach, isQuestionLLM, report, draftFactSheet, keyTermsFrom, nameTermsFrom,
   uncheckedNumbers, fallbackLine, friendlyError, systemBlocks, usage,
 };

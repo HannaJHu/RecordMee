@@ -246,7 +246,7 @@ Return JSON only:
       const target = q || iv.questions.find((x) => x.text.toLowerCase() === a.q.toLowerCase());
       if (q) addedQ++;
       if (target) target.heardIn = [...new Set([...(target.heardIn || []), path.basename(file)])]; // for the "Asked in N calls" tag
-      if (target && !target.answer?.approved && !target.draft) interviews.saveDraft(iv.id, target.id, { cues: cueLinesOf(a.answer), full: a.answer, model: 'What you said in the call' });
+      if (target && !target.answer?.approved && !target.draft) interviews.saveDraft(iv.id, target.id, { cues: cueLinesOf(a.answer), full: a.answer, model: 'What you said in the call', fromCall: true });
     }
     addedQ += interviews.addQuestions(iv.id, (out.likelyNext || []).slice(0, 10).map(String), 'ai').length;
     interviews.save();
@@ -309,7 +309,8 @@ function findNotes() {
 // Words the speech-to-text engine should expect: your fact sheet's key terms plus any you typed in Settings.
 function keyterms() {
   const typed = String(settings.keyterms || '').split(',').map((t) => t.trim()).filter(Boolean);
-  return [...new Set([...claude.keyTermsFrom(settings.factSheet), ...typed])].slice(0, 80);
+  // Her own name first, so it is spelled right in transcripts and in answers saved from calls.
+  return [...new Set([...claude.nameTermsFrom(settings), ...claude.keyTermsFrom(settings.factSheet), ...typed])].slice(0, 80);
 }
 
 // The model lists, using what each service says your key can use (saved in settings.liveModels).
@@ -840,7 +841,7 @@ function setupIPC() {
   // Prepare before the call: sample answers for every question in this interview, saved so they show instantly live.
   ipcMain.handle('iv:prepare', wrap(async (_e, ivId) => {
     const iv = interviews.get(ivId); if (!iv) throw new Error('Pick an interview first.');
-    const todo = iv.questions.filter((q) => !q.answer?.approved && !q.draft);
+    const todo = iv.questions.filter((q) => !q.answer?.approved && (!q.draft || q.draft.fromCall)); // her call words are not a prepared answer (saved in q.callAnswer)
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
     let done = 0; let model = ''; let lastErr = null;
     for (const q of todo) {

@@ -972,8 +972,134 @@ details.advanced[open] > summary::before { content: "▾ "; }
 /* 0.8.5: Q&A bank picker, match line under Latest answer, Help us fix it */
 .bankcard select#liveIv { min-width: 260px; max-width: 100%; }
 .bankmini { display: none; margin: 0 0 8px; }
-body.incall .bankmini { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border: 1px solid var(--accent, #6d55d9); border-radius: 999px; font-weight: 600; }
-.bankmini select { max-width: 240px; }
+body.incall .bankmini { display: flex; align-items: center; gap: 8px; max-width: 100%; white-space: nowrap; padding: 4px 6px 4px 12px; border: 1px solid var(--accent, #6d55d9); border-radius: 12px; font-weight: 600; }
+.bankmini select { flex: 1 1 auto; min-width: 0; max-width: 260px; }
 .matchline { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(0,0,0,.12)); color: var(--muted, inherit); line-height: 1.4; }
 .matchline.hit { border-color: var(--accent, #6d55d9); }
 .matchline b { font-weight: 600; color: var(--text, inherit); }
+
+/* ===================== Settings redesign =====================
+   A list of sections on the left and one calm column on the right.
+   Borrowed from macOS System Settings and Windows 11 Settings (grouped rows, name and one line on the left,
+   the control on the right, toggles), Linear and Raycast (left list, one section at a time, centered width),
+   and Slack and Notion (search box on top of the list). Only touches #tab-settings. */
+#tab-settings .setlayout { max-width: 1100px; margin: 0 auto; }
+#tab-settings [hidden] { display: none !important; }
+#tab-settings .nomatch { display: none !important; }
+#tab-settings .sethero:not(.has-photo) { display: none; } /* the slim banner shows only with your own Settings photo */
+#tab-settings .sethero.hero.art.slim { min-height: 0; padding: 18px 24px; margin: 0 0 24px; align-items: center; }
+#tab-settings .sethero h2 { font-size: 22px; margin: 0 0 2px; }
+#tab-settings .sethero p { font-size: 13px; }
+.setwrap { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 40px; align-items: start; }
+
+/* the section list */
+.setnav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 12px; }
+#tab-settings .setsearch { margin: 0; padding: 8px 12px; font-size: 13px; background: var(--card); }
+.setnavlist { display: flex; flex-direction: column; gap: 2px; }
+.setnavlist button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--radius-sm);
+  color: var(--ink-2); font-size: 13.5px; font-weight: 500; line-height: 1.3; cursor: pointer; }
+.setnavlist button svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.setnavlist button:hover { background: var(--surface-2); color: var(--text); }
+.setnavlist button.on { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line), var(--shadow); }
+.setnavlist button.on svg { color: var(--accent); }
+.setnavlist button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.setwrap:has(.setbody.searching) .setnavlist button.on { background: transparent; box-shadow: none; }
+
+/* the right column */
+.setbody { min-width: 0; max-width: 780px; container-type: inline-size; }
+.setsec { display: none; } .setsec.on { display: block; }
+.setbody.searching .setsec { display: none; }
+.setbody.searching .setsec.hit { display: block; margin-bottom: 30px; }
+.setbody.searching .setlead, .setbody.searching .setnote { display: none; }
+.setnomatch { padding: 24px 4px; }
+#tab-settings .sethead { font: 400 26px/1.2 var(--serif); letter-spacing: -0.01em; margin: 0 0 6px; }
+.setlead { color: var(--muted); margin: 0 0 20px; max-width: 64ch; }
+#tab-settings .setgtitle { font: 400 17px/1.3 var(--serif); color: var(--text); margin: 30px 0 10px 2px; display: flex; align-items: center; gap: 8px; }
+.setgroup { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.setgroup > :first-child { border-top: 0 !important; }
+.setgroup > :first-child, .setgroup > :first-child > summary { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+.setgroup > :last-child, .setgroup > details:last-child:not([open]) > summary { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+
+/* one row: name and one line on the left, the control on the right */
+#tab-settings .setrow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 28px; margin: 0; padding: 14px 20px; min-height: 62px;
+  border-top: 1px solid var(--line); font-weight: 400; color: var(--text); }
+#tab-settings label.setrow:has(.switch) { cursor: pointer; }
+#tab-settings label.setrow:has(.switch):hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+.setinfo { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.setinfo > b { display: block; font-weight: 600; font-size: 14px; color: var(--text); }
+.setinfo > b i[data-logo] { margin: 0 6px 0 0; vertical-align: -3px; }
+#tab-settings .setinfo > span, #tab-settings .setinfo > p, #tab-settings .setinfo > div { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 0; font-weight: 400; }
+#tab-settings .setinfo > #codexState { color: var(--ink-2); }
+.setctl { flex: 0 1 auto; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.setctl.wide, .setctl.range { flex: 0 1 320px; }
+#tab-settings .setrow input:not([type=checkbox]):not([type=range]):not([type=color]), #tab-settings .setrow select { margin: 0; }
+#tab-settings .setctl.wide > input, #tab-settings .setctl.wide > select { width: 100%; }
+.setctl.range input[type=range] { flex: 1; min-width: 0; margin: 0; }
+.setval { min-width: 40px; text-align: right; font: 500 13px var(--num); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+#tab-settings .setctl input.swatch { margin: 0; width: 48px; height: 30px; cursor: pointer; }
+#tab-settings input.setnum { width: 110px; }
+#tab-settings .setrow.stack { flex-direction: column; align-items: stretch; }
+.setrow.stack .setinfo { flex: none; }
+.setrow.stack .setctl { justify-content: flex-start; margin-left: 0; }
+#tab-settings .setrow.setblock { display: block; }
+#tab-settings .setrow.setblock > .setinfo { margin-bottom: 12px; }
+#tab-settings .setrow.setfoot { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
+#tab-settings .setrow.setfoot .inline { margin: 0; }
+.setgrow { flex: 1; min-width: 0; }
+#tab-settings .setrow.setmodel:has(#dlModel[hidden]):has(#modelState[hidden]) { display: none; }
+#tab-settings .setnote { margin: 0; padding: 12px 20px 14px; border-top: 1px solid var(--line); }
+#tab-settings .setnote:empty { display: none; }
+#tab-settings #keyTest:empty { display: none; }
+#tab-settings #fillerWords { margin: 0; min-height: 240px; }
+#tab-settings #photosFold { border-top: 0; background: none; }
+#tab-settings #photosFold > summary { display: none; } /* the group title already says Page photos */
+#tab-settings #photosFold > .setnote { border-top: 0; padding-top: 14px; }
+#tab-settings .setrow.setblock #spendBox .spendtop { margin-top: 0; }
+#tab-settings .photolist { padding: 0 20px 12px; }
+#tab-settings .squadgrid { margin: 0; }
+
+/* toggle switches (still real checkboxes, so the code keeps working) */
+#tab-settings input.switch { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 40px; height: 24px; margin: 0 0 0 auto;
+  border-radius: 999px; background: var(--line-strong); cursor: pointer; transition: background-color .15s ease; outline: none; }
+#tab-settings input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .22); transition: transform .15s ease; }
+#tab-settings input.switch:checked { background: var(--accent); }
+#tab-settings input.switch:checked::before { transform: translateX(16px); }
+#tab-settings input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root[data-theme="dark"] #tab-settings input.switch:not(:checked) { background: #4A4138; }
+:root[data-theme="dark"] #tab-settings input.switch::before { background: #F6F1EA; }
+@media (prefers-reduced-motion: reduce) { #tab-settings input.switch, #tab-settings input.switch::before { transition: none; } }
+
+/* folds inside a group (More AIs, Answer keys, ...) */
+#tab-settings details.setfold { border-top: 1px solid var(--line); }
+#tab-settings details.setfold > summary { list-style: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 13px 20px;
+  color: var(--ink-2); font-weight: 500; font-size: 13.5px; cursor: pointer; }
+#tab-settings details.setfold > summary::-webkit-details-marker { display: none; }
+#tab-settings details.setfold > summary::before { content: ""; width: 6px; height: 6px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted);
+  transform: rotate(-45deg); transition: transform .15s ease; margin: 0 2px 0 1px; }
+#tab-settings details.setfold[open] > summary::before { transform: rotate(45deg) translate(-2px, -1px); }
+#tab-settings details.setfold > summary:hover { color: var(--text); }
+#tab-settings details.setfold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#tab-settings details.setfold[open] { background: color-mix(in srgb, var(--surface-2) 40%, transparent); }
+#tab-settings details.setfold > .setrow { padding-left: 38px; }
+#tab-settings .setsteps { margin: 0; padding: 0 20px 14px 56px; line-height: 1.6; }
+
+/* not much room: wrap the control under its name */
+@container (max-width: 560px) {
+  .setctl.wide, .setctl.range { flex-basis: 100%; }
+  .setrow.stack .setctl, .setctl { justify-content: flex-start; }
+  #tab-settings label.setrow:has(.switch) .setinfo { flex-basis: 0; }
+}
+/* smaller windows: a narrower list */
+@media (max-width: 1250px) {
+  .setwrap { grid-template-columns: 176px minmax(0, 1fr); gap: 24px; }
+  .setnavlist button { gap: 8px; padding: 7px 8px; font-size: 13px; }
+}
+/* very small windows: the list becomes a row of pills on top */
+@media (max-width: 860px) {
+  .setwrap { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .setnav { position: static; }
+  .setnavlist { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .setnavlist button { padding: 5px 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
+  .setnavlist button svg { display: none; }
+}

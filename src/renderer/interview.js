@@ -129,7 +129,7 @@
   function showQuestion() {
     const q = question();
     $('ivQ').textContent = q ? q.text : '';
-    $('ivQMeta').textContent = q ? `${TYPE_NAMES[q.type] || q.type} · aim for ${fmt(target(q)[0])} to ${fmt(target(q)[1])}${q.answer?.approved ? ' · you kept an answer for this' : q.draft ? ' · has a sample answer' : ''}` : '';
+    $('ivQMeta').textContent = q ? `${TYPE_NAMES[q.type] || q.type} · aim for ${fmt(target(q)[0])} to ${fmt(target(q)[1])}${q.answer?.approved ? ' · you kept an answer for this' : q.draft?.fromCall ? ' · has what you said in a call (not checked yet)' : q.draft ? ' · has a sample answer' : ''}` : '';
     $('ivRec').disabled = !q; $('ivPoints').disabled = !q;
     $('ivPointsBox').hidden = true; $('ivPointsBox').innerHTML = '';
     // Your own kept answer, so practice starts from what you wrote. Closed, so you can try without looking first.
@@ -286,7 +286,7 @@
       const typeShown = type && !q.text.toLowerCase().includes(type.toLowerCase()) ? type : '';
       const odds = oddsTags(q, set);
       return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
-        <div class="qsrc" style="margin-top:6px">${[typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div class="qsrc" style="margin-top:6px">${[typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
         <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
@@ -368,7 +368,7 @@
   // An answer you can change: a new AI sample (kind "draft") or your kept answer (kind "kept").
   function editorHtml(q, d, kind) {
     const kept = kind === 'kept'; const hasKept = Boolean(q.answer?.approved);
-    const title = kept ? 'Edit your answer' : hasKept ? 'New sample answer (compare it with yours, then keep the one you like)' : 'Sample answer (read it, then say it your own way)';
+    const title = kept ? 'Edit your answer' : d.fromCall ? 'What you said in the call, not checked yet (fix it and click Keep to use it in calls)' : hasKept ? 'New sample answer (compare it with yours, then keep the one you like)' : 'Sample answer (read it, then say it your own way)';
     const body = `<div class="ed" data-q="${q.id}" data-kind="${kind}">
       <label>Full answer${kept ? ' (write it the way you would say it)' : ''}<textarea class="dfull" rows="9">${esc(d.full || '')}</textarea></label>
       <label>Key points (what you glance at, one per line)<textarea class="dcues" rows="5">${esc((d.cues || []).join('\n'))}</textarea></label>
@@ -377,8 +377,8 @@
       ${!kept && (d.sources || []).length ? `<details><summary>Where the facts came from</summary>${d.sources.map((x) => `<div class="src">${esc(x)}</div>`).join('')}</details>` : ''}
       <div class="row"><button class="primary" data-keep="${q.id}">${kept ? 'Save my answer' : hasKept ? 'Keep this one instead' : 'Keep this version'}</button>
         <button class="ghost" data-recue="${q.id}">Rewrite key points</button>
-        ${kept ? `<button class="ghost" data-cancel="${q.id}">Cancel</button>` : `<button class="ghost" data-again="${q.id}" title="Don't like it? Write a different one. Pick the AI at the top of the list.">Write another one</button>${hasKept ? `<button class="ghost" data-drop="${q.id}">Throw it away</button>` : ''}`}
-        <span class="muted small ednote">${kept ? 'Changed the full answer? Click Rewrite key points to update the bullets.' : `Written by ${esc(d.model || 'AI')}. Your changes save as you type.`}</span></div></div>`;
+        ${kept ? `<button class="ghost" data-cancel="${q.id}">Cancel</button>` : `<button class="ghost" data-again="${q.id}" title="Don't like it? Write a different one. Pick the AI at the top of the list.">Write another one</button>${hasKept || d.fromCall ? `<button class="ghost" data-drop="${q.id}">Throw it away</button>` : ''}`}
+        <span class="muted small ednote">${kept ? 'Changed the full answer? Click Rewrite key points to update the bullets.' : d.fromCall ? 'From the call transcript, so words and names may be wrong. Not used in live calls until you keep it.' : `Written by ${esc(d.model || 'AI')}. Your changes save as you type.`}</span></div></div>`;
     return kept ? `<div class="kept">${body}</div>` : `<details class="draftbox" ${fresh[q.id] || !hasKept ? 'open' : ''} style="margin-top:10px"><summary>${title}</summary>${body}</details>`;
   }
   async function draft(setId, qId) {
@@ -619,7 +619,7 @@
   }
   // Live call page: the Q&A bank for exact answers. Each interview with how many saved answers it has, plus "All my banks".
   // Nothing picked yet: "All my banks", with your kept answers first (the same rule as bankId() in interviews.js).
-  const savedCount = (iv) => (iv.questions || []).filter((q) => q.answer?.approved || q.draft?.full || q.draft?.cues?.length).length;
+  const savedCount = (iv) => (iv.questions || []).filter((q) => q.answer?.approved || (!q.draft?.fromCall && (q.draft?.full || q.draft?.cues?.length))).length;
   function renderLivePick() {
     const has = (id) => ST.interviews.some((x) => x.id === id);
     const bank = ST.bankInterview;
@@ -631,7 +631,7 @@
     $('liveIvState').textContent = cur ? (savedCount(cur) ? `Exact answers come from ${cur.company}. Other banks only when ${cur.company} has no match.` : `${cur.company} has no saved answers yet. Prepare them below or on the Interview page.`)
       : total ? 'Exact answers can come from any bank. Your kept answers come before AI drafts.' : 'No saved answers yet. Save some on the Interview page.';
     const prepIv = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
-    $('livePrepCard').hidden = !prepIv || !(prepIv.questions || []).some((q) => !q.answer?.approved && !q.draft?.cues?.length);
+    $('livePrepCard').hidden = !prepIv || !(prepIv.questions || []).some((q) => !q.answer?.approved && (!q.draft?.cues?.length || q.draft.fromCall));
     // Your notes, rules and questions to ask, right where you are during the call.
     const L = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
     const parts = L ? [L.notes && `<h3>Notes</h3><p>${esc(L.notes).replace(/\n/g, '<br>')}</p>`, L.rules && `<h3>Rules for my answers</h3><p>${esc(L.rules).replace(/\n/g, '<br>')}</p>`,

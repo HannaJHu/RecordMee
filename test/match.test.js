@@ -190,3 +190,39 @@ test('within the picked bank, a kept answer beats a draft of a close question', 
   ivs.setBank(a);
   assert.equal(ivs.matchAnswer('please introduce yourself, tell me about yourself').answer.full, 'Kept.');
 });
+
+test('what she said in an earlier call (a transcript draft) is never shown live; it stays on the Interview page', () => {
+  const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match7-')));
+  const a = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
+  const [q] = ivs.addQuestions(a, ['Tell me about yourself.'], 'heard');
+  ivs.saveDraft(a, q.id, { cues: ['Hi, my name is Hannah'], full: 'Hi, my name is Hannah. I am an electrical engineering.', model: 'What you said in the call', fromCall: true });
+  ivs.setBank(a);
+  assert.equal(ivs.matchAnswer('tell me about yourself'), null);
+  ivs.setBank('');
+  assert.equal(ivs.matchAnswer('tell me about yourself'), null);
+  assert.equal(ivs.question(a, q.id).draft.fromCall, true); // still there for her to keep, edit or drop
+  // An AI draft in another bank is used instead; her call words are not.
+  const b = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id;
+  const [qb] = ivs.addQuestions(b, ['Tell me about yourself.'], 'ai');
+  ivs.saveDraft(b, qb.id, { cues: ['EE at UCI'], full: 'AI intro.' });
+  ivs.setBank(a);
+  const m = ivs.matchAnswer('tell me about yourself');
+  assert.equal(m.answer.full, 'AI intro.'); assert.equal(m.otherBank, true);
+  // Once she keeps it, it is her answer and is used.
+  ivs.keepAnswer(a, q.id, { cues: ['Hi, I am Hanna'], full: 'Hi, I am Hanna, an electrical engineering student.' });
+  assert.equal(ivs.matchAnswer('tell me about yourself').answer.full, 'Hi, I am Hanna, an electrical engineering student.');
+});
+
+test('call drafts saved by 0.8.5 (label only) are marked on load and ignored live; an AI sample keeps her call words', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match8-'));
+  const ivs = new Interviews(dir);
+  const a = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
+  const [q] = ivs.addQuestions(a, ['Tell me about yourself.'], 'heard');
+  ivs.question(a, q.id).draft = { cues: ['Hi'], full: 'Hi, my name is Hannah.', model: 'What you said in the call' }; ivs.save();
+  const again = new Interviews(dir);
+  assert.equal(again.question(a, q.id).draft.fromCall, true);
+  assert.equal(again.matchAnswer('tell me about yourself'), null);
+  again.saveDraft(a, q.id, { cues: ['EE'], full: 'AI sample.', model: 'Claude' });
+  assert.equal(again.question(a, q.id).callAnswer.full, 'Hi, my name is Hannah.');
+  assert.equal(again.matchAnswer('tell me about yourself').answer.full, 'AI sample.');
+});

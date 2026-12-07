@@ -86,6 +86,10 @@ function matchScore(question, heard, h = keyWords(heard)) {
   return pw.size && p / pw.size >= (h.size === 1 ? 0.5 : 0.75) ? 1 : 0;
 }
 const LIVE_MATCH = 0.45; const OTHER_MATCH = 0.6;
+// A "draft" saved from a call transcript: what she said, as speech-to-text heard it (short, unchecked, names misspelled).
+// Kept on the Interview page so she can keep, edit or drop it, but NEVER shown live as a prepared answer.
+const FROM_CALL = 'What you said in the call';
+const fromCall = (d) => Boolean(d && (d.fromCall || d.model === FROM_CALL));
 
 class Interviews {
   constructor(dir) { this.file = path.join(dir, 'interviews.json'); this.data = this.load(); }
@@ -93,7 +97,12 @@ class Interviews {
   load() {
     const empty = { interviews: [], stories: [], activeInterview: '', drills: {} };
     if (!fs.existsSync(this.file)) return empty;
-    try { return { ...empty, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) }; } catch {
+    try {
+      const data = { ...empty, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) };
+      // Drafts saved from a call by 0.8.5 and before had only the label: mark them (a field added, nothing removed).
+      for (const iv of data.interviews || []) for (const q of iv.questions || []) if (q.draft && q.draft.model === FROM_CALL) q.draft.fromCall = true;
+      return data;
+    } catch {
       try { fs.copyFileSync(this.file, `${this.file}.damaged-${Date.now()}`); } catch { /* ignore */ }
       return empty;
     }
@@ -191,7 +200,9 @@ class Interviews {
   // A sample answer the AI wrote, saved so it isn't lost and can show instantly in a live call.
   saveDraft(ivId, qId, draft) {
     const q = this.question(ivId, qId); if (!q) return null;
-    q.draft = { cues: draft.cues || [], number: draft.number || '', storyId: draft.storyId || '', full: draft.full || '', sources: draft.sources || [], unchecked: draft.unchecked || [], model: draft.model || '', at: new Date().toISOString() };
+    const call = fromCall(draft);
+    if (!call && fromCall(q.draft)) q.callAnswer = { full: q.draft.full, cues: q.draft.cues, at: q.draft.at }; // her words from the call are kept, not lost
+    q.draft = { cues: draft.cues || [], number: draft.number || '', storyId: draft.storyId || '', full: draft.full || '', sources: draft.sources || [], unchecked: draft.unchecked || [], model: draft.model || '', at: new Date().toISOString(), ...(call ? { fromCall: true } : {}) };
     this.save();
     return q;
   }
@@ -267,6 +278,7 @@ class Interviews {
       for (const q of iv.questions) {
         const kept = Boolean(q.answer?.approved);
         if (!kept && !q.draft?.cues?.length && !q.draft?.full) continue; // a kept answer, or one prepared before the call
+        if (!kept && fromCall(q.draft)) continue; // what she said in an earlier call (a transcript): never a live answer
         const w = keyWords(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
         out.push({ question: q, ivId: iv.id, live: iv.id === live, kept, score: matchScore(q.text, heard, h) + (kept ? 0.01 : 0),
           loose: both / Math.max(2, Math.min(w.size, h.size)) }); // loose: only for hints to the AI, never shown as is
@@ -342,4 +354,4 @@ function addBestLine(have = [], line, q = '') {
   return [...have, { q: String(q).slice(0, 160), line: t, at: new Date().toISOString() }].slice(-20);
 }
 
-module.exports = { matchScore, keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };
+module.exports = { FROM_CALL, fromCall, matchScore, keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };
