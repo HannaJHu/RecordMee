@@ -45,7 +45,8 @@
       "src/main/helperpath.js",
       "src/main/hook-host.js",
       "src/main/hookwatch.js",
-      "node_modules/uiohook-napi/**"
+      "node_modules/uiohook-napi/**",
+      "node_modules/node-gyp-build/**"
     ],
     "publish": [
       {

@@ -406,7 +406,7 @@ setTimeout(() => { Capture.warm().catch(() => {}); }, 600);
 
 // ---------- call ----------
 $('callBtn').addEventListener('click', () => {
-  if (inCall) { stopCall(); return; }
+  if (inCall || starting) { stopCall(); return; }
   $('interviewNote').hidden = S.mode !== 'interview-practice';
   $('consentOk').checked = false; $('consentGo').disabled = true; $('consent').showModal();
 });
@@ -419,6 +419,7 @@ const callMeter = (sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProper
 $('consentGo').addEventListener('click', async () => {
   $('consent').close();
   if (starting || inCall) return;
+  if (Capture.streams.length) { warn('Stop the sample recording first.'); return; }
   starting = true; const t0 = performance.now();
   $('callState').textContent = 'Starting...';
   const capP = Capture.start(callMeter, { onWarn: (t) => warn(t) }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
@@ -857,6 +858,7 @@ $('draftFacts').addEventListener('click', async () => {
 // Record (My voice) and Start answering (Practice): the speech service and the mic start at the same time.
 // True when listening. Shows the problem and cleans up when either one fails.
 async function startMic(meter, label) {
+  if (inCall || starting) { warn('End the call before recording a sample.'); return false; }
   const t0 = performance.now();
   const capP = Capture.start(meter, { micOnly: true, label }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
   const r = await api.voiceStart();

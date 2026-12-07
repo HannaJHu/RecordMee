@@ -446,6 +446,7 @@ async function askAnswer(source) {
   const matchInfo = expand || shorter || !interviews ? null
     : prepared ? { matched: true, question: prepared.question.text, pct: Math.round(Math.min(1, prepared.score) * 100), from: found.from }
     : (() => { const c = interviews.closest(heard); return c ? { matched: false, question: c.question, pct: c.pct } : { matched: false, question: '', pct: 0 }; })();
+  if (source === 'auto-me' && prepared && prepared.question.id === call.lastPreparedQ) return; // she repeated the question while answering
   if (prepared) {
     const a = prepared.answer; const cues = Array.isArray(a.cues) ? a.cues : [];
     call.answering?.abort(); call.answering = null;
@@ -747,6 +748,7 @@ function setupIPC() {
   ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
   ipcMain.handle('iv:live', (_e, id) => { interviews.setLive(id); return ivState(); });
+  ipcMain.handle('iv:bank', (_e, id) => { interviews.setBank(id); return ivState(); });
   // Add an interview to your calendar: a calendar file (opens Outlook or Windows Calendar), or Google Calendar in your browser.
   ipcMain.handle('iv:calendar', wrap(async (_e, ivId, kind) => {
     const iv = interviews.get(ivId); if (!iv) throw new Error('That interview was removed.');

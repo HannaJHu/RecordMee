@@ -238,11 +238,17 @@ class Interviews {
   // For the live call: the kept answer whose question best matches what they just asked.
   // The interview you marked "This call is happening now" (or, if none, the one you have open).
   // 'none' means you picked "No interview": no interview's answers come first (all kept answers still count).
+  // The Q&A bank for exact answers (Live call page). Separate from "This call is happening now",
+  // which also marks the call as a real interview.
   liveId() {
+    const b = this.data.bankInterview;
+    if (b === 'none') return '';
+    if (b && this.get(b)) return b;
     if (this.data.liveInterview === 'none') return '';
     return (this.data.liveInterview && this.get(this.data.liveInterview)) ? this.data.liveInterview : this.data.activeInterview;
   }
-  setLive(ivId) { this.data.liveInterview = ivId && this.get(ivId) ? ivId : 'none'; if (ivId && this.get(ivId)) this.data.activeInterview = ivId; return this.save(); }
+  setLive(ivId) { const ok = ivId && this.get(ivId); this.data.liveInterview = ok ? ivId : 'none'; this.data.bankInterview = ok ? ivId : 'none'; if (ok) this.data.activeInterview = ivId; return this.save(); }
+  setBank(ivId) { this.data.bankInterview = ivId && this.get(ivId) ? ivId : 'none'; return this.save(); }
 
   // How well a heard question matches each saved question with an answer. Live interview first, then the others.
   scored(heard) {

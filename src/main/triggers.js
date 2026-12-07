@@ -42,7 +42,9 @@ function startHost() {
   host.on('exit', () => {
     host = null;
     if (!ready) { fallback(); return; }
-    // It stopped after working: start it once more.
+    // It stopped after working: start it again, at most twice, then hook in this process.
+    restarts++;
+    if (restarts > 2) { fallback(); return; }
     if (!stopped) setTimeout(() => { if (!stopped && current) configure(current); }, 1000);
   });
   return host;
@@ -50,11 +52,12 @@ function startHost() {
 
 // The helper could not start: hook in this process (only when a hook trigger is on).
 function fallback() {
+  try { host?.kill(); } catch { /* already gone */ }
   hostBroken = true; host = null;
   if (current && !stopped) configure(current);
 }
 
-let stopped = false;
+let stopped = false; let restarts = 0;
 function configure(settings) {
   const w = want(settings);
   const needed = w.rightCtrl || w.mouseButton;

@@ -33,6 +33,7 @@ const Capture = {
 
   // Make the audio engine and load the converter ahead of time (no mic). Safe to call many times.
   warm() {
+    if (this.ctx?.state === 'closed') { this.ready = null; this.ctx = null; } // make a new one if it was closed
     if (this.ready) return this.ready;
     const t0 = performance.now();
     this.ready = (async () => {
@@ -71,6 +72,7 @@ const Capture = {
     if (stale(mic)) { sysP?.then((s) => stale(s)).catch(() => {}); return false; }
     this.gate = new EchoGate(); this.gate.enabled = this.echoFilter;
     try { await this.ctx.resume(); } catch { /* resumes on first sound */ }
+    if (stale(mic)) { sysP?.then((s) => stale(s)).catch(() => {}); return false; } // stopped while starting
     this.streams = [mic];
     this.attach(mic, 'me', onLevel, () => { mark('firstSound'); });
     mark('live');

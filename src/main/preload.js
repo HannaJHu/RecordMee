@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('rm', {
     remove: (id) => ipcRenderer.invoke('iv:delete', id),
     setActive: (id) => ipcRenderer.invoke('iv:active', id),
     setLive: (id) => ipcRenderer.invoke('iv:live', id),
+    setBank: (id) => ipcRenderer.invoke('iv:bank', id),
     pdf: (ivId) => ipcRenderer.invoke('iv:pdf', ivId),
     outcome: (ivId, outcome, nextStage) => ipcRenderer.invoke('iv:outcome', ivId, outcome, nextStage),
     askThem: (ivId) => ipcRenderer.invoke('iv:askThem', ivId),

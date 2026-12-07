@@ -621,8 +621,10 @@
   // Nothing picked yet: the interview you were last practicing (the app already searches that one first).
   const savedCount = (iv) => (iv.questions || []).filter((q) => q.answer?.approved || q.draft?.full || q.draft?.cues?.length).length;
   function renderLivePick() {
-    const pickedAll = ST.liveInterview === 'none';
-    const live = pickedAll ? '' : (ST.interviews.some((x) => x.id === ST.liveInterview) ? ST.liveInterview : (ST.interviews.some((x) => x.id === ST.activeInterview) ? ST.activeInterview : ''));
+    const has = (id) => ST.interviews.some((x) => x.id === id);
+    const bank = ST.bankInterview;
+    const pickedAll = bank === 'none' || (!has(bank) && ST.liveInterview === 'none');
+    const live = pickedAll ? '' : has(bank) ? bank : has(ST.liveInterview) ? ST.liveInterview : has(ST.activeInterview) ? ST.activeInterview : '';
     const total = ST.interviews.reduce((n, x) => n + savedCount(x), 0);
     const opts = `${ST.interviews.map((x) => { const n = savedCount(x); return `<option value="${x.id}" ${x.id === live ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)} (${n} saved answer${n === 1 ? '' : 's'})</option>`; }).join('')}<option value="" ${live ? '' : 'selected'}>All my banks (${total} saved answer${total === 1 ? '' : 's'})</option>`;
     for (const id of ['liveIv', 'liveIvTop']) { if (document.activeElement !== $(id)) $(id).innerHTML = opts; }
@@ -638,7 +640,7 @@
     $('liveNotesCard').hidden = !parts.length;
     $('liveNotes').innerHTML = parts.length ? `<p class="muted small">From ${esc(L.company)}</p>${parts.join('')}` : '';
   }
-  for (const id of ['liveIv', 'liveIvTop']) $(id).addEventListener('change', async () => { render(await api.iv.setLive($(id).value)); });
+  for (const id of ['liveIv', 'liveIvTop']) $(id).addEventListener('change', async () => { render(await api.iv.setBank($(id).value)); }); // the bank only: it doesn't mark the call as real
   $('ivNewFromList').addEventListener('click', () => window.IV.startNew());
 
   // ---------- new interview ----------

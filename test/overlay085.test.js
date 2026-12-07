@@ -77,7 +77,7 @@ test('the key hook helper runs from the unpacked copy in the installed app (Wind
   assert.match(helperScript('hook-host.js', '/opt/R/resources/app.asar/src/main', () => false), /[\\/]app\.asar[\\/]src[\\/]main[\\/]hook-host\.js$/);
   assert.equal(helperScript('hook-host.js', '/home/me/R/src/main', () => true), path.join('/home/me/R/src/main', 'hook-host.js'));
   const pkg = require('../package.json');
-  for (const f of ['src/main/hook-host.js', 'src/main/hookwatch.js', 'src/main/helperpath.js', 'src/main/localstt.js', 'src/main/localstt-host.js']) assert.ok(pkg.build.asarUnpack.includes(f), `${f} must be unpacked`);
+  for (const f of ['node_modules/node-gyp-build/**', 'src/main/hook-host.js', 'src/main/hookwatch.js', 'src/main/helperpath.js', 'src/main/localstt.js', 'src/main/localstt-host.js']) assert.ok(pkg.build.asarUnpack.includes(f), `${f} must be unpacked`);
 });
 
 test('hook: Right Ctrl tap triggers, Right Ctrl + key does not, mouse only listened to when a button is picked, no hook when both are off', () => {

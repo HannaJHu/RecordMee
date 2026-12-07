@@ -49,3 +49,17 @@ test('saving notes does not switch the interview you are on', () => {
   ivs.upsertInterview({ id: a.id, notes: 'Bring up the PCB.' });
   assert.equal(ivs.data.activeInterview, b.id);
 });
+
+test('picking a Q&A bank does not mark the call as a real interview', () => {
+  const ivs = fresh();
+  const a = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  const b = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' });
+  ivs.setBank(a.id);
+  assert.equal(ivs.liveId(), a.id); // exact answers come from ASP first
+  assert.ok(!ivs.data.liveInterview || ivs.data.liveInterview === 'none'); // but the call is not "happening now"
+  ivs.setLive(b.id); // "This call is happening now" also picks that bank
+  assert.equal(ivs.liveId(), b.id);
+  ivs.setBank(''); // All my banks
+  assert.equal(ivs.liveId(), '');
+  assert.equal(ivs.data.liveInterview, b.id); // the real call stays marked
+});
