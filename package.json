@@ -45,6 +45,9 @@
       "src/main/helperpath.js",
       "src/main/hook-host.js",
       "src/main/hookwatch.js",
+      "src/main/library-host.js",
+      "src/main/libindex.js",
+      "node_modules/minisearch/**",
       "node_modules/uiohook-napi/**",
       "node_modules/node-gyp-build/**"
     ],

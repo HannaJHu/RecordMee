@@ -9,7 +9,9 @@ const L = require('./libindex');
 let dir = ''; // %APPDATA%\RecordMee\library
 let cur = null; // { ms, p }: the index searches use now (the old one keeps working while a new one builds)
 let running = false; let again = false; let lastSearch = 0; let saveTimer = null;
-const say = (msg) => { try { process.parentPort.postMessage(msg); } catch { /* the app is closing */ } };
+let quietMs = 60000; // no search for this long = not in a call: safe to save
+const port = process.parentPort;
+const say = (msg) => { try { port.postMessage(msg); } catch { /* the app is closing */ } };
 const tick = () => new Promise((r) => setImmediate(r));
 
 async function refresh() {
@@ -47,16 +49,16 @@ function saveWhenQuiet(file, which) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     if (cur !== which) return; // a newer index replaced it
-    if (Date.now() - lastSearch < 60000) { saveWhenQuiet(file, which); return; }
+    if (Date.now() - lastSearch < quietMs) { saveWhenQuiet(file, which); return; }
     const t0 = Date.now();
     try { L.saveIndex(file, which.p, which.ms); say({ type: 'saved', ms: Date.now() - t0 }); }
     catch (e) { say({ type: 'error', message: `Could not save the search index: ${String(e.message).slice(0, 120)}` }); }
-  }, lastSearch ? 15000 : 1000);
+  }, lastSearch ? Math.min(15000, Math.max(50, quietMs / 4)) : 1000); saveTimer.unref?.(); // never keeps the helper alive by itself
 }
 
-process.parentPort.on('message', (e) => {
+port.on('message', (e) => {
   const m = e.data || {};
-  if (m.type === 'open') { dir = m.dir; refresh(); }
+  if (m.type === 'open') { dir = m.dir; if (m.quietMs >= 0) quietMs = m.quietMs; refresh(); }
   else if (m.type === 'sync') refresh();
   else if (m.type === 'search') {
     lastSearch = Date.now();

@@ -7,10 +7,11 @@ const store = require('./store');
 const claude = require('./claude');
 const triggers = require('./triggers');
 const { DeepgramStream, costPerMinute } = require('./deepgram');
-const { Turns } = require('./turns');
+const { Turns, waitForWords } = require('./turns');
 const { WordCounter } = require('./words');
 const { isQuestion } = require('./question');
 const { Library } = require('./library');
+const { helperScript } = require('./helperpath');
 const providers = require('./providers');
 const codex = require('./codex');
 const { Attachments, EXTENSIONS: ATTACH_EXT } = require('./attachments');
@@ -83,7 +84,9 @@ function setupLoopback() {
     const t0 = Date.now();
     // If no screen is found, say no (an empty answer) instead of leaving the request hanging.
     const answer = (sources, cached) => { perf.log('loopback.request', { ms: Date.now() - t0, cached }); callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}); };
-    if (screens && screens.length) { answer(screens, true); if (Date.now() - screensAt > 60000) cacheScreens(); return; }
+    // The saved screen is used as is: looking the screens up again here (0.8.6) took 2.5 s of the call's start.
+    // They are looked up again when a monitor changes, and after a call ends.
+    if (screens && screens.length) { answer(screens, true); return; }
     cacheScreens().then((sources) => answer(sources, false)).catch(() => callback({}));
   });
 }
@@ -122,13 +125,9 @@ function startCall() {
     // A call started for a chosen interview (Join call, or This call is happening now) is a real interview; else practice.
     ivAtStart: interviews && interviews.data.liveInterview && interviews.data.liveInterview !== 'none' && interviews.get(interviews.data.liveInterview) ? interviews.data.liveInterview : '',
   };
-  // Rebuild the notes search a moment after the call starts, so the mic and captions start right away.
-  // In small steps (buildAsync), so a big library never freezes the audio, the answer key or the windows.
-  setTimeout(() => {
-    if (!call) return; const t0 = Date.now();
-    library.buildAsync().then((n) => perf.log('library.build', { ms: Date.now() - t0, pieces: n }, t0))
-      .catch((e) => send(panel, 'status', { library: `Library error: ${e.message}` }));
-  }, 1500);
+  // The library search is NOT built here. Its helper process loads the saved index when the app opens and
+  // rebuilds it in the background only when the library changes (0.8.6 built it here: a minute of frozen call).
+  library.startHelper(); // in case it stopped; does nothing when it is running
   const onSegment = (seg) => {
     if (!call) return;
     if (seg.speaker === 'me' && (seg.interim || seg.speechStarted)) call.meSpeakingAt = Date.now();
@@ -169,6 +168,7 @@ async function stopCall() {
   if (!call) return;
   const ended = call; call = null;
   ov?.endCall(); // call over: captions and button go away
+  setTimeout(() => { if (!call && Date.now() - screensAt > 10 * 60000) cacheScreens(); }, 5000); // fresh for the next call, never during one
   send(panel, 'capture', { stop: true });
   ended.answering?.abort();
   for (const s of Object.values(ended.streams)) s.close();
@@ -299,10 +299,13 @@ async function onTurn(turn) {
 }
 
 // Search the active prep pack with their last question plus the last few lines.
-function findNotes() {
+// The search runs in the library helper and never takes longer than LIVE_SEARCH_MS: if the index is still loading
+// (or slow), the answer comes without library notes instead of waiting.
+const LIVE_SEARCH_MS = 400;
+async function findNotes(heard) {
   try {
-    const q = [call.turns.lastThem()?.text || '', call.turns.recent(30)].join(' ');
-    return library.search(q);
+    const q = [heard || call.turns.lastThem()?.text || '', call.turns.recent(30)].join(' ');
+    return await library.searchAsync(q, {}, { timeoutMs: LIVE_SEARCH_MS, live: true });
   } catch { return []; }
 }
 
@@ -440,7 +443,14 @@ async function askAnswer(source) {
   if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
-  if (source !== 'auto' && source !== 'auto-me') { call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; } }
+  // If only a few words were heard so far ("Tell me"), the rest is probably still coming: wait for it (1.2 s at most).
+  if (source !== 'auto' && source !== 'auto-me') {
+    const c = call; const tap = (c.taps = (c.taps || 0) + 1);
+    const waited = await waitForWords(c.turns, { maxMs: 1200, alive: () => call === c && c.taps === tap });
+    if (call !== c || c.taps !== tap) return; // the call ended, or you tapped again (that tap answers)
+    if (waited) perf.log('answer.wait', { ms: waited, source });
+    call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; }
+  }
   let heard = call.turns.lastThem()?.text || '';
 
   // Your saved answer for this question (a Q&A bank: kept answers and answers prepared before the call).
@@ -478,8 +488,6 @@ async function askAnswer(source) {
   }
 
   const transcript = call.turns.recent(150);
-  // Your kept answers that are close to this question come first, so the AI can reuse your words.
-  const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...findNotes()];
   // A new AI answer needs your AI keys (your own prepared answers above don't).
   const keys = aiKeys();
   const needed = [settings.fastModel, settings.smartModel].map(providers.providerOf).filter((p) => !keys[p]);
@@ -491,6 +499,11 @@ async function askAnswer(source) {
   const mark = () => { if (!first) first = Date.now() - t0; };
   ov?.showCaptions(); // hidden with the X: show again for a new answer
   both('answer', { state: 'start', source, heard, match: matchInfo });
+  // Your library notes for this question: at most LIVE_SEARCH_MS, never longer (see findNotes).
+  const libNotes = await findNotes(heard);
+  if (ctrl.signal.aborted || call?.answering !== ctrl) { if (!call) both('answer', { state: 'clear' }); return; } // the call ended, or a newer answer started
+  // Your kept answers that are close to this question come first, so the AI can reuse your words.
+  const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...libNotes];
   const said = settings.avoidRepeats === false ? '' : alreadySaid(call);
   const { head, body } = claude.answer({
     keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand,
@@ -578,7 +591,9 @@ async function maybeCoach(turn) {
   const apiKey = store.getKey('anthropic'); if (!apiKey) return;
   let r;
   try {
-    r = await claude.coach({ apiKey, settings: aiSettings(), question: q.text, answerText: turn.text, context: call.turns.recent(120), notes: library.search(q.text, { limit: 3, maxChars: 2500 }) });
+    const notes = await library.searchAsync(q.text, { limit: 3, maxChars: 2500 }, { timeoutMs: 400 });
+    if (!call) return;
+    r = await claude.coach({ apiKey, settings: aiSettings(), question: q.text, answerText: turn.text, context: call.turns.recent(120), notes });
   } catch { return; }
   if (!r || !call) return;
   call.coachLog.push({ question: q.text, answer: turn.text, ...r });
@@ -610,6 +625,7 @@ function diagnostics() {
     `Keys set: Deepgram ${yn(store.hasKey('deepgram'))}, Claude ${yn(store.hasKey('anthropic'))}, OpenAI ${yn(store.hasKey('openai'))}, Gemini ${yn(store.hasKey('gemini'))}, Groq ${yn(store.hasKey('groq'))}`,
     `Answer AIs: ${settings.fastModel} / ${settings.smartModel} · hands-free ${yn(settings.alwaysAnswer)} · hide from share ${yn(settings.hideFromShare)}`,
     `Right Ctrl ${yn(settings.triggerRightCtrl)} · mouse button ${settings.triggerMouseButton || 'off'} · key hook ${triggers.hookMode()}${triggers.hookError() ? ` (${triggers.hookError().slice(0, 80)})` : ''}`,
+    `Library search: ${library.helper ? 'helper running' : library.helperBroken ? 'helper could not start' : 'helper not started'} · ready ${yn(library.ready)} · ${library.count} pieces`,
     '', 'Last timings (perf.log):', ...perf.tail(80),
   ];
   return lines.join('\n');
@@ -808,7 +824,7 @@ function setupIPC() {
     interviews.addQuestions(ivId, r.questions, 'ai'); return { state: ivState(), model: r.model };
   }));
   ipcMain.handle('iv:draftStories', wrap(async () => {
-    const notes = library.search('project built designed led team problem result failed learned internship', { limit: 10, maxChars: 14000 });
+    const notes = await library.searchAsync('project built designed led team problem result failed learned internship', { limit: 10, maxChars: 14000 }, { timeoutMs: 3000 });
     const r = await interviewAI.draftStories({ ...prepModels(), settings: aiSettings(), notes });
     interviews.saveStories(r.stories.map((s) => ({ ...s, kept: false }))); return { state: ivState(), model: r.model };
   }));
@@ -816,7 +832,7 @@ function setupIPC() {
   ipcMain.handle('iv:deleteStory', (_e, id) => { interviews.deleteStory(id); return ivState(); });
   ipcMain.handle('iv:draftAnswer', wrap(async (_e, ivId, qId, model) => {
     const q = interviews.question(ivId, qId); if (!q) throw new Error('That question was removed.');
-    const notes = library.search(q.text, { limit: 6, maxChars: 7000 });
+    const notes = await library.searchAsync(q.text, { limit: 6, maxChars: 7000 }, { timeoutMs: 3000 });
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
     if (model === 'codex') codex.resume(); // you picked Codex on purpose: really try it
     const r0 = await interviewAI.draftAnswer({ ...prepModels(model || ''), settings: aiSettings(), interview: withAttach(interviews.get(ivId)), question: q, notes, stories });
@@ -831,7 +847,7 @@ function setupIPC() {
     const set = interviews.get(kind); const avoid = set.questions.map((q) => q.text);
     // "Matched to my interview" uses the interview you picked on the Tech questions page (else the live or open one).
     const job = interviews.data.interviews.find((x) => x.id === (ivId || interviews.liveId()));
-    const notes = library.search(kind === 'roast' ? 'resume project internship built designed result' : 'project design circuit firmware sensor test', { limit: 6, maxChars: 8000 });
+    const notes = await library.searchAsync(kind === 'roast' ? 'resume project internship built designed result' : 'project design circuit firmware sensor test', { limit: 6, maxChars: 8000 }, { timeoutMs: 3000 });
     const r = kind === 'roast'
       ? await interviewAI.roastQuestions({ ...prepModels(), settings: aiSettings(), avoid, notes })
       : await interviewAI.techQuestions({ ...prepModels(), settings: aiSettings(), interview: withAttach(job), topics: settings.techTopics, avoid, notes });
@@ -846,7 +862,7 @@ function setupIPC() {
     let done = 0; let model = ''; let lastErr = null;
     for (const q of todo) {
       send(panel, 'prep', { done, total: todo.length, text: q.text });
-      const notes = library.search(q.text, { limit: 6, maxChars: 7000 });
+      const notes = await library.searchAsync(q.text, { limit: 6, maxChars: 7000 }, { timeoutMs: 3000 });
       try {
         const r = await interviewAI.draftAnswer({ ...prepModels(), settings: aiSettings(), interview: withAttach(iv), question: q, notes, stories });
         const unchecked = claude.uncheckedNumbers(`${(r.cues || []).join(' ')} ${r.number || ''} ${r.full || ''}`, sourcesFor(notes, stories.map((s) => `${s.result} ${s.number}`).join('\n')));
@@ -865,7 +881,7 @@ function setupIPC() {
   };
   ipcMain.handle('iv:points', wrap(async (_e, setId, qId) => {
     const q = interviews.question(setId, qId); if (!q) throw new Error('That question was removed.');
-    const notes = library.search(q.text, { limit: 5, maxChars: 6000 });
+    const notes = await library.searchAsync(q.text, { limit: 5, maxChars: 6000 }, { timeoutMs: 3000 });
     const stories = interviews.data.stories.filter((s) => s.kept !== false);
     return await interviewAI.talkingPoints({ ...prepModels(), settings: aiSettings(), interview: withAttach(interviews.get(setId)), question: q, notes, stories });
   }));
@@ -919,7 +935,7 @@ function setupIPC() {
   ipcMain.handle('ai:catalog', () => ({ catalog: liveCatalog(), version: require('../../package.json').version }));
   ipcMain.handle('ai:refreshModels', async () => { await refreshModels(); return liveCatalog(); });
   ipcMain.handle('arena:run', async (_e, question, models) => {
-    const keys = aiKeys(); const notes = library.search(question);
+    const keys = aiKeys(); const notes = await library.searchAsync(question, {}, { timeoutMs: 1500 });
     const transcript = `THEM: ${question}`; const sources = sourcesFor(notes, transcript);
     await Promise.all(models.map(async (model) => {
       const p = providers.providerOf(model);
@@ -1155,7 +1171,7 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
     catch (e) { return { ok: false, error: e.message }; }
   });
   // Library and prep packs
-  ipcMain.handle('lib:catalog', () => library.catalog());
+  ipcMain.handle('lib:catalog', () => library.catalogAsync()); // from the helper, so a big library isn't read here at start
   // kind 'files': pick one or more .zip or .json files. kind 'folder': pick an unzipped export folder.
   ipcMain.handle('lib:importExport', async (_e, kind = 'files') => {
     const r = kind === 'folder'
@@ -1179,7 +1195,7 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
   ipcMain.handle('lib:savePack', (_e, pack) => { library.savePack(pack); return library.catalog(); });
   ipcMain.handle('lib:deletePack', (_e, id) => { library.deletePack(id); return library.catalog(); });
   ipcMain.handle('lib:setActive', (_e, id) => { library.setActive(id); return library.catalog(); });
-  ipcMain.handle('lib:test', (_e, q) => { const t0 = Date.now(); const hits = library.search(q); return { hits, ms: Date.now() - t0, pieces: library.count }; });
+  ipcMain.handle('lib:test', async (_e, q) => { const t0 = Date.now(); const hits = await library.searchAsync(q, {}, { timeoutMs: 5000 }); return { hits, ms: Date.now() - t0, pieces: library.count }; });
   ipcMain.handle('call:start', () => startCall());
   ipcMain.handle('call:stop', () => stopCall());
   ipcMain.on('audio', (_e, speaker, buf) => {
@@ -1300,6 +1316,8 @@ app.whenReady().then(() => {
   perf.log('app.start', { version: require('../../package.json').version, displays: screen.getAllDisplays().length });
   app.on('will-quit', () => perf.flush());
   updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
+  // The library search lives in its own helper process: it loads the saved index (or builds it once) off the main process.
+  library.startHelper({ log: perf.log, fork: () => require('electron').utilityProcess.fork(helperScript('library-host.js'), [], { serviceName: 'RecordMee library' }) });
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use
   // Free speech-to-text: load the model in its helper process soon after start, so Start call and Record are instant.
   setTimeout(() => { if (settings.sttEngine === 'local' || !store.hasKey('deepgram')) warmLocal(); }, 1500);
