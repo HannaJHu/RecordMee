@@ -41,18 +41,39 @@ const id = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).
 // so "Walk me through a project you designed" matches "Tell me about a project you design".
 const STOP = new Set(('the and for are was were you your yours can could would will about tell that this with have has had did does our any some '
   + 'time there they them its from into like just also been being more most give describe walk through talk share what how why when where which who '
-  + 'whom whose please really kind sort maybe okay yeah great thanks thank sure well one get got us we me my ever let lets youve youre im').split(' '));
-const stem = (w) => w.replace(/(ings?|edly|ed|es|s)$/, (m) => (w.length - m.length >= 4 ? '' : m));
+  + 'whom whose please really kind sort maybe okay yeah great thanks thank sure well one get got us we me my ever let lets youve youre im '
+  + 'say wanna gonna something thing things example bit little lot start whats thats theres show showed shown demonstrate demonstrated').split(' '));
+// Word endings: "projects", "designed", "challenges", "studies" all come down to one root.
+// The final "e" goes too, so "challenge" and "challenges" (or "issue" and "issues") are the same word.
+const stem = (w) => {
+  if (/ss$/.test(w)) return w; // "class", "process", "weakness": not a plural
+  let r = w.replace(/sses$/, 'ss').replace(/(ies|ied)$/, (m) => (w.length - m.length >= 3 ? 'y' : m));
+  if (r === w) r = w.replace(/(ings?|edly|ed|es|s)$/, (m) => (w.length - m.length >= 4 ? '' : m));
+  return r.length > 4 ? r.replace(/e$/, '') : r;
+};
+// Words that mean the same thing in an interview question, so a speech-to-text paraphrase still matches.
+const SAME = {
+  teammate: 'team', teammates: 'team', coworker: 'team', coworkers: 'team', colleague: 'team', colleagues: 'team', group: 'team', groups: 'team',
+  disagreement: 'conflict', disagreements: 'conflict', disagree: 'conflict', disagreed: 'conflict', argument: 'conflict', conflicts: 'conflict',
+  failure: 'fail', failures: 'fail', failed: 'fail', mistake: 'fail', mistakes: 'fail',
+  difficult: 'challeng', hard: 'challeng', obstacle: 'challeng', obstacles: 'challeng', tough: 'challeng', challenging: 'challeng',
+  led: 'lead', leader: 'lead', leadership: 'lead', leading: 'lead',
+  proudest: 'proud', greatest: 'biggest', main: 'biggest', favourite: 'favorite', weak: 'weakness', weaknesses: 'weakness', strong: 'strength', strengths: 'strength',
+  job: 'role', position: 'role', internship: 'role', company: 'here', organization: 'here',
+};
+const root = (w) => SAME[w] || stem(w);
 function keyWords(text) {
-  return new Set((String(text).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []).filter((w) => !STOP.has(w)).map(stem));
+  return new Set((String(text).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []).filter((w) => !STOP.has(w)).map(root));
 }
 // How much of the saved question's key words were heard. Needs at least 2 shared key words. A question with only one key word
-// ("Why ASP?") must also match most of its plain words ("why", "asp"), so "what does an intern at ASP do" doesn't count.
-const plainWords = (t) => new Set(String(t).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []);
+// ("Why ASP?") must also match most of its plain words ("why", "asp"), or be the only key word they said,
+// so "what does an intern at ASP do" doesn't count.
+const plainWords = (t) => new Set((String(t).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []).map(root));
 function matchScore(question, heard, h = keyWords(heard)) {
   const w = keyWords(question); let both = 0; for (const x of w) if (h.has(x)) both++;
   if (w.size >= 2) return both >= 2 ? both / w.size : 0;
   if (!both) return 0;
+  if (h.size === 1) return 1; // their whole question is about that one thing ("Tell me about a failure")
   const pw = plainWords(question); const ph = plainWords(heard); let p = 0; for (const x of pw) if (ph.has(x)) p++;
   return pw.size && p / pw.size >= 0.75 ? 1 : 0;
 }
@@ -221,7 +242,7 @@ class Interviews {
     for (const iv of this.data.interviews) {
       for (const q of iv.questions) {
         const kept = Boolean(q.answer?.approved);
-        if (!kept && !q.draft?.cues?.length) continue; // a kept answer, or one prepared before the call
+        if (!kept && !q.draft?.cues?.length && !q.draft?.full) continue; // a kept answer, or one prepared before the call
         const w = keyWords(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
         out.push({ question: q, ivId: iv.id, live: iv.id === live, kept, score: matchScore(q.text, heard, h) + (kept ? 0.01 : 0),
           loose: both / Math.max(2, Math.min(w.size, h.size)) }); // loose: only for hints to the AI, never shown as is
@@ -230,15 +251,21 @@ class Interviews {
     return out.sort((a, b) => (b.live - a.live) || (b.score - a.score));
   }
 
-  // A saved answer close enough to show word for word: 45% of the key words in the live interview, 60% (kept only) elsewhere.
+  // A saved answer close enough to show word for word: 45% of the key words in the live interview,
+  // 60% in any other interview. Answers prepared before the call (drafts) count everywhere, like kept ones,
+  // so the right answer shows even when no interview (or the wrong one) is picked for the call.
   matchAnswer(heard) {
     if (!heard) return null;
     const all = this.scored(heard);
-    const best = all.filter((x) => x.live && x.score >= LIVE_MATCH).sort((a, b) => b.score - a.score)[0]
-      || all.filter((x) => !x.live && x.kept && x.score >= OTHER_MATCH).sort((a, b) => b.score - a.score)[0];
+    // Ties (the same question in two interviews): your kept answer first, then the company they named, then an open interview.
+    const said = String(heard).toLowerCase();
+    const named = (x) => { const c = String(this.get(x.ivId)?.company || '').toLowerCase().split(/[\s(]/)[0]; return c.length >= 2 && said.includes(c) ? 1 : 0; };
+    const open = (x) => (['done', 'rejected', 'offer'].includes(this.get(x.ivId)?.status) ? 0 : 1);
+    const pick = (list) => list.sort((a, b) => (b.score - a.score) || (b.kept - a.kept) || (named(b) - named(a)) || (open(b) - open(a)))[0];
+    const best = pick(all.filter((x) => x.live && x.score >= LIVE_MATCH)) || pick(all.filter((x) => !x.live && x.score >= OTHER_MATCH));
     if (!best) return null;
     const q = best.question;
-    return { question: q, score: best.score, answer: best.kept ? q.answer : q.draft, prepared: !best.kept };
+    return { question: q, ivId: best.ivId, score: best.score, answer: best.kept ? q.answer : q.draft, prepared: !best.kept };
   }
 
   // Your kept answers that are somewhat like the question, for the AI to reuse word for word where they fit.

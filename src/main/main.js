@@ -401,16 +401,10 @@ function alreadySaid(c) {
 async function askAnswer(source) {
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
-  const keys = aiKeys();
-  const needed = [settings.fastModel, settings.smartModel].map(providers.providerOf).filter((p) => !keys[p]);
-  if (needed.length) { both('answer', { state: 'error', text: needed[0] === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
   if (source !== 'auto') { call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; } }
   let heard = call.turns.lastThem()?.text || '';
-  const transcript = call.turns.recent(150);
-  // Your kept answers that are close to this question come first, so the AI can reuse your words.
-  const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...findNotes()];
 
   // Your kept cue card for this question, if you prepared one in the Interview tab. Shows instantly, no AI call.
   const expand = source === 'expand';
@@ -424,17 +418,26 @@ async function askAnswer(source) {
     for (const t of call.turns.transcript.slice(-4).reverse()) { prepared = interviews.matchAnswer(t.text); if (prepared) { heard = t.text; break; } }
   }
   if (prepared) {
-    const a = prepared.answer;
+    const a = prepared.answer; const cues = Array.isArray(a.cues) ? a.cues : [];
     call.answering?.abort(); call.answering = null;
+    if (overlay && !overlay.isDestroyed() && !overlay.isVisible()) overlay.showInactive(); // hidden with the X: show again
     both('answer', { state: 'start', source, heard });
-    if (!settings.hideHeadline) both('answer', { state: 'head', text: a.cues[0] || prepared.question.text });
+    if (!settings.hideHeadline) both('answer', { state: 'head', text: cues[0] || prepared.question.text });
     // Your own full answer, word for word, so you can read it out. Just the key points if there is no full answer.
-    const rest = a.full && !points ? a.full : [...(points ? a.cues : a.cues.slice(1)), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
+    const rest = a.full && !points ? a.full : [...(points ? cues : cues.slice(1)), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
     call.lastAnswer = rest;
     if (rest) both('answer', { state: 'body', text: rest });
     both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: prepared.prepared ? 'prepared before the call (not reviewed yet)' : 'your own kept answer' });
     return;
   }
+
+  const transcript = call.turns.recent(150);
+  // Your kept answers that are close to this question come first, so the AI can reuse your words.
+  const notes = [...(interviews ? interviews.closeAnswers(heard) : []), ...findNotes()];
+  // A new AI answer needs your AI keys (your own prepared answers above don't).
+  const keys = aiKeys();
+  const needed = [settings.fastModel, settings.smartModel].map(providers.providerOf).filter((p) => !keys[p]);
+  if (needed.length) { both('answer', { state: 'error', text: needed[0] === 'codex' ? 'Codex is not ready. Check it in Settings, or pick another AI.' : `Add your ${providers.CATALOG[needed[0]].name} key in Settings.` }); return; }
 
   call.answering?.abort();
   const ctrl = new AbortController(); call.answering = ctrl;
