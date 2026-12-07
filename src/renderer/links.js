@@ -22,12 +22,15 @@
     const tip = document.createElement('div'); tip.className = 'linktip'; tip.hidden = true; wrap.appendChild(tip);
     let links = [];
 
-    const style = () => { const cs = getComputedStyle(ta); for (const k of COPY) back.style[k] = cs[k]; wrap.style.marginTop = cs.marginTop; ta.style.marginTop = '0'; };
+    // The box's top margin moves to the wrapper once (after that the box's own margin is 0, so don't copy it again).
+    wrap.style.marginTop = getComputedStyle(ta).marginTop; ta.style.marginTop = '0';
+    const style = () => { const cs = getComputedStyle(ta); for (const k of COPY) back.style[k] = cs[k]; };
     const draw = () => {
       const text = proto.get.call(ta); links = linksIn(text);
       const on = links.length > 0;
       ta.classList.toggle('haslinks', on); back.hidden = !on;
       if (!on) { tip.hidden = true; return; }
+      style(); // the layer underneath must use the same font and padding as the box
       let html = ''; let i = 0;
       for (const l of links) { html += esc(text.slice(i, l.s)) + `<span class="lk">${esc(l.url)}</span>`; i = l.e; }
       back.innerHTML = `${html}${esc(text.slice(i))}\n `; // the extra line keeps the last empty line the same height
@@ -52,7 +55,7 @@
     ta.addEventListener('keyup', (e) => { if (/Arrow|Home|End/.test(e.key)) showTip(); else if (e.key !== 'Control') tip.hidden = true; });
     ta.addEventListener('blur', () => setTimeout(() => { if (!tip.matches(':hover')) tip.hidden = true; }, 150));
     tip.addEventListener('mousedown', (e) => e.preventDefault()); // keep the cursor in the box
-    new ResizeObserver(() => { style(); back.scrollTop = ta.scrollTop; }).observe(ta);
+    new ResizeObserver(() => { if (back.hidden) return; style(); back.scrollTop = ta.scrollTop; }).observe(ta);
     style(); draw();
   }
 

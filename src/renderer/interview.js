@@ -164,15 +164,19 @@
   }
 
   // ---------- answering out loud ----------
-  let recording = false; let started = 0; let tick = null; let recQ = null; let recSet = '';
+  let recording = false; let starting = false; let started = 0; let tick = null; let recQ = null; let recSet = '';
   const meter = (speaker, level) => { if (speaker === 'me') $('ivMeter').style.setProperty('--lv', `${Math.round(level * 100)}%`); };
   $('ivRec').addEventListener('click', async () => {
+    if (starting) return; // a second click while the mic is still starting
     if (!recording) {
       const q = question(); if (!q) return;
       speechSynthesis.cancel();
-      const r = await api.voiceStart();
-      if (!r.ok) { warn(r.error); return; }
-      try { await Capture.start(meter, { micOnly: true }); } catch (e) { Capture.stop(); warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
+      starting = true;
+      try {
+        const r = await api.voiceStart();
+        if (!r.ok) { warn(r.error); return; }
+        try { if (!(await Capture.start(meter, { micOnly: true }))) { await api.voiceStop(); return; } } catch (e) { Capture.stop(); warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
+      } finally { starting = false; }
       recording = true; recQ = q; recSet = pset; started = Date.now();
       $('ivPick').disabled = true; $('ivSet').disabled = true;
       $('ivRec').textContent = 'Stop'; $('ivResult').innerHTML = ''; $('ivLive').textContent = "Listening... Click Stop when you're done. Your feedback shows below.";

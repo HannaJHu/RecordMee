@@ -75,7 +75,8 @@ function getRecognizer(root) {
   const dir = modelDir(root); const f = (n) => path.join(dir, Object.keys(MODEL.files).find((k) => k.startsWith(n)));
   recognizer = new sherpa.OnlineRecognizer({
     featConfig: { sampleRate: 16000, featureDim: 80 },
-    modelConfig: { transducer: { encoder: f('encoder'), decoder: f('decoder'), joiner: f('joiner') }, tokens: f('tokens'), numThreads: 2, provider: 'cpu', debug: 0 },
+    // One thread: fast enough for two voices, and it leaves the rest of the laptop (and the call app) free.
+    modelConfig: { transducer: { encoder: f('encoder'), decoder: f('decoder'), joiner: f('joiner') }, tokens: f('tokens'), numThreads: 1, provider: 'cpu', debug: 0 },
     decodingMethod: 'greedy_search',
     // End of a turn: 0.8 s of silence after speech, or 2.4 s of silence with no speech, or 20 s max.
     enableEndpoint: true, rule1MinTrailingSilence: 2.4, rule2MinTrailingSilence: 0.8, rule3MinUtteranceLength: 20,
@@ -86,20 +87,20 @@ function getRecognizer(root) {
 // The model writes ALL CAPS with no punctuation. Make it readable.
 const tidy = (t) => { const s = t.trim().toLowerCase().replace(/\bi\b/g, 'I'); return s ? s[0].toUpperCase() + s.slice(1) : ''; };
 
-class LocalStream {
-  constructor({ root, speaker, onSegment, onStatus }) {
+// The speech engine itself. It runs in its own helper process (localstt-host.js), never in the app's main process:
+// loading the model takes seconds and listening uses real CPU, and a busy main process makes the whole app,
+// and the mouse over the captions, stutter on Windows.
+class Engine {
+  constructor({ root, speaker, onSegment }) {
     Object.assign(this, { speaker, onSegment });
     this.rec = getRecognizer(root); this.stream = this.rec.createStream();
-    this.last = ''; this.seconds = 0; this.closed = false;
-    onStatus?.(speaker, 'connected (on this laptop)');
+    this.last = '';
   }
 
   // pcm: Buffer of 16-bit samples at 16 kHz
   write(pcm) {
-    if (this.closed) return;
-    const n = pcm.length / 2; const f = new Float32Array(n);
+    const n = Math.floor(pcm.length / 2); const f = new Float32Array(n);
     for (let i = 0; i < n; i++) f[i] = pcm.readInt16LE(i * 2) / 32768;
-    this.seconds += n / 16000;
     this.stream.acceptWaveform({ samples: f, sampleRate: 16000 });
     while (this.rec.isReady(this.stream)) this.rec.decode(this.stream);
     const text = tidy(this.rec.getResult(this.stream).text);
@@ -112,8 +113,66 @@ class LocalStream {
       this.onSegment({ speaker: this.speaker, text, isFinal: false, interim: true });
     }
   }
-
-  close() { this.closed = true; }
 }
 
-module.exports = { LocalStream, modelReady, downloadModel, MODEL, tidy };
+// One helper process for all local speech-to-text, started the first time it is needed and kept for the next one.
+// If the helper can't start on this laptop, listening falls back to the main process (slower, but it still works).
+let host = null; let hostBroken = false; let nextId = 1; const live = new Map(); // id -> LocalStream
+function getHost() {
+  if (host) return host;
+  const { utilityProcess } = require('electron');
+  host = utilityProcess.fork(path.join(__dirname, 'localstt-host.js'), [], { serviceName: 'RecordMee speech' });
+  host.on('message', (m) => {
+    const s = m && live.get(m.id); if (!s) return;
+    if (m.type === 'segment') { if (!s.closed) s.onSegment?.(m.seg); }
+    else if (m.type === 'status') { s.ready = s.ready || !/^error/.test(m.status); if (/^error/.test(m.status) && !s.ready) s.fallback(m.status); else s.onStatus?.(s.speaker, m.status); }
+  });
+  host.on('exit', () => {
+    host = null;
+    for (const s of live.values()) if (!s.closed && !s.inProcess) { if (s.ready) s.onStatus?.(s.speaker, 'error: The free speech engine stopped. End the call and start again.'); else s.fallback('the helper closed'); }
+    live.clear();
+  });
+  return host;
+}
+
+// Same interface as DeepgramStream: new LocalStream({...}), write(pcm), close(), seconds.
+class LocalStream {
+  constructor({ root, speaker, onSegment, onStatus }) {
+    Object.assign(this, { root, speaker, onSegment, onStatus });
+    this.id = nextId++; this.seconds = 0; this.closed = false; this.ready = false; this.inProcess = null;
+    if (hostBroken) { this.startInProcess(); return; }
+    live.set(this.id, this);
+    try { getHost().postMessage({ type: 'open', id: this.id, root, speaker }); } catch (e) { this.fallback(e.message); }
+  }
+
+  startInProcess() {
+    this.inProcess = new Engine({ root: this.root, speaker: this.speaker, onSegment: (seg) => { if (!this.closed) this.onSegment?.(seg); } });
+    this.ready = true; this.onStatus?.(this.speaker, 'connected (on this laptop)');
+  }
+
+  // The helper failed before it was ready: listen in this process instead, and for the rest of this session.
+  fallback(why) {
+    if (this.inProcess || this.closed) return;
+    hostBroken = true; live.delete(this.id);
+    try { this.startInProcess(); } catch (e) { this.onStatus?.(this.speaker, `error: The free speech engine could not start (${e.message || why}).`); }
+  }
+
+  write(pcm) {
+    if (this.closed) return;
+    this.seconds += pcm.length / 32000;
+    if (this.inProcess) { this.inProcess.write(pcm); return; }
+    host?.postMessage({ type: 'write', id: this.id, pcm: new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength) });
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    if (!this.inProcess) host?.postMessage({ type: 'close', id: this.id });
+    setTimeout(() => live.delete(this.id), 3000); // last words can still arrive
+  }
+}
+
+// Load the model ahead of time (in the helper process), so the first Start is instant.
+function warm(root) { if (!hostBroken && modelReady(root)) getHost().postMessage({ type: 'warm', root }); }
+
+module.exports = { LocalStream, Engine, warm, getRecognizer, modelReady, downloadModel, MODEL, tidy };

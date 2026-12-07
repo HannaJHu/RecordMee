@@ -52,7 +52,10 @@ function createWindows() {
   });
   overlay.setAlwaysOnTop(true, 'screen-saver');
   overlay.setVisibleOnAllWorkspaces(true);
-  overlay.setIgnoreMouseEvents(true, { forward: true });
+  // Clicks go through the captions to the call. No { forward: true }: on Windows that adds a system-wide mouse hook
+  // that runs in this process, so any busy moment here made the mouse stutter everywhere. The app watches the
+  // cursor itself instead (see 'overlay:rects') and turns clicks on only over the captions and the button.
+  overlay.setIgnoreMouseEvents(true);
   overlay.loadFile(path.join(__dirname, '../renderer/overlay.html'));
   // The captions and the AI button only show during a call. Outside a call they stay out of your way.
   overlay.once('ready-to-show', () => { if (call) overlay.showInactive(); });
@@ -72,7 +75,8 @@ function applyShareHiding() {
 function setupLoopback() {
   session.defaultSession.setDisplayMediaRequestHandler((_req, callback) => {
     // If no screen is found, say no (an empty answer) instead of leaving the request hanging.
-    desktopCapturer.getSources({ types: ['screen'] })
+    // No thumbnails: making a picture of every screen is slow and only a picker would show them.
+    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
       .then((sources) => callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}))
       .catch(() => callback({}));
   });
@@ -110,7 +114,8 @@ function startCall() {
     // A call started for a chosen interview (Join call, or This call is happening now) is a real interview; else practice.
     ivAtStart: interviews && interviews.data.liveInterview && interviews.data.liveInterview !== 'none' && interviews.get(interviews.data.liveInterview) ? interviews.data.liveInterview : '',
   };
-  try { library.build(true); } catch (e) { send(panel, 'status', { library: `Library error: ${e.message}` }); }
+  // Rebuild the notes search a moment after the call starts, so the mic and captions start right away.
+  setTimeout(() => { if (!call) return; try { library.build(true); } catch (e) { send(panel, 'status', { library: `Library error: ${e.message}` }); } }, 1500);
   const onSegment = (seg) => {
     if (!call) return;
     if (seg.speaker === 'me' && (seg.interim || seg.speechStarted)) call.meSpeakingAt = Date.now();
@@ -1177,16 +1182,16 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
     both('answer', { state: 'body', text: last ? `They asked: ${last.text}` : 'Nothing heard yet.' });
     both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: 'recap' });
   });
-  ipcMain.on('overlay:mouse', (_e, inside) => overlay?.setIgnoreMouseEvents(!inside, { forward: true }));
   // Steadier than mouse-enter on Windows: watch the cursor and allow clicks only over the captions and the AI button.
   let hit = { rects: [], dragging: false }; let lastInside = null;
+  ipcMain.on('overlay:mouse', (_e, inside) => { if (!overlay || overlay.isDestroyed()) return; overlay.setIgnoreMouseEvents(!inside); lastInside = Boolean(inside); });
   ipcMain.on('overlay:rects', (_e, r) => { hit = r || hit; });
   setInterval(() => {
     if (!overlay || overlay.isDestroyed() || !overlay.isVisible()) { lastInside = null; return; }
     const p = screen.getCursorScreenPoint(); const b = overlay.getBounds();
     const x = p.x - b.x; const y = p.y - b.y;
     const inside = hit.dragging || hit.rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-    if (inside !== lastInside) { lastInside = inside; overlay.setIgnoreMouseEvents(!inside, { forward: true }); }
+    if (inside !== lastInside) { lastInside = inside; overlay.setIgnoreMouseEvents(!inside); }
   }, 80);
   ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); });
   ipcMain.on('overlay:dismiss', () => both('answer', { state: 'clear' }));
@@ -1224,6 +1229,8 @@ app.whenReady().then(() => {
   setupLoopback();
   updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use
+  // Free speech-to-text: load the model in its helper process a little after start, so Start call and Record are instant.
+  setTimeout(() => { if (settings.sttEngine === 'local' || !store.hasKey('deepgram')) { try { localstt.warm(modelsRoot()); } catch { /* loads on first use instead */ } } }, 6000);
   if (settings.useCodex) codex.status(codexFound()).catch(() => {}); // skips Codex in prep if it isn't signed in
 });
 app.on('will-quit', () => triggers.stop());

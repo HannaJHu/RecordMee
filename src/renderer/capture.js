@@ -19,26 +19,37 @@ const Capture = {
   ctx: null, streams: [], levels: { me: 0, them: 0 },
 
   // micOnly: for recording a sample answer (no system audio needed).
+  // Resolves true when listening, false when a Stop came first.
   async start(onLevel, { micOnly = false } = {}) {
     if (this.ctx) this.stop(); // never leave an old mic or audio context running
-    this.ctx = new AudioContext({ sampleRate: 16000 });
+    const run = ++this.run; // a Stop (or a newer Start) while this one is still starting cancels it
+    const ctx = new AudioContext({ sampleRate: 16000 }); this.ctx = ctx;
     this.gate = new EchoGate(); this.gate.enabled = this.echoFilter;
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
-    await this.ctx.audioWorklet.addModule(url);
+    try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+    const stale = (...got) => { if (run === this.run) return false; got.forEach((st) => st.getTracks().forEach((t) => t.stop())); return true; };
+    if (stale()) return false;
 
     const mic = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    if (micOnly) { this.streams = [mic]; this.attach(mic, 'me', onLevel); return; }
+    if (stale(mic)) return false;
+    this.streams = [mic]; // so stop() turns the mic off even if system audio fails below
+    if (micOnly) { this.attach(mic, 'me', onLevel); return true; }
     // The main process answers this request with system "loopback" audio, so no picker shows.
-    const sys = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    // Only the sound is used. The browser insists on a video track too, so ask for the smallest, slowest one
+    // and stop it at once: copying a big screen 30 times a second slows the laptop and can make the mouse stutter.
+    const sys = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } }, audio: true });
     sys.getVideoTracks().forEach((t) => t.stop());
-    if (!sys.getAudioTracks().length) throw new Error('No system audio. Windows 10 or newer is needed.');
+    if (stale(sys)) return false;
+    if (!sys.getAudioTracks().length) { sys.getTracks().forEach((t) => t.stop()); throw new Error('No system audio. Windows 10 or newer is needed.'); }
 
     this.streams = [mic, sys];
     this.attach(mic, 'me', onLevel);
     this.attach(new MediaStream(sys.getAudioTracks()), 'them', onLevel);
+    return true;
   },
+  run: 0,
 
   // Echo filter (see echo.js). On laptop speakers, your mic also hears their sound.
   // That echo is sent as silence and does not move the You meter.
@@ -67,6 +78,7 @@ const Capture = {
   },
 
   stop() {
+    this.run++; // cancels a start that is still waiting for the mic
     this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
     this.streams = [];
     this.ctx?.close(); this.ctx = null;

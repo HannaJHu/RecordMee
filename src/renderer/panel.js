@@ -457,8 +457,7 @@ function setLive(on) {
 api.onCapture(async (c) => {
   if (c.start) {
     try {
-      await Capture.start((sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`));
-      setLive(true);
+      if (await Capture.start((sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`))) setLive(true);
     } catch (e) { Capture.stop(); warn(`Could not capture audio: ${e.message}`); await api.stopCall(); setLive(false); }
   }
   if (c.stop) { Capture.stop(); setLive(false); }
@@ -820,12 +819,17 @@ function showSamples(list) {
     const next = (S.voiceSamples || []).filter((_, i) => i !== Number(b.dataset.del)); save({ voiceSamples: next });
   }));
 }
+let vStarting = false;
 $('vRec').addEventListener('click', async () => {
+  if (vStarting) return; // a second click while the mic is still starting
   if (!recording) {
-    const r = await api.voiceStart();
-    if (!r.ok) { warn(r.error); return; }
-    try { await Capture.start((sp, lv) => $('lvMe').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`), { micOnly: true }); }
-    catch (e) { Capture.stop(); warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
+    vStarting = true;
+    try {
+      const r = await api.voiceStart();
+      if (!r.ok) { warn(r.error); return; }
+      try { if (!(await Capture.start((sp, lv) => $('lvMe').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`), { micOnly: true }))) { await api.voiceStop(); return; } }
+      catch (e) { Capture.stop(); warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
+    } finally { vStarting = false; }
     recording = true; $('vText').value = ''; $('vRec').textContent = 'Stop recording'; $('vState').textContent = 'Listening. Answer like you would in a real interview.';
   } else {
     Capture.stop(); recording = false; $('vRec').textContent = 'Start recording'; $('vState').textContent = 'Finishing...';
