@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('rm', {
   setKey: (name, value) => ipcRenderer.invoke('key:set', name, value),
   keyStatus: () => ipcRenderer.invoke('key:status'),
   keyHints: () => ipcRenderer.invoke('key:hints'),
-  startCall: (opts) => ipcRenderer.invoke('call:start', opts),
+  startCall: () => ipcRenderer.invoke('call:start'),
   stopCall: () => ipcRenderer.invoke('call:stop'),
   audio: (speaker, buf) => ipcRenderer.send('audio', speaker, buf),
   trigger: () => ipcRenderer.send('trigger'),
@@ -17,7 +17,6 @@ contextBridge.exposeInMainWorld('rm', {
   shorter: () => ipcRenderer.send('shorter'),
   recap: () => ipcRenderer.send('recap'),
   openLink: (url) => ipcRenderer.send('link:open', url),
-  saveOverlay: (patch) => ipcRenderer.send('overlay:save', patch),
   dismiss: () => ipcRenderer.send('overlay:dismiss'),
   hideOverlay: () => ipcRenderer.send('overlay:hide'),
   // Captions and button windows: drag ('start' | 'end', kind 'move' | 'resize') and fit the window to the content.

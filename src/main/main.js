@@ -105,8 +105,8 @@ function spend() {
 }
 const overCap = () => settings.dailyCapUSD > 0 && spend() >= settings.dailyCapUSD;
 
-// selfCapture: the main window already started the mic itself (in parallel with this), so don't ask it to.
-function startCall({ selfCapture = false } = {}) {
+// The main window starts the mic and their audio itself, at the same time as this (see panel.js), so nothing here waits for it.
+function startCall() {
   if (call) return { ok: true };
   const sw = perf.stopwatch('call.main');
   if (voice) return { ok: false, error: 'Stop the sample recording on the "My voice" tab first.' };
@@ -152,7 +152,6 @@ function startCall({ selfCapture = false } = {}) {
     call = null; return { ok: false, error: `Speech-to-text could not start: ${e.message}` };
   }
   sw.step('streams');
-  if (!selfCapture) send(panel, 'capture', { start: true });
   // Answers without a fact sheet are generic. Say so up front.
   const warning = (settings.factSheet || '').trim().length < 200
     ? 'Your fact sheet is empty or very short, so answers will be generic. Fill it in on the "My facts" tab.' : '';
@@ -1165,7 +1164,7 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
   ipcMain.handle('lib:deletePack', (_e, id) => { library.deletePack(id); return library.catalog(); });
   ipcMain.handle('lib:setActive', (_e, id) => { library.setActive(id); return library.catalog(); });
   ipcMain.handle('lib:test', (_e, q) => { const t0 = Date.now(); const hits = library.search(q); return { hits, ms: Date.now() - t0, pieces: library.count }; });
-  ipcMain.handle('call:start', (_e, opts) => startCall({ selfCapture: Boolean(opts && opts.selfCapture) }));
+  ipcMain.handle('call:start', () => startCall());
   ipcMain.handle('call:stop', () => stopCall());
   ipcMain.on('audio', (_e, speaker, buf) => {
     const pcm = Buffer.from(buf);
@@ -1244,7 +1243,6 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
     if (phase === 'start') ov.startDrag(win, kind); else if (phase === 'end') ov.endDrag(win);
   });
   ipcMain.on('overlay:fit', (e, size) => { const win = ov?.which(e.sender); if (win) ov.fit(win, size); });
-  ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); ov?.place(); });
   ipcMain.on('overlay:dismiss', () => both('answer', { state: 'clear' }));
   // The X on the captions: clear and hide them. They come back with the next answer (Right Ctrl or the panel).
   ipcMain.on('overlay:hide', () => { both('answer', { state: 'clear' }); ov?.hideCaptions(); });
@@ -1290,6 +1288,7 @@ app.whenReady().then(() => {
   // Free speech-to-text: load the model in its helper process soon after start, so Start call and Record are instant.
   setTimeout(() => { if (settings.sttEngine === 'local' || !store.hasKey('deepgram')) warmLocal(); }, 1500);
   setTimeout(() => cacheScreens(), 2000); // so their audio starts at once when a call starts
+  setTimeout(() => perf.log('keys.hook', { mode: triggers.hookMode(), rightCtrl: Boolean(settings.triggerRightCtrl), mouse: Boolean(settings.triggerMouseButton) }), 4000);
   if (settings.useCodex) codex.status(codexFound()).catch(() => {}); // skips Codex in prep if it isn't signed in
 });
 app.on('will-quit', () => triggers.stop());

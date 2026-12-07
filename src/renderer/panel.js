@@ -423,7 +423,7 @@ $('consentGo').addEventListener('click', async () => {
   $('callState').textContent = 'Starting...';
   const capP = Capture.start(callMeter, { onWarn: (t) => warn(t) }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
   try {
-    const r = await api.startCall({ selfCapture: true });
+    const r = await api.startCall();
     const ipcMs = performance.now() - t0;
     if (!r.ok) {
       Capture.stop(); setLive(false);
@@ -489,14 +489,8 @@ function setLive(on) {
   $('transcriptEmpty').hidden = on || $('transcript').childElementCount > 0;
 }
 
-api.onCapture(async (c) => {
-  if (c.start) {
-    try {
-      if (await Capture.start(callMeter, { onWarn: (t) => warn(t) })) setLive(true);
-    } catch (e) { Capture.stop(); warn(`Could not capture audio: ${e.message}`); await api.stopCall(); setLive(false); }
-  }
-  if (c.stop) { Capture.stop(); setLive(false); }
-});
+// The call ended from the app side (for example the window closed): turn the mic off.
+api.onCapture((c) => { if (c.stop) { Capture.stop(); setLive(false); } });
 
 // ---------- live data ----------
 const interim = { me: null, them: null };

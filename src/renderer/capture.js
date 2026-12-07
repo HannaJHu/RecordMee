@@ -74,7 +74,7 @@ const Capture = {
     this.streams = [mic];
     this.attach(mic, 'me', onLevel, () => { mark('firstSound'); });
     mark('live');
-    if (micOnly) { this.report(label, steps, t0, run); return true; }
+    if (micOnly) { this.report(label, steps); return true; }
 
     // Their audio joins when it is ready. If it fails, the mic keeps working and you get a warning.
     sysP.then((sys) => {
@@ -87,13 +87,13 @@ const Capture = {
       if (run !== this.run) return;
       steps.systemFailed = true;
       onWarn?.(`Can't hear their side of the call (${e.message || 'no system audio'}). Your mic still works.`);
-    }).finally(() => this.report(label, steps, t0, run));
+    }).finally(() => this.report(label, steps));
     return true;
   },
 
   // One perf line per start, a few seconds in (so the first-sound time is in it).
-  report(label, steps, t0, run) {
-    setTimeout(() => { if (run === this.run || steps.live) window.rm?.perf?.(`${label}.start`, { ...steps }); }, 1500);
+  report(label, steps) {
+    setTimeout(() => window.rm?.perf?.(`${label}.start`, { ...steps }), 1500);
   },
 
   // Echo filter (see echo.js). On laptop speakers, your mic also hears their sound.
