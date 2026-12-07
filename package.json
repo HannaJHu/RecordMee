@@ -1,6 +1,6 @@
 {
   "name": "recordmee",
-  "version": "0.8.5",
+  "version": "0.8.6",
   "description": "Live AI call assistant: answers on top of your call, plus a live speaking coach.",
   "main": "src/main/main.js",
   "private": true,
