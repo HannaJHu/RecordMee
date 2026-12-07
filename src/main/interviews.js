@@ -81,9 +81,9 @@ function matchScore(question, heard, h = keyWords(heard)) {
     return 0;
   }
   if (!both) return 0;
-  if (h.size === 1) return 1; // their whole question is about that one thing ("Tell me about a failure")
+  // One shared key word: it still needs most of the plain words too, so short follow-ups ("Why did it fail?") don't match a story.
   const pw = plainWords(question); const ph = plainWords(heard); let p = 0; for (const x of pw) if (ph.has(x)) p++;
-  return pw.size && p / pw.size >= 0.75 ? 1 : 0;
+  return pw.size && p / pw.size >= (h.size === 1 ? 0.5 : 0.75) ? 1 : 0;
 }
 const LIVE_MATCH = 0.45; const OTHER_MATCH = 0.6;
 

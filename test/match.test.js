@@ -44,6 +44,12 @@ const MUST_MATCH = [
   ['Tell me about a time you led a team.', 10],
 ];
 const MUST_NOT = [
+  // short follow-ups must not pull up a prepared story (final review of 0.8.4)
+  'Why did it fail?',
+  'What failed?',
+  'What was the mistake?',
+  'Who led it?',
+  'What was your strength there?',
   'What is the yield strength of aluminum?',
   'Do you have any questions for me?',
   'What does an intern at ASP do day to day?',

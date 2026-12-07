@@ -131,7 +131,7 @@ function getHost() {
   host = utilityProcess.fork(hostScript(), [], { serviceName: 'RecordMee speech' });
   host.on('message', (m) => {
     const s = m && live.get(m.id); if (!s) return;
-    if (m.type === 'segment') { if (!s.closed) s.onSegment?.(m.seg); }
+    if (m.type === 'segment') s.onSegment?.(m.seg); // last words can arrive just after Stop: keep them
     else if (m.type === 'status') { s.ready = s.ready || !/^error/.test(m.status); if (/^error/.test(m.status) && !s.ready) s.fallback(m.status); else s.onStatus?.(s.speaker, m.status); }
   });
   host.on('exit', () => {
