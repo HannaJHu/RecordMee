@@ -158,11 +158,17 @@ test('two banks with the same question: her kept answer beats an AI draft (no ba
   assert.equal(ivs.matchAnswer('tell me about yourself').answer.full, 'My kept intro.');
 });
 
-test('a picked bank wins when it has a match, even with only a draft; it is labeled as a draft', () => {
+test('0.8.7: her kept answer in another bank beats a draft in the picked bank; it is labeled as another bank', () => {
   const { ivs, asp, spx } = twoBanks();
   ivs.setBank(spx);
   const m = ivs.matchAnswer('tell me about yourself');
-  assert.equal(m.answer.full, 'AI draft intro.'); assert.equal(m.kind, 'draft'); assert.equal(m.prepared, true); assert.equal(m.otherBank, false);
+  assert.equal(m.answer.full, 'My kept intro.'); assert.equal(m.kind, 'kept'); assert.equal(m.prepared, false); assert.equal(m.otherBank, true); assert.equal(m.ivId, asp);
+  // With no kept answer anywhere, the picked bank's draft is used (before another bank's draft).
+  ivs.question(asp, ivs.data.interviews.find((x) => x.id === asp).questions[0].id).answer = null;
+  ivs.saveDraft(asp, ivs.data.interviews.find((x) => x.id === asp).questions[0].id, { cues: ['Other'], full: 'Other bank draft.' });
+  const d = ivs.matchAnswer('tell me about yourself');
+  assert.equal(d.answer.full, 'AI draft intro.'); assert.equal(d.kind, 'draft'); assert.equal(d.prepared, true); assert.equal(d.otherBank, false);
+  ivs.keepAnswer(asp, ivs.data.interviews.find((x) => x.id === asp).questions[0].id, { cues: ['Kept'], full: 'My kept intro.' });
   ivs.setBank(asp);
   const k = ivs.matchAnswer('tell me about yourself');
   assert.equal(k.answer.full, 'My kept intro.'); assert.equal(k.kind, 'kept');

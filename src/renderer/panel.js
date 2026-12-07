@@ -526,13 +526,22 @@ async function beginCall() {
 }
 $('askBtn').addEventListener('click', () => api.trigger());
 $('expandBtn').addEventListener('click', () => api.expand());
-$('recapBtn').addEventListener('click', () => api.recap());
-$('shorterBtn').addEventListener('click', () => api.shorter());
+$('recapBtn').addEventListener('click', () => { closeCallMore(); api.recap(); });
+$('shorterBtn').addEventListener('click', () => { closeCallMore(); api.shorter(); });
+// More: What they asked and Shorter sit in a small menu on smaller windows (on wide windows they show in the bar).
+function closeCallMore() { $('callMore').classList.remove('open'); $('callMoreBtn').setAttribute('aria-expanded', 'false'); }
+$('callMoreBtn').addEventListener('click', (e) => {
+  e.stopPropagation(); const open = !$('callMore').classList.contains('open');
+  $('callMore').classList.toggle('open', open); $('callMoreBtn').setAttribute('aria-expanded', String(open));
+  if (open) { const first = $('callMoreList').querySelector('button:not([hidden])'); if (first) first.focus(); }
+});
+document.addEventListener('click', (e) => { if (!$('callMore').contains(e.target)) closeCallMore(); });
+$('callMore').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('callMore').classList.contains('open')) { closeCallMore(); $('callMoreBtn').focus(); } });
 document.querySelectorAll('#cueMode button').forEach((b) => b.addEventListener('click', () => save({ cueMode: b.dataset.cue })));
 
 // ---------- add-ons ----------
 function showAddons(s) {
-  $('recapBtn').hidden = !s.addonChips; $('shorterBtn').hidden = !s.addonChips;
+  $('recapBtn').hidden = !s.addonChips; $('shorterBtn').hidden = !s.addonChips; $('callMore').classList.toggle('none', !s.addonChips);
   $('cueModeRow').hidden = !s.addonCueCards;
   document.querySelectorAll('#cueMode button').forEach((b) => b.classList.toggle('on', b.dataset.cue === (s.cueMode || 'full')));
   $('ivRoundTypeWrap').hidden = !s.addonRoundModes;
@@ -558,16 +567,16 @@ async function renderBrief(s = S) {
 }
 
 $('expandBtn').disabled = true;
-$('askBtn').textContent = 'Show answer now'; $('askBtn').disabled = true; $('askBtn').title = 'Start a call first';
+$('askBtn').textContent = 'Answer now'; $('askBtn').disabled = true; $('askBtn').title = 'Start a call first';
 $('recapBtn').disabled = true; $('shorterBtn').disabled = true;
 
 async function stopCall() { Capture.stop(); setLive(false); await api.stopCall(); }
 function setLive(on) {
   inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call'; $('homeStart').textContent = on ? 'End call' : 'Start call';
-  $('askBtn').disabled = !on; $('askBtn').title = on ? '' : 'Start a call first'; $('expandBtn').disabled = !on;
+  $('askBtn').disabled = !on; $('askBtn').title = on ? 'Show an answer to their last question now (Right Ctrl)' : 'Start a call first'; $('expandBtn').disabled = !on;
   $('callState').textContent = on ? 'Live' : 'Not in a call'; $('callState').classList.toggle('live', on);
-  document.body.classList.toggle('incall', on); // during a call, Show answer now and End call stay on every page
-  $('recapBtn').disabled = !on; $('shorterBtn').disabled = !on;
+  document.body.classList.toggle('incall', on); // during a call, Answer now and End call stay on every page
+  $('recapBtn').disabled = !on; $('shorterBtn').disabled = !on; if (!on) closeCallMore();
   $('transcriptEmpty').hidden = on || $('transcript').childElementCount > 0;
 }
 
@@ -663,8 +672,20 @@ async function showCalls(pick, open = false) {
   renderCallCards();
   if (open && callId) { callView(true); showCall(callId); } else callView(false);
 }
-// One small card per call, newest first. Search looks at the name, the summary and the date.
-function renderCallCards() {
+// One row per call, in groups: Real interviews first, then Practice (then other calls), each newest first.
+// Search looks at the name, the summary and the date. The tag on each row switches Practice and Real interview.
+const OUTCOME_WORD = { next: 'Moved on', rejected: "Didn't move on", offer: 'Got the job 🎉' };
+const callGroup = (c) => (c.kind === 'real' ? 'real' : c.mode === 'sales' ? 'other' : 'practice');
+function callRow(c) {
+  const real = c.kind === 'real'; const canTag = !c.broken && c.mode !== 'sales';
+  const meta = `${esc(callWhen(c.startedAt))}${CALLS[0].id === c.id ? ' · latest' : ''}${c.broken ? '' : ` · ${c.words.toLocaleString()} words`}${c.outcome ? ` · ${OUTCOME_WORD[c.outcome] || ''}` : ''}`;
+  const tag = canTag ? `<button type="button" class="kindtoggle ${real ? 'real' : 'practice'}" data-kind-toggle="${real ? 'real' : 'practice'}" aria-label="${real ? 'Real interview' : 'Practice'}. Click to mark it as ${real ? 'practice' : 'a real interview'}." title="Click to mark it as ${real ? 'practice' : 'a real interview'}">${real ? 'Real interview' : 'Practice'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4h7.5M7.5 2l2 2-2 2M10 8H2.5M4.5 6l-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : '<span></span>';
+  return `<div class="callcard ${c.id === callId ? 'on' : ''}" data-call="${esc(c.id)}">
+      <button type="button" class="callopen" title="${esc(c.title)}"><b class="ctitle">${esc(c.title)}</b></button>
+      <span class="cmeta muted small">${meta}</span>${tag}
+      ${c.summary ? `<span class="small sum">${esc(c.summary)}</span>` : ''}</div>`;
+}
+function renderCallCards(focusId) {
   const term = $('callSearch').value.trim().toLowerCase();
   const minW = Number($('fWords').value) || 0; const from = $('fFrom').value; const to = $('fTo').value;
   const list = CALLS.filter((c) => (!term || `${c.title} ${c.summary} ${callWhen(c.startedAt)}`.toLowerCase().includes(term))
@@ -672,13 +693,24 @@ function renderCallCards() {
     && (c.words || 0) >= minW && (!from || String(c.startedAt).slice(0, 10) >= from) && (!to || String(c.startedAt).slice(0, 10) <= to));
   const filtered = minW || from || to || !$('fReal').checked || !$('fPractice').checked;
   $('callFilterBtn').textContent = filtered ? 'Filters on' : 'Filters'; $('callFilterBtn').classList.toggle('active', filtered);
-  $('callCards').innerHTML = list.length ? list.map((c, i) => `<button class="callcard ${c.id === callId ? 'on' : ''}" data-call="${esc(c.id)}">
-      <b>${esc(c.title)} <i class="tag ${c.kind === 'real' ? 'real' : 'practice'}">${c.kind === 'real' ? 'Real interview' : 'Practice'}</i></b><span class="muted small">${esc(callWhen(c.startedAt))}${CALLS[0].id === c.id ? ' · latest' : ''}${c.broken ? '' : ` · ${c.words.toLocaleString()} words`}${c.outcome ? ` · ${{ next: 'Moved on', rejected: "Didn't move on", offer: 'Got the job 🎉' }[c.outcome]}` : ''}</span>
-      ${c.summary ? `<span class="small sum">${esc(c.summary)}</span>` : ''}</button>`).join('')
+  const groups = [['real', 'Real interviews'], ['practice', 'Practice'], ['other', 'Other calls']]
+    .map(([k, name]) => [name, list.filter((c) => callGroup(c) === k)]).filter(([, l]) => l.length);
+  $('callCards').innerHTML = list.length ? groups.map(([name, l]) => `<section class="callgroup"><h3>${name} <span class="muted">${l.length}</span></h3><div class="callrows">${l.map(callRow).join('')}</div></section>`).join('')
     : `<p class="muted small">${CALLS.length ? 'No calls match that search.' : 'No calls yet. Your calls show here after they end.'}</p>`;
   $('callCards').querySelectorAll('[data-call]').forEach((b) => {
     b.addEventListener('click', () => { callId = b.dataset.call; callView(true); showCall(callId); });
   });
+  $('callCards').querySelectorAll('[data-kind-toggle]').forEach((t) => t.addEventListener('click', (e) => { e.stopPropagation(); tagFromList(t.closest('[data-call]').dataset.call); }));
+  if (typeof focusId === 'string') { const t = [...$('callCards').querySelectorAll('[data-call]')].find((x) => x.dataset.call === focusId); if (t && t.querySelector('[data-kind-toggle]')) t.querySelector('[data-kind-toggle]').focus(); }
+}
+// Switch a call between Practice and Real interview right from the list. It moves to its group at once.
+async function tagFromList(id) {
+  const c = CALLS.find((x) => x.id === id); if (!c) return;
+  const kind = c.kind === 'real' ? 'practice' : 'real'; const was = c.kind;
+  c.kind = kind; renderCallCards(id);
+  const r = await api.callTag(id, kind);
+  if (!r || !r.ok) { c.kind = was; renderCallCards(id); warn((r && r.error) || 'Could not change the tag.'); return; }
+  if (CALL && CALL.id === id) { CALL.kind = kind; renderKind(CALL); }
 }
 let CALL = null;
 async function showCall(id) {
@@ -754,7 +786,7 @@ function renderOutcome(c) {
 function renderKind(c) { document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.classList.toggle('on', Boolean(c) && b.dataset.kind === c.kind)); }
 document.querySelectorAll('#callKind [data-kind]').forEach((b) => b.addEventListener('click', async () => {
   if (!CALL) return; const r = await api.callTag(CALL.id, b.dataset.kind); if (!r.ok) { warn(r.error); return; }
-  CALL.kind = b.dataset.kind; renderKind(CALL); const c = CALLS.find((x) => x.id === CALL.id); if (c) c.kind = CALL.kind;
+  CALL.kind = b.dataset.kind; renderKind(CALL); const c = CALLS.find((x) => x.id === CALL.id); if (c) c.kind = CALL.kind; renderCallCards();
 }));
 async function setCallOutcome(next, stage) {
   const r = await api.callOutcome(CALL.id, next, stage); if (!r.ok) { warn(r.error); return; }

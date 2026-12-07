@@ -288,10 +288,11 @@ class Interviews {
   }
 
   // A saved answer close enough to show word for word: 45% of the key words in the picked bank, 60% in any other bank.
-  // Answers prepared before the call (AI drafts) count too, but her KEPT answers always come first:
-  // - A bank is picked: that bank's kept answer, then that bank's draft. Only when that bank has no match at all,
-  //   the other banks (kept, then draft), marked otherBank so the screen can say so.
+  // Answers prepared before the call (AI drafts) count too, but her KEPT answers always come first, from any bank:
+  // - A bank is picked: that bank's kept answer, then a kept answer from another bank (marked otherBank so the
+  //   screen can say so), then that bank's draft, then another bank's draft.
   // - All my banks: a kept answer from any bank, then a draft from any bank.
+  // What she said in an earlier call (fromCall drafts) is never used live (see scored()).
   // Ties (the same question in two banks): the better score, then the company they named, then an open interview.
   matchAnswer(heard) {
     if (!heard) return null;
@@ -303,8 +304,8 @@ class Interviews {
     const picked = this.bankId();
     const mine = all.filter((x) => x.live && x.score >= LIVE_MATCH);
     const others = all.filter((x) => !x.live && x.score >= OTHER_MATCH);
-    const best = pick(mine.filter((x) => x.kept)) || pick(mine.filter((x) => !x.kept))
-      || pick(others.filter((x) => x.kept)) || pick(others.filter((x) => !x.kept));
+    const best = pick(mine.filter((x) => x.kept)) || pick(others.filter((x) => x.kept))
+      || pick(mine.filter((x) => !x.kept)) || pick(others.filter((x) => !x.kept));
     if (!best) return null;
     const q = best.question; const iv = this.get(best.ivId);
     return { question: q, ivId: best.ivId, company: iv?.company || '', score: best.score, answer: best.kept ? q.answer : q.draft,

@@ -40,15 +40,22 @@
   <div class="topbar">
     <h1 id="pageTitle">Home</h1>
     <span class="grow"></span>
-    <span id="callState" class="pill callctl">Not in a call</span>
-    <span class="meter callctl gone"><i>You</i><b id="lvMe"></b></span>
-    <span class="meter callctl gone"><i>Them</i><b id="lvThem"></b></span>
-    <span id="spend" class="muted small callctl"></span>
-    <button id="expandBtn" class="ghost callctl" title="A fuller answer to their last question, from all your data (Ctrl+Shift+E)">Expand<span class="long">&nbsp;my answer</span></button>
-    <button id="recapBtn" class="ghost callctl" hidden title="Show what they just asked">What they asked</button>
-    <button id="shorterBtn" class="ghost callctl" hidden title="Say the last answer in 2 or 3 sentences">Shorter</button>
-    <button id="askBtn" class="ghost callctl">Answer now</button>
-    <button id="callBtn" class="primary callctl">Start call</button>
+    <div class="callbar">
+      <span id="callState" class="pill callctl">Not in a call</span>
+      <span class="meter callctl gone"><i>You</i><b id="lvMe"></b></span>
+      <span class="meter callctl gone"><i>Them</i><b id="lvThem"></b></span>
+      <span id="spend" class="muted small callctl"></span>
+      <button id="expandBtn" class="ghost callctl" title="A fuller answer to their last question, from all your data (Ctrl+Shift+E)">Expand<span class="long">&nbsp;my answer</span></button>
+      <div class="callmore callctl" id="callMore">
+        <button id="callMoreBtn" class="ghost" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="callMoreList" title="More: what they asked, shorter answer">More<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="callmorelist" id="callMoreList" role="menu">
+          <button id="recapBtn" class="ghost" role="menuitem" hidden title="Show what they just asked">What they asked</button>
+          <button id="shorterBtn" class="ghost" role="menuitem" hidden title="Say the last answer in 2 or 3 sentences">Shorter</button>
+        </div>
+      </div>
+      <button id="askBtn" class="ghost callctl">Answer now</button>
+      <button id="callBtn" class="primary callctl">Start call</button>
+    </div>
   </div>
   <div class="seg pagetabs" id="pageTabs" hidden></div>
   <p id="pageDesc" class="muted small pagedesc" hidden></p>
@@ -271,7 +278,7 @@
     <div class="card bankcard">
       <h2>Q&amp;A bank for exact answers</h2>
       <p class="muted small">Pick the interview whose saved answers you want. When a question matches one of them, the captions show your own answer, word for word. Other banks are checked next. Anything else gets a fresh AI answer.</p>
-      <div class="row"><label class="inline">Q&amp;A bank<select id="liveIv" aria-label="Q&amp;A bank for exact answers"></select></label><span id="liveIvState" class="muted small"></span></div>
+      <div class="row bankrow"><label class="inline">Q&amp;A bank<select id="liveIv" aria-label="Q&amp;A bank for exact answers"></select></label><span id="liveIvState" class="muted small"></span></div>
       <label class="inline">Claude chats to search<select id="activePack"><option value="">All my chats</option></select></label>
       <p id="packNote" class="muted small"></p>
     </div>
@@ -299,10 +306,10 @@
       <p class="muted">Writes a sample answer for every question in your current interview, ahead of time. When they ask one of these in the call, the answer shows instantly.</p>
       <div class="row"><button id="livePrep" class="ghost">Prepare answers now</button><span id="livePrepState" class="muted small"></span></div>
     </div>
+    <label class="inline small bankmini" title="Where your exact saved answers come from in this call. You can change it any time."><span>Saved answers from</span><select id="liveIvTop" aria-label="Saved answers come from this Q&amp;A bank during the call"></select></label>
     <div class="grid">
       <div class="card tall">
         <h2>Live transcript</h2>
-        <label class="inline small bankmini" title="Where your exact saved answers come from in this call. You can change it any time.">Saved answers from<select id="liveIvTop" aria-label="Saved answers come from this Q&amp;A bank during the call"></select></label>
         <p class="muted small" id="transcriptEmpty">Words show here when the call starts.</p>
         <div id="transcript"></div>
       </div>

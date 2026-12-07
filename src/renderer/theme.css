@@ -878,8 +878,6 @@ canvas.confetti { z-index: 9999; }
 /* Home */
 .homeside { position: sticky; top: 16px; align-self: start; }
 
-/* Live call: the top bar fits at 1000px (What they asked and Shorter are on the captions too) */
-@media (max-width: 1150px) { #recapBtn, #shorterBtn { display: none !important; } }
 #recapBtn:disabled, #shorterBtn:disabled { opacity: .5; cursor: default; }
 
 /* My interviews */
@@ -1103,3 +1101,83 @@ body.incall .bankmini { display: flex; align-items: center; gap: 8px; max-width:
   .setnavlist button { padding: 5px 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
   .setnavlist button svg { display: none; }
 }
+
+/* ============ 0.8.7: Live call top bar, Q&A bank picker, Call reports list ============ */
+/* Top bar: the page name can shorten, the call controls stay on one line on the right.
+   What they asked and Shorter live in a small More menu, except on very wide windows. Answer now is always visible. */
+.topbar h1 { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.callbar { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.callbar .pill { flex: none; }
+.callbar #spend { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1400px) { .topbar #spend { display: none !important; } }
+body.incall #askBtn { background: var(--accent); border: 1px solid var(--accent); color: #fff; font-weight: 600; }
+body.incall #askBtn:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+:root[data-theme="dark"] body.incall #askBtn { color: #17132A; }
+body.incall #callBtn { background: var(--card); border: 1px solid var(--line-strong); color: #A8381C; font-weight: 600; }
+body.incall #callBtn:hover { background: #FBEAE5; border-color: #E9B6A8; }
+:root[data-theme="dark"] body.incall #callBtn { color: #F2A38E; }
+:root[data-theme="dark"] body.incall #callBtn:hover { background: #3A231D; border-color: #6B3A2E; }
+
+.callmore { position: relative; align-items: center; gap: 8px; }
+body:not(.incall) .callmore, body.incall .callctl.callmore.none { display: none !important; }
+#callMoreBtn { display: inline-flex; align-items: center; gap: 4px; }
+#callMoreBtn .caret { width: 12px; height: 12px; transition: transform .15s ease; }
+.callmore.open #callMoreBtn { background: var(--surface-2); }
+.callmore.open #callMoreBtn .caret { transform: rotate(180deg); }
+.callmorelist { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 190px; flex-direction: column; gap: 2px;
+  padding: 6px; background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .14); }
+.callmore.open .callmorelist { display: flex; }
+.callmorelist button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 6px; white-space: nowrap; }
+.callmorelist button:hover:not(:disabled) { background: var(--surface-2); }
+.callmorelist button[hidden] { display: none !important; }
+@media (min-width: 1800px) { /* room for everything: show them in the bar */
+  #callMoreBtn { display: none; }
+  .callmorelist, .callmore.open .callmorelist { display: contents; }
+  .callmorelist button { width: auto; border: 1px solid var(--line-strong); background: var(--card); padding: 8px 16px; }
+  .callmorelist button:hover:not(:disabled) { background: var(--surface-2); }
+}
+@media (prefers-reduced-motion: reduce) { #callMoreBtn .caret { transition: none; } }
+
+/* Q&A bank picker: the whole name shows. During a call it is a full-width bar above the transcript. */
+.bankcard .bankrow { flex-wrap: wrap; row-gap: 6px; }
+.bankcard .bankrow label.inline { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.bankcard select#liveIv { min-width: 260px; width: auto; max-width: 100%; text-overflow: ellipsis; }
+body.incall #tab-live > .bankmini { order: -2; display: flex; width: 100%; margin: 0; padding: 6px 8px 6px 14px; border: 1px solid var(--line-strong);
+  border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); font-weight: 400; color: var(--muted); }
+body.incall #tab-live > .bankmini > span { flex: none; }
+body.incall #tab-live > .bankmini select { flex: 1 1 auto; width: auto; min-width: 0; max-width: none; margin: 0; font-weight: 600; color: var(--text); text-overflow: ellipsis; }
+body.incall #tab-live > .grid .card:first-child { margin-top: 14px; }
+
+/* Call reports: Real interviews first, then Practice. One calm row per call. */
+#callCards { display: block; }
+.callgroup + .callgroup { margin-top: 22px; }
+.callgroup > h3 { font: 400 17px/1.3 var(--serif); margin: 4px 2px 8px; color: var(--text); }
+.callgroup > h3 .muted { font: 500 12px var(--sans); margin-left: 6px; }
+.callrows { display: flex; flex-direction: column; gap: 6px; }
+.callcard { all: unset; box-sizing: border-box; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;
+  column-gap: 16px; row-gap: 2px; width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
+.callcard:hover { background: var(--surface-2); }
+.callcard.on { border-color: var(--line-strong); background: var(--accent-soft); }
+.callcard:has(.callopen:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.callopen { all: unset; min-width: 0; cursor: pointer; }
+.callopen .ctitle { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.callcard .cmeta { white-space: nowrap; }
+.callcard .sum { grid-column: 1 / -1; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.kindtoggle { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 3px 9px 3px 10px; border-radius: 999px;
+  border: 1px solid transparent; white-space: nowrap; cursor: pointer; }
+.kindtoggle svg { width: 11px; height: 11px; opacity: .55; }
+.kindtoggle:hover svg, .kindtoggle:focus-visible svg { opacity: 1; }
+.kindtoggle.real { background: rgba(91, 184, 240, .18); color: #1F5F8B; }
+.kindtoggle.real:hover { border-color: rgba(31, 95, 139, .45); }
+.kindtoggle.practice { background: var(--surface-2); color: var(--ink-2); border-color: var(--line); }
+.kindtoggle.practice:hover { border-color: var(--line-strong); color: var(--text); }
+:root[data-theme="dark"] .kindtoggle.real { color: #9CD3F7; background: rgba(91, 184, 240, .16); }
+@media (max-width: 1300px) { /* title and tag on top, date and words below */
+  .callcard { grid-template-columns: minmax(0, 1fr) auto; }
+  .callcard .cmeta { grid-row: 2; grid-column: 1 / -1; }
+  .callcard .kindtoggle, .callcard > span:empty { grid-row: 1; grid-column: 2; }
+}
+.kindtoggle { min-width: 122px; justify-content: center; }
+body:not(.incall) .topbar #spend { display: none !important; } /* "This call" only means something during a call */
+.bankcard .bankrow label.inline { display: flex; align-items: center; gap: 10px; width: 100%; white-space: nowrap; }
+.bankcard .bankrow select#liveIv { flex: 0 1 auto; min-width: 0; }

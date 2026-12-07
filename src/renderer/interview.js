@@ -619,14 +619,20 @@
   }
   // Live call page: the Q&A bank for exact answers. Each interview with how many saved answers it has, plus "All my banks".
   // Nothing picked yet: "All my banks", with your kept answers first (the same rule as bankId() in interviews.js).
+  const SHORT_STAGE = { recruiter: 'Recruiter screen', behavioral: 'Behavioral', technical: 'Technical', final: 'Final round' };
   const savedCount = (iv) => (iv.questions || []).filter((q) => q.answer?.approved || (!q.draft?.fromCall && (q.draft?.full || q.draft?.cues?.length))).length;
   function renderLivePick() {
     const has = (id) => ST.interviews.some((x) => x.id === id);
     const bank = ST.bankInterview;
     const live = bank === 'none' ? '' : has(bank) ? bank : has(ST.liveInterview) ? ST.liveInterview : '';
     const total = ST.interviews.reduce((n, x) => n + savedCount(x), 0);
-    const opts = `${ST.interviews.map((x) => { const n = savedCount(x); return `<option value="${x.id}" ${x.id === live ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)} (${n} saved answer${n === 1 ? '' : 's'})</option>`; }).join('')}<option value="" ${live ? '' : 'selected'}>All my banks (${total} saved answer${total === 1 ? '' : 's'})</option>`;
+    // Short round names keep the whole company name in view; the full name is in the tooltip.
+    const label = (x) => `${x.company} · ${SHORT_STAGE[x.stage] || ST.stages[x.stage] || x.stage}`;
+    const full = (x) => `${x.company} · ${ST.stages[x.stage] || x.stage}${x.role ? ` · ${x.role}` : ''}`;
+    const saved = (n) => `${n} saved answer${n === 1 ? '' : 's'}`;
+    const opts = `${ST.interviews.map((x) => { const n = savedCount(x); return `<option value="${x.id}" title="${esc(`${full(x)} (${saved(n)})`)}" ${x.id === live ? 'selected' : ''}>${esc(label(x))} · ${saved(n)}</option>`; }).join('')}<option value="" title="Any interview's saved answers" ${live ? '' : 'selected'}>All my banks · ${saved(total)}</option>`;
     for (const id of ['liveIv', 'liveIvTop']) { if (document.activeElement !== $(id)) $(id).innerHTML = opts; }
+    for (const id of ['liveIv', 'liveIvTop']) { const o = $(id).selectedOptions[0]; $(id).title = o ? o.title : ''; }
     const cur = ST.interviews.find((x) => x.id === live);
     $('liveIvState').textContent = cur ? (savedCount(cur) ? `Exact answers come from ${cur.company}. Other banks only when ${cur.company} has no match.` : `${cur.company} has no saved answers yet. Prepare them below or on the Interview page.`)
       : total ? 'Exact answers can come from any bank. Your kept answers come before AI drafts.' : 'No saved answers yet. Save some on the Interview page.';
