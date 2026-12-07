@@ -634,7 +634,7 @@
     for (const id of ['liveIv', 'liveIvTop']) { if (document.activeElement !== $(id)) $(id).innerHTML = opts; }
     for (const id of ['liveIv', 'liveIvTop']) { const o = $(id).selectedOptions[0]; $(id).title = o ? o.title : ''; }
     const cur = ST.interviews.find((x) => x.id === live);
-    $('liveIvState').textContent = cur ? (savedCount(cur) ? `Exact answers come from ${cur.company}. Other banks only when ${cur.company} has no match.` : `${cur.company} has no saved answers yet. Prepare them below or on the Interview page.`)
+    $('liveIvState').textContent = cur ? (savedCount(cur) ? `Your kept answers come first, from any bank. Then ${cur.company}'s drafts.` : `${cur.company} has no saved answers yet. Prepare them below or on the Interview page.`)
       : total ? 'Exact answers can come from any bank. Your kept answers come before AI drafts.' : 'No saved answers yet. Save some on the Interview page.';
     const prepIv = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
     $('livePrepCard').hidden = !prepIv || !(prepIv.questions || []).some((q) => !q.answer?.approved && (!q.draft?.cues?.length || q.draft.fromCall));

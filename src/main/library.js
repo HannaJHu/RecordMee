@@ -154,6 +154,7 @@ class Library {
     let h;
     try { h = this.fork(); } catch { this.helperBroken = true; this.log('library.helper', { ok: false }); return; }
     this.helper = h;
+    h.on('error', () => {}); // a fatal error also ends in 'exit', which restarts it
     h.on('message', (m) => this.onHelper(m || {}));
     h.on('exit', () => {
       if (this.helper !== h) return;
@@ -161,10 +162,14 @@ class Library {
       for (const [, w] of this.pending) w.done([], { ready: false });
       this.pending.clear();
       this.log('library.helper', { exited: true, restarts: this.restarts });
-      if (this.restarts++ < 2) setTimeout(() => this.startHelper(), 2000); else this.helperBroken = true;
+      if (this.stopping) return; // the app is quitting
+      if (this.restarts++ < 2) setTimeout(() => { if (!this.stopping) this.startHelper(); }, 2000); else this.helperBroken = true;
     });
     h.postMessage({ type: 'open', dir: this.dir, quietMs: this.quietMs });
   }
+
+  // App quitting: stop the helper and never start it again.
+  stopHelper() { this.stopping = true; const h = this.helper; this.helper = null; try { h?.kill(); } catch { /* already gone */ } }
 
   onHelper(m) {
     if (m.type === 'catalog') { if (!this._data) this.helperCatalog = m.catalog; }

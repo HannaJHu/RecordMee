@@ -446,9 +446,14 @@ async function askAnswer(source) {
   // If only a few words were heard so far ("Tell me"), the rest is probably still coming: wait for it (1.2 s at most).
   if (source !== 'auto' && source !== 'auto-me') {
     const c = call; const tap = (c.taps = (c.taps || 0) + 1);
-    const waited = await waitForWords(c.turns, { maxMs: 1200, alive: () => call === c && c.taps === tap });
-    if (call !== c || c.taps !== tap) return; // the call ended, or you tapped again (that tap answers)
-    if (waited) perf.log('answer.wait', { ms: waited, source });
+    // Wait for a cut-off question only on the first tap, and not for Expand or Shorter. A second tap answers right away.
+    if (!c.waiting && source !== 'expand' && source !== 'shorter') {
+      c.waiting = true;
+      let waited = 0;
+      try { waited = await waitForWords(c.turns, { maxMs: 1200, alive: () => call === c && c.taps === tap }); } finally { c.waiting = false; }
+      if (call !== c || c.taps !== tap) return; // the call ended, or you tapped again (that tap answers)
+      if (waited) perf.log('answer.wait', { ms: waited, source });
+    }
     call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; }
   }
   let heard = call.turns.lastThem()?.text || '';
@@ -1326,3 +1331,4 @@ app.whenReady().then(() => {
   if (settings.useCodex) codex.status(codexFound()).catch(() => {}); // skips Codex in prep if it isn't signed in
 });
 app.on('will-quit', () => triggers.stop());
+app.on('will-quit', () => { try { library?.stopHelper?.(); } catch { /* not started */ } });

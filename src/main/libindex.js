@@ -111,7 +111,7 @@ async function buildIndexAsync(p, { step = 1000, shouldStop = () => false } = {}
 function saveIndex(file, p, ms) {
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify({ v: INDEX_VERSION, key: p.key, count: p.count })}\n${JSON.stringify(ms)}`);
-  fs.renameSync(tmp, file);
+  try { fs.renameSync(tmp, file); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* gone */ } throw e; } // don't leave a 90 MB temp file
 }
 
 function loadIndex(file, p) {
