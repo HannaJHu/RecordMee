@@ -134,3 +134,59 @@ test('the same question in two interviews: the company they name wins, then an o
   ivs.upsertInterview({ id: b, status: 'rejected' });
   assert.equal(ivs.matchAnswer('why do you want to work here').answer.full, 'ASP protects patients.');
 });
+
+// 0.8.6: the wrong saved answer showed for "Tell me about yourself" (a draft from the last practiced interview won).
+function twoBanks() {
+  const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match5-')));
+  const asp = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
+  const spx = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id; // practiced last: the active interview
+  const [qa] = ivs.addQuestions(asp, ['Tell me about yourself.'], 'mine');
+  const [qs] = ivs.addQuestions(spx, ['Tell me about yourself.'], 'ai');
+  ivs.keepAnswer(asp, qa.id, { cues: ['Kept'], full: 'My kept intro.' });
+  ivs.saveDraft(spx, qs.id, { cues: ['Draft'], full: 'AI draft intro.' });
+  return { ivs, asp, spx, qa, qs };
+}
+
+test('two banks with the same question: her kept answer beats an AI draft (no bank picked)', () => {
+  const { ivs, asp, spx } = twoBanks();
+  assert.equal(ivs.data.activeInterview, spx); // the last practiced interview does not decide it any more
+  assert.equal(ivs.bankId(), ''); // never picked: All my banks
+  const m = ivs.matchAnswer('Great, so to start, can you tell me a little about yourself?');
+  assert.equal(m.answer.full, 'My kept intro.'); assert.equal(m.kind, 'kept'); assert.equal(m.ivId, asp);
+  assert.equal(m.company, 'ASP'); assert.equal(m.otherBank, false);
+  ivs.setBank(''); // All my banks, picked on purpose
+  assert.equal(ivs.matchAnswer('tell me about yourself').answer.full, 'My kept intro.');
+});
+
+test('a picked bank wins when it has a match, even with only a draft; it is labeled as a draft', () => {
+  const { ivs, asp, spx } = twoBanks();
+  ivs.setBank(spx);
+  const m = ivs.matchAnswer('tell me about yourself');
+  assert.equal(m.answer.full, 'AI draft intro.'); assert.equal(m.kind, 'draft'); assert.equal(m.prepared, true); assert.equal(m.otherBank, false);
+  ivs.setBank(asp);
+  const k = ivs.matchAnswer('tell me about yourself');
+  assert.equal(k.answer.full, 'My kept intro.'); assert.equal(k.kind, 'kept');
+});
+
+test('a picked bank with no match: other banks are used (kept first) and marked as another bank', () => {
+  const { ivs, spx, asp } = twoBanks();
+  const tesla = ivs.upsertInterview({ company: 'Tesla', stage: 'recruiter' }).id;
+  ivs.setBank(tesla);
+  const m = ivs.matchAnswer('tell me about yourself');
+  assert.equal(m.answer.full, 'My kept intro.'); assert.equal(m.otherBank, true); assert.equal(m.ivId, asp);
+  // A draft is used only when no kept answer matches anywhere.
+  const [q2] = ivs.addQuestions(spx, ['Why do you want to work on rockets?'], 'ai');
+  ivs.saveDraft(spx, q2.id, { cues: ['Mars'], full: 'Rockets draft.' });
+  const d = ivs.matchAnswer('so why do you want to work on rockets');
+  assert.equal(d.answer.full, 'Rockets draft.'); assert.equal(d.kind, 'draft'); assert.equal(d.otherBank, true);
+});
+
+test('within the picked bank, a kept answer beats a draft of a close question', () => {
+  const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match6-')));
+  const a = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
+  const [k, d] = ivs.addQuestions(a, ['Tell me about yourself.', 'Can you introduce yourself?'], 'mine');
+  ivs.keepAnswer(a, k.id, { cues: ['K'], full: 'Kept.' });
+  ivs.saveDraft(a, d.id, { cues: ['D'], full: 'Draft.' });
+  ivs.setBank(a);
+  assert.equal(ivs.matchAnswer('please introduce yourself, tell me about yourself').answer.full, 'Kept.');
+});

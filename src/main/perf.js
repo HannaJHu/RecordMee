@@ -22,21 +22,29 @@ function clean(data) {
   return out;
 }
 
-function line(event, data) {
+// at: when it happened (ms since 1970). The windows send it with each event, so a line that reaches the
+// main process late (a busy or hidden window) still gets the real time, not the time it arrived or was written.
+// A missing or odd value (more than a day off) uses now.
+function stamp(at) {
+  const now = Date.now();
+  return typeof at === 'number' && Number.isFinite(at) && Math.abs(now - at) < 864e5 ? at : now;
+}
+function line(event, data, at) {
   const ev = String(event).replace(/[^\w.:-]/g, '').slice(0, 40) || 'event';
-  const parts = Object.entries(clean(data)).map(([k, v]) => `${k}=${v}`);
-  return `${new Date().toISOString()} ${ev}${parts.length ? ` ${parts.join(' ')}` : ''}`;
+  const { at: _skip, ...rest } = data || {};
+  const parts = Object.entries(clean(rest)).map(([k, v]) => `${k}=${v}`);
+  return `${new Date(stamp(at ?? (data && data.at))).toISOString()} ${ev}${parts.length ? ` ${parts.join(' ')}` : ''}`;
 }
 
-function log(event, data) {
-  pending.push(line(event, data));
+function log(event, data, at) {
+  pending.push(line(event, data, at));
   if (!timer) timer = setTimeout(flush, 1000);
 }
 
 function flush() {
   clearTimeout(timer); timer = null;
   if (!file || !pending.length) return;
-  const text = `${pending.join('\n')}\n`; pending = [];
+  const text = `${pending.sort().join('\n')}\n`; pending = [];
   fs.mkdir(path.dirname(file), { recursive: true }, () => {
     fs.appendFile(file, text, () => { if (++writes % 20 === 0) trim(); });
   });
@@ -57,7 +65,7 @@ function tail(n = 80) {
 function flushSync() {
   clearTimeout(timer); timer = null;
   if (!file || !pending.length) return;
-  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, `${pending.join('\n')}\n`); } catch { /* ignore */ }
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, `${pending.sort().join('\n')}\n`); } catch { /* ignore */ }
   pending = [];
   trim();
 }
@@ -67,7 +75,7 @@ function stopwatch(event) {
   const t0 = Date.now(); const steps = {};
   return {
     step(name) { steps[name] = Date.now() - t0; return steps[name]; },
-    done(extra = {}) { log(event, { ...steps, total: Date.now() - t0, ...extra }); },
+    done(extra = {}) { log(event, { ...steps, total: Date.now() - t0, ...extra }, t0); }, // stamped with when it started
   };
 }
 

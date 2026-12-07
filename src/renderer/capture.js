@@ -23,13 +23,19 @@ class Pcm extends AudioWorkletProcessor {
 }
 registerProcessor('pcm', Pcm);`;
 
-const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+// The mic: the Windows default device (no deviceId, so no extra device lookup), one channel (speech is mono; this
+// skips a stereo open and downmix), and Chromium's own clean-up kept on for quality. No sampleRate: forcing one can make
+// Windows reopen the device at a rate it doesn't run at. Opening a mic on Windows can still take 1 to 2 s (the audio
+// stack, and Bluetooth headsets switching to their call mode), so Start call opens it early (see open()).
+const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 } } };
 // The browser insists on a video track for system audio, so ask for the smallest, slowest one and stop it at once:
 // copying a big screen 30 times a second slows the laptop and can make the mouse stutter.
 const SYS = { video: { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } }, audio: true };
 
+let micOpens = 0; // how many times the mic was opened since the app started (for perf.log)
+
 const Capture = {
-  ctx: null, ready: null, streams: [], nodes: [], run: 0,
+  ctx: null, ready: null, streams: [], nodes: [], run: 0, pending: null,
 
   // Make the audio engine and load the converter ahead of time (no mic). Safe to call many times.
   warm() {
@@ -44,31 +50,50 @@ const Capture = {
       this.ctx = ctx;
       // Asking for the device list once wakes Windows' audio service up, so the first mic request is quicker.
       try { await navigator.mediaDevices.enumerateDevices(); } catch { /* fine */ }
-      window.rm?.perf?.('audio.warm', { ms: performance.now() - t0 });
+      window.rm?.perf?.('audio.warm', { ms: performance.now() - t0, at: Date.now() });
       return ctx;
     })().catch((e) => { this.ready = null; throw e; });
     return this.ready;
   },
 
-  // micOnly: for recording a sample answer (no system audio needed).
-  // onMic(): called the moment the mic is capturing. onWarn(text): their audio could not be captured.
-  // Resolves true when the mic is listening, false when a Stop came first.
-  async start(onLevel, { micOnly = false, onWarn, label = micOnly ? 'mic' : 'call' } = {}) {
-    if (this.streams.length) this.stop(); // never leave an old mic running
+  // Step 1: ask Windows for the mic (and, for a call, their audio) right away, but send nothing anywhere yet.
+  // Start call does this the moment it is clicked, so the slow first mic open happens while she reads the
+  // "Before you start" check. start() then uses these streams; stop() (Cancel) turns them off.
+  open({ micOnly = false, label = micOnly ? 'mic' : 'call' } = {}) {
+    if (this.streams.length || this.pending) this.stop(); // never leave an old mic running
     const run = ++this.run; // a Stop (or a newer Start) while this one is still starting cancels it
     const t0 = performance.now(); const steps = {};
     const mark = (k) => { steps[k] = performance.now() - t0; };
-    const stale = (...got) => { if (run === this.run) return false; got.forEach((st) => st && st.getTracks().forEach((t) => t.stop())); return true; };
-
     // All at the same time: audio engine, mic, and (for a call) their audio.
     const ctxP = this.warm().then((c) => { mark('engine'); return c; });
-    const micP = navigator.mediaDevices.getUserMedia(MIC).then((s) => { mark('mic'); return s; });
+    const n = ++micOpens;
+    const micP = navigator.mediaDevices.getUserMedia(MIC).then((s) => {
+      mark('mic');
+      // The first mic open after the app starts is the slow one on Windows; later ones show if it stays slow.
+      window.rm?.perf?.('mic.open', { ms: steps.mic, n, first: n === 1, label, at: Date.now() });
+      return s;
+    });
     const sysP = micOnly ? null : navigator.mediaDevices.getDisplayMedia(SYS).then((s) => { mark('system'); return s; });
-    sysP?.catch(() => {}); // handled below; never an unhandled rejection if the mic fails first
+    micP.catch(() => {}); sysP?.catch(() => {}); // handled in start(); never an unhandled rejection
+    this.pending = { run, t0, steps, mark, ctxP, micP, sysP, micOnly, label };
+    return this.pending;
+  },
+
+  // micOnly: for recording a sample answer (no system audio needed).
+  // onMic(): called the moment the mic is capturing. onWarn(text): their audio could not be captured.
+  // Resolves true when the mic is listening, false when a Stop came first.
+  // Uses the streams from open() when it was called just before (Start call); otherwise opens them now.
+  async start(onLevel, { micOnly = false, onWarn, label = micOnly ? 'mic' : 'call' } = {}) {
+    const early = this.pending && this.pending.micOnly === micOnly && this.pending.run === this.run;
+    const p = early ? this.pending : this.open({ micOnly, label });
+    this.pending = null;
+    const { run, steps, mark, ctxP, micP, sysP } = p;
+    if (early) mark('confirm'); // how long she spent on the Before you start check (the mic was opening meanwhile)
+    const stale = (...got) => { if (run === this.run) return false; got.forEach((st) => st && st.getTracks().forEach((t) => t.stop())); return true; };
 
     let mic;
     try { [, mic] = await Promise.all([ctxP, micP]); }
-    catch (e) { sysP?.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {}); window.rm?.perf?.(`${label}.fail`, { ...steps, step: 'mic' }); throw e; }
+    catch (e) { sysP?.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {}); window.rm?.perf?.(`${label}.fail`, { ...steps, step: 'mic', at: Date.now() }); throw e; }
     if (stale(mic)) { sysP?.then((s) => stale(s)).catch(() => {}); return false; }
     this.gate = new EchoGate(); this.gate.enabled = this.echoFilter;
     try { await this.ctx.resume(); } catch { /* resumes on first sound */ }
@@ -95,7 +120,8 @@ const Capture = {
 
   // One perf line per start, a few seconds in (so the first-sound time is in it).
   report(label, steps) {
-    setTimeout(() => window.rm?.perf?.(`${label}.start`, { ...steps }), 1500);
+    const at = Date.now(); // stamped now, though it is sent a moment later
+    setTimeout(() => window.rm?.perf?.(`${label}.start`, { ...steps, at }), 1500);
   },
 
   // Echo filter (see echo.js). On laptop speakers, your mic also hears their sound.
@@ -130,6 +156,8 @@ const Capture = {
   // Turns the mic off. The audio engine stays loaded (paused) so the next Start is quick.
   stop() {
     this.run++; // cancels a start that is still waiting for the mic
+    const p = this.pending; this.pending = null; // opened early (Start call) but never started: turn those off too
+    if (p) [p.micP, p.sysP].forEach((x) => x?.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => {}));
     this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
     this.streams = [];
     for (const n of this.nodes) { try { n.disconnect(); } catch { /* gone */ } if (n.port) n.port.onmessage = null; }

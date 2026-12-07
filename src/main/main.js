@@ -123,7 +123,12 @@ function startCall() {
     ivAtStart: interviews && interviews.data.liveInterview && interviews.data.liveInterview !== 'none' && interviews.get(interviews.data.liveInterview) ? interviews.data.liveInterview : '',
   };
   // Rebuild the notes search a moment after the call starts, so the mic and captions start right away.
-  setTimeout(() => { if (!call) return; try { library.build(true); } catch (e) { send(panel, 'status', { library: `Library error: ${e.message}` }); } }, 1500);
+  // In small steps (buildAsync), so a big library never freezes the audio, the answer key or the windows.
+  setTimeout(() => {
+    if (!call) return; const t0 = Date.now();
+    library.buildAsync().then((n) => perf.log('library.build', { ms: Date.now() - t0, pieces: n }, t0))
+      .catch((e) => send(panel, 'status', { library: `Library error: ${e.message}` }));
+  }, 1500);
   const onSegment = (seg) => {
     if (!call) return;
     if (seg.speaker === 'me' && (seg.interim || seg.speechStarted)) call.meSpeakingAt = Date.now();
@@ -422,6 +427,13 @@ function alreadySaid(c) {
   return out.join('\n');
 }
 
+// Where a saved answer came from, for the match line and the captions' status line:
+// "From your ASP bank · your kept answer" or "From your SpaceX bank · AI draft (not kept yet)".
+function whereFrom(p) {
+  const bank = p.company ? `From your ${p.company} bank` : 'From your saved answers';
+  return `${bank}${p.otherBank ? ' (not the bank you picked)' : ''} · ${p.kind === 'kept' ? 'your kept answer' : 'AI draft (not kept yet)'}`;
+}
+
 async function askAnswer(source) {
   if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
   if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
@@ -444,7 +456,8 @@ async function askAnswer(source) {
   if (found) heard = found.heard;
   // Why this answer: shown under "Latest answer" on the Live call page.
   const matchInfo = expand || shorter || !interviews ? null
-    : prepared ? { matched: true, question: prepared.question.text, pct: Math.round(Math.min(1, prepared.score) * 100), from: found.from }
+    : prepared ? { matched: true, question: prepared.question.text, pct: Math.round(Math.min(1, prepared.score) * 100), from: found.from,
+      bank: prepared.company, kind: prepared.kind, otherBank: prepared.otherBank, where: whereFrom(prepared) }
     : (() => { const c = interviews.closest(heard); return c ? { matched: false, question: c.question, pct: c.pct } : { matched: false, question: '', pct: 0 }; })();
   if (source === 'auto-me' && prepared && prepared.question.id === call.lastPreparedQ) return; // she repeated the question while answering
   if (prepared) {
@@ -458,8 +471,8 @@ async function askAnswer(source) {
     const rest = a.full && !points ? a.full : [...(points ? cues : cues.slice(1)), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
     call.lastAnswer = rest;
     if (rest) both('answer', { state: 'body', text: rest });
-    both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: prepared.prepared ? 'prepared before the call (not reviewed yet)' : 'your own kept answer' });
-    perf.log('answer.prepared', { source, from: found.from, pct: matchInfo.pct });
+    both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: whereFrom(prepared) });
+    perf.log('answer.prepared', { source, from: found.from, pct: matchInfo.pct, bank: prepared.ivId, kind: prepared.kind, other: prepared.otherBank });
     return;
   }
 

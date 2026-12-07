@@ -224,6 +224,7 @@ let lastSquadKey = ''; let lastBrief = null;
 function fill(s) {
   S = s;
   CHECKS.forEach((k) => { $(k).checked = Boolean(s[k]); });
+  $('consentAgain').hidden = !s.consentRemembered;
   showAddons(s);
   const sqKey = JSON.stringify([s.squadPicks, s.squadOn, s.squadCount, s.photos]); if (sqKey !== lastSquadKey) { lastSquadKey = sqKey; renderSquad(s); }
   SELECTS.forEach((k) => { $(k).value = s[k]; });
@@ -330,6 +331,71 @@ $('showRules').addEventListener('change', () => save({ overlay: { showRules: $('
 $('resetPos').addEventListener('click', () => save({ overlay: { x: null, y: null, buttonX: null, buttonY: null } }));
 $('saveFillers').addEventListener('click', () => save({ fillerWords: $('fillerWords').value.split('\n').map((w) => w.trim()).filter(Boolean) }));
 
+// ---------- Settings layout: a list of sections on the left, one section on the right (like macOS and Linear) ----------
+const SET_SECS = [...document.querySelectorAll('#setNav [data-sec]')].map((b) => b.dataset.sec);
+const foldWasOpen = new Map(); // folds that search opened, so they close again after
+function setSection(name, focus = false) {
+  if (!SET_SECS.includes(name)) name = SET_SECS[0];
+  if ($('setSearch').value) { $('setSearch').value = ''; filterSettings(''); }
+  document.querySelectorAll('#setNav [data-sec]').forEach((b) => {
+    const on = b.dataset.sec === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  });
+  document.querySelectorAll('#setBody .setsec').forEach((s) => s.classList.toggle('on', s.dataset.sec === name));
+  try { localStorage.setItem('rmSetSec', name); } catch { /* ignore */ }
+  const c = document.querySelector('.content'); if (c) c.scrollTop = 0;
+}
+window.setSection = setSection;
+// Search shows every matching row from every section. Folds with a match open while you search.
+function filterSettings(raw) {
+  const q = raw.trim().toLowerCase(); const body = $('setBody'); let any = false;
+  body.classList.toggle('searching', Boolean(q));
+  const has = (el) => Boolean(el) && el.textContent.toLowerCase().includes(q);
+  body.querySelectorAll('.setsec').forEach((sec) => {
+    const secHit = q && has(sec.querySelector('.sethead')); let secAny = false;
+    sec.querySelectorAll('.setgroup').forEach((g) => {
+      const title = g.previousElementSibling && g.previousElementSibling.matches('.setgtitle') ? g.previousElementSibling : null;
+      const gHit = secHit || (q && has(title)); let gAny = false;
+      g.querySelectorAll('.setrow').forEach((r) => {
+        const hit = !q || gHit || has(r); r.classList.toggle('nomatch', !hit);
+        if (hit && !r.hidden) gAny = true;
+      });
+      g.querySelectorAll('details.setfold').forEach((d) => {
+        const inside = [...d.querySelectorAll('.setrow')].some((r) => !r.classList.contains('nomatch')) || (q && has(d.querySelector('summary')));
+        d.classList.toggle('nomatch', Boolean(q) && !inside && !gHit);
+        if (q && inside && !d.open) { foldWasOpen.set(d, false); d.open = true; }
+        if (!q && foldWasOpen.has(d)) { d.open = foldWasOpen.get(d); foldWasOpen.delete(d); }
+        if (q && inside) gAny = true;
+      });
+      g.classList.toggle('nomatch', Boolean(q) && !gAny); if (title) title.classList.toggle('nomatch', Boolean(q) && !gAny);
+      if (gAny) secAny = true;
+    });
+    sec.classList.toggle('hit', Boolean(q) && secAny); if (secAny) any = true;
+  });
+  $('setNoMatch').hidden = !q || any;
+}
+document.querySelectorAll('#setNav [data-sec]').forEach((b) => b.addEventListener('click', () => setSection(b.dataset.sec)));
+$('setNav').addEventListener('keydown', (e) => { // arrow keys move through the list
+  const i = SET_SECS.indexOf(document.activeElement && document.activeElement.dataset.sec); if (i < 0) return;
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!step) return;
+  e.preventDefault(); setSection(SET_SECS[(i + step + SET_SECS.length) % SET_SECS.length], true);
+});
+$('setSearch').addEventListener('input', () => filterSettings($('setSearch').value));
+$('setSearch').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('setSearch').value = ''; filterSettings(''); } });
+let savedSec = 'general'; try { savedSec = localStorage.getItem('rmSetSec') || 'general'; } catch { /* ignore */ }
+setSection(savedSec);
+// "Go to Settings" for a missing key opens the Keys section.
+$('warn').addEventListener('click', (e) => { if (e.target.id === 'warnGo' && /key/i.test(warnMsg)) setSection('keys'); });
+$('readiness').addEventListener('click', (e) => { if (e.target.closest('[data-go="settings"]')) setSection('keys'); });
+// The Codex logo's color comes from a gradient with a fixed id. The same logo also sits in hidden menus,
+// and a gradient inside a hidden copy paints nothing, so the logo looked like an empty square. Give it its own id.
+document.querySelectorAll('#tab-settings [data-logo="codex"] svg').forEach((svg, i) => {
+  svg.querySelectorAll('[id]').forEach((el) => {
+    const old = el.id; el.id = `${old}-set${i}`;
+    svg.querySelectorAll(`[fill="url(#${old})"]`).forEach((x) => x.setAttribute('fill', `url(#${el.id})`));
+  });
+});
+
 // Key recorder: click the box, press a key. Turns it into an Electron accelerator. Backspace clears it.
 const NAMES = { ' ': 'Space', ScrollLock: 'Scrolllock', NumLock: 'Numlock', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc' };
 for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator']) {
@@ -405,25 +471,40 @@ api.listKnowledge().then(showFiles);
 setTimeout(() => { Capture.warm().catch(() => {}); }, 600);
 
 // ---------- call ----------
+// Start call: the mic and their audio start opening the moment she clicks, while she reads the "Before you start"
+// check (opening a mic on Windows can take over a second). Nothing is sent anywhere until she clicks Start;
+// Cancel turns them off again. With "Don't ask me again" ticked, the call starts right away.
+let consentGoing = false;
 $('callBtn').addEventListener('click', () => {
   if (inCall || starting) { stopCall(); return; }
+  if (Capture.streams.length) { warn('Stop the sample recording first.'); return; }
+  Capture.open();
+  if (S && S.consentRemembered) { beginCall(); return; }
   $('interviewNote').hidden = S.mode !== 'interview-practice';
-  $('consentOk').checked = false; $('consentGo').disabled = true; $('consent').showModal();
+  $('consentOk').checked = false; $('consentRemember').checked = false; $('consentGo').disabled = true;
+  consentGoing = false; $('consent').showModal();
 });
 $('consentOk').addEventListener('change', () => { $('consentGo').disabled = !$('consentOk').checked; });
 $('consentCancel').addEventListener('click', () => $('consent').close());
-// Start call: the mic and their audio start at the same time as the call itself (not one after the other).
+// Closed without Start (Cancel or Esc): the mic that was opening early goes off.
+$('consent').addEventListener('close', () => { if (!consentGoing && !inCall && !starting) Capture.stop(); });
+$('consentGo').addEventListener('click', () => {
+  consentGoing = true; $('consent').close();
+  if ($('consentRemember').checked) save({ consentRemembered: true });
+  beginCall();
+});
+$('consentAgain').addEventListener('click', () => save({ consentRemembered: false }));
 // "Live" shows as soon as the mic works. The speech service keeps the first seconds until it is connected.
 let starting = false;
 const callMeter = (sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`);
-$('consentGo').addEventListener('click', async () => {
-  $('consent').close();
+async function beginCall() {
   if (starting || inCall) return;
-  if (Capture.streams.length) { warn('Stop the sample recording first.'); return; }
   starting = true; const t0 = performance.now();
-  $('callState').textContent = 'Starting...';
-  const capP = Capture.start(callMeter, { onWarn: (t) => warn(t) }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
+  $('callState').textContent = 'Starting your mic...'; $('callBtn').textContent = 'Cancel';
+  document.body.classList.add('incall'); // the call buttons and the bank picker show right away
   try {
+    // The call in the app first (a few ms; the captions and the button appear now), then the mic that is already opening,
+    // so no sound is lost before the call is ready for it.
     const r = await api.startCall();
     const ipcMs = performance.now() - t0;
     if (!r.ok) {
@@ -435,14 +516,14 @@ $('consentGo').addEventListener('click', async () => {
     $('transcript').innerHTML = '';
     $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
     $('matchLine').hidden = true;
-    const c = await capP;
-    if (c.ok) { setLive(true); api.perf('call.live', { ms: performance.now() - t0, ipc: ipcMs }); }
+    const c = await Capture.start(callMeter, { onWarn: (t) => warn(t) }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
+    if (c.ok) { setLive(true); api.perf('call.live', { ms: performance.now() - t0, ipc: ipcMs, at: Date.now() }); }
     else {
       Capture.stop(); setLive(false); await api.stopCall();
       if (c.error) warn(`Could not capture audio: ${c.error.message}`);
     }
   } finally { starting = false; }
-});
+}
 $('askBtn').addEventListener('click', () => api.trigger());
 $('expandBtn').addEventListener('click', () => api.expand());
 $('recapBtn').addEventListener('click', () => api.recap());
@@ -543,7 +624,7 @@ function showMatch(m) {
   el.hidden = false; el.classList.toggle('hit', Boolean(m.matched));
   const q = (t) => `<b>${esc(t.length > 120 ? `${t.slice(0, 117)}...` : t)}</b>`;
   el.innerHTML = m.matched
-    ? `Matched your saved answer to: ${q(m.question)} (${m.pct}%)${m.from === 'me' ? '. Heard in your voice.' : ''}`
+    ? `Matched your saved answer to: ${q(m.question)} (${m.pct}%)${m.from === 'me' ? '. Heard in your voice.' : ''}${m.where ? `<br>${esc(m.where)}${m.kind === 'draft' ? '. Keep it on the Interview page to make it yours.' : ''}` : ''}`
     : m.question ? `No saved answer matched. Closest: ${q(m.question)} (${m.pct}%)` : 'No saved answers to match yet.';
 }
 
@@ -865,7 +946,7 @@ async function startMic(meter, label) {
   if (!r.ok) { Capture.stop(); await capP; Capture.stop(); warn(r.error); return false; }
   const c = await capP;
   if (!c.ok) { Capture.stop(); await api.voiceStop(); if (c.error) warn(`Could not use the mic: ${c.error.message}`); return false; }
-  api.perf(`${label}.live`, { ms: performance.now() - t0 });
+  api.perf(`${label}.live`, { ms: performance.now() - t0, at: Date.now() });
   return true;
 }
 window.startMic = startMic;
@@ -880,7 +961,7 @@ let vStarting = false;
 $('vRec').addEventListener('click', async () => {
   if (vStarting) return; // a second click while the mic is still starting
   if (!recording) {
-    vStarting = true; $('vRec').textContent = 'Starting...';
+    vStarting = true; $('vRec').textContent = 'Starting your mic...';
     try {
       if (!(await startMic((sp, lv) => $('lvMe').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`), 'voice'))) { $('vRec').textContent = 'Start recording'; return; }
     } finally { vStarting = false; }

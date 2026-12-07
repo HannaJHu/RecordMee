@@ -68,6 +68,7 @@ const DEFAULTS = {
     x: null, y: null, buttonX: null, buttonY: null, buttonSize: 44, buttonFade: 0.3,
   },
   dailyCapUSD: 2,
+  consentRemembered: false,   // "Don't ask me again on this laptop" in the Before you start check (Start call)
 };
 
 const dir = () => app.getPath('userData');

@@ -247,12 +247,22 @@ class Interviews {
     if (this.data.liveInterview === 'none') return '';
     return (this.data.liveInterview && this.get(this.data.liveInterview)) ? this.data.liveInterview : this.data.activeInterview;
   }
+  // The bank picked for exact answers in a call: the one picked on the Live call page (or by Join call / This call is
+  // happening now). '' means "All my banks". Unlike liveId(), this never falls back to the interview you last practiced,
+  // so a draft from that interview can't quietly win over your kept answer in another bank.
+  bankId() {
+    const b = this.data.bankInterview;
+    if (b === 'none') return '';
+    if (b && this.get(b)) return b;
+    const l = this.data.liveInterview;
+    return l && l !== 'none' && this.get(l) ? l : '';
+  }
   setLive(ivId) { const ok = ivId && this.get(ivId); this.data.liveInterview = ok ? ivId : 'none'; this.data.bankInterview = ok ? ivId : 'none'; if (ok) this.data.activeInterview = ivId; return this.save(); }
   setBank(ivId) { this.data.bankInterview = ivId && this.get(ivId) ? ivId : 'none'; return this.save(); }
 
-  // How well a heard question matches each saved question with an answer. Live interview first, then the others.
+  // How well a heard question matches each saved question with an answer. The picked bank first, then the others.
   scored(heard) {
-    const h = keyWords(heard); const live = this.liveId(); const out = [];
+    const h = keyWords(heard); const live = this.bankId(); const out = [];
     for (const iv of this.data.interviews) {
       for (const q of iv.questions) {
         const kept = Boolean(q.answer?.approved);
@@ -265,21 +275,28 @@ class Interviews {
     return out.sort((a, b) => (b.live - a.live) || (b.score - a.score));
   }
 
-  // A saved answer close enough to show word for word: 45% of the key words in the live interview,
-  // 60% in any other interview. Answers prepared before the call (drafts) count everywhere, like kept ones,
-  // so the right answer shows even when no interview (or the wrong one) is picked for the call.
+  // A saved answer close enough to show word for word: 45% of the key words in the picked bank, 60% in any other bank.
+  // Answers prepared before the call (AI drafts) count too, but her KEPT answers always come first:
+  // - A bank is picked: that bank's kept answer, then that bank's draft. Only when that bank has no match at all,
+  //   the other banks (kept, then draft), marked otherBank so the screen can say so.
+  // - All my banks: a kept answer from any bank, then a draft from any bank.
+  // Ties (the same question in two banks): the better score, then the company they named, then an open interview.
   matchAnswer(heard) {
     if (!heard) return null;
     const all = this.scored(heard);
-    // Ties (the same question in two interviews): your kept answer first, then the company they named, then an open interview.
     const said = String(heard).toLowerCase();
     const named = (x) => { const c = String(this.get(x.ivId)?.company || '').toLowerCase().split(/[\s(]/)[0]; return c.length >= 2 && said.includes(c) ? 1 : 0; };
     const open = (x) => (['done', 'rejected', 'offer'].includes(this.get(x.ivId)?.status) ? 0 : 1);
-    const pick = (list) => list.sort((a, b) => (b.score - a.score) || (b.kept - a.kept) || (named(b) - named(a)) || (open(b) - open(a)))[0];
-    const best = pick(all.filter((x) => x.live && x.score >= LIVE_MATCH)) || pick(all.filter((x) => !x.live && x.score >= OTHER_MATCH));
+    const pick = (list) => list.sort((a, b) => (b.score - a.score) || (named(b) - named(a)) || (open(b) - open(a)))[0];
+    const picked = this.bankId();
+    const mine = all.filter((x) => x.live && x.score >= LIVE_MATCH);
+    const others = all.filter((x) => !x.live && x.score >= OTHER_MATCH);
+    const best = pick(mine.filter((x) => x.kept)) || pick(mine.filter((x) => !x.kept))
+      || pick(others.filter((x) => x.kept)) || pick(others.filter((x) => !x.kept));
     if (!best) return null;
-    const q = best.question;
-    return { question: q, ivId: best.ivId, score: best.score, answer: best.kept ? q.answer : q.draft, prepared: !best.kept };
+    const q = best.question; const iv = this.get(best.ivId);
+    return { question: q, ivId: best.ivId, company: iv?.company || '', score: best.score, answer: best.kept ? q.answer : q.draft,
+      prepared: !best.kept, kind: best.kept ? 'kept' : 'draft', otherBank: Boolean(picked) && best.ivId !== picked };
   }
 
   // The saved question that came closest, even when it was not close enough, so the Live call page can say why

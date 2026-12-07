@@ -174,7 +174,7 @@
     if (!recording) {
       const q = question(); if (!q) return;
       speechSynthesis.cancel();
-      starting = true; $('ivRec').textContent = 'Starting...';
+      starting = true; $('ivRec').textContent = 'Starting your mic...';
       try {
         // The speech service and the mic start together (see startMic in panel.js).
         if (!(await window.startMic(meter, 'practice'))) { $('ivRec').textContent = 'Start answering'; return; }
@@ -618,19 +618,18 @@
     if (!document.body.classList.contains('incall')) $('callBtn').click();
   }
   // Live call page: the Q&A bank for exact answers. Each interview with how many saved answers it has, plus "All my banks".
-  // Nothing picked yet: the interview you were last practicing (the app already searches that one first).
+  // Nothing picked yet: "All my banks", with your kept answers first (the same rule as bankId() in interviews.js).
   const savedCount = (iv) => (iv.questions || []).filter((q) => q.answer?.approved || q.draft?.full || q.draft?.cues?.length).length;
   function renderLivePick() {
     const has = (id) => ST.interviews.some((x) => x.id === id);
     const bank = ST.bankInterview;
-    const pickedAll = bank === 'none' || (!has(bank) && ST.liveInterview === 'none');
-    const live = pickedAll ? '' : has(bank) ? bank : has(ST.liveInterview) ? ST.liveInterview : has(ST.activeInterview) ? ST.activeInterview : '';
+    const live = bank === 'none' ? '' : has(bank) ? bank : has(ST.liveInterview) ? ST.liveInterview : '';
     const total = ST.interviews.reduce((n, x) => n + savedCount(x), 0);
     const opts = `${ST.interviews.map((x) => { const n = savedCount(x); return `<option value="${x.id}" ${x.id === live ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)} (${n} saved answer${n === 1 ? '' : 's'})</option>`; }).join('')}<option value="" ${live ? '' : 'selected'}>All my banks (${total} saved answer${total === 1 ? '' : 's'})</option>`;
     for (const id of ['liveIv', 'liveIvTop']) { if (document.activeElement !== $(id)) $(id).innerHTML = opts; }
     const cur = ST.interviews.find((x) => x.id === live);
-    $('liveIvState').textContent = cur ? (savedCount(cur) ? `Exact answers come from ${cur.company} first, then your other banks.` : `${cur.company} has no saved answers yet. Prepare them below or on the Interview page.`)
-      : total ? 'Exact answers can come from any bank.' : 'No saved answers yet. Save some on the Interview page.';
+    $('liveIvState').textContent = cur ? (savedCount(cur) ? `Exact answers come from ${cur.company}. Other banks only when ${cur.company} has no match.` : `${cur.company} has no saved answers yet. Prepare them below or on the Interview page.`)
+      : total ? 'Exact answers can come from any bank. Your kept answers come before AI drafts.' : 'No saved answers yet. Save some on the Interview page.';
     const prepIv = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
     $('livePrepCard').hidden = !prepIv || !(prepIv.questions || []).some((q) => !q.answer?.approved && !q.draft?.cues?.length);
     // Your notes, rules and questions to ask, right where you are during the call.

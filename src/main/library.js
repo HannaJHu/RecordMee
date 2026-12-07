@@ -154,6 +154,20 @@ class Library {
     return ms;
   }
 
+  // The same as build(true), but in small steps that let the app keep working in between (a big Claude export can
+  // take many seconds to index, and doing it in one go froze the call's audio and buttons while it started).
+  // The old search keeps working until the new one is ready. Resolves with the number of pieces.
+  async buildAsync() {
+    const key = this.data.activePack;
+    const ms = new MiniSearch({ fields: ['title', 'text'], storeFields: ['title', 'text'], searchOptions: { boost: { title: 2 }, fuzzy: 0.15, prefix: true } });
+    const docs = []; let n = 0;
+    for (const d of this.docsForPack()) for (const piece of chunk(d.text)) docs.push({ id: n++, title: d.title, text: piece });
+    await ms.addAllAsync(docs, { chunkSize: 200 });
+    if (this.data.activePack !== key) return this.count; // the pack changed meanwhile: the next search builds the right one
+    this.index = ms; this.indexKey = key; this.count = n;
+    return n;
+  }
+
   // Best-matching pieces for a question, within a character budget.
   search(query, { limit = 6, maxChars = 6000 } = {}) {
     if (!query.trim()) return [];

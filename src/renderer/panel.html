@@ -267,7 +267,7 @@
   </section>
 
   <section id="tab-live" class="tab">
-    <div class="hero art slim" data-art="live" data-photo="live"><div class="herotext"><h2>Answers while <span class="ombre">you talk</span>.</h2><p>Put on headphones, then click Start call.</p></div></div>
+    <div class="hero art slim" data-art="live" data-photo="live"><div class="herotext"><h2>Answers while <span class="ombre">you talk</span>.</h2><p>Put on headphones, then click Start call.</p><p class="small consentnote">Tell people on the call before you record. <button id="consentAgain" class="linkbtn small" hidden>Ask me before each call again</button></p></div></div>
     <div class="card bankcard">
       <h2>Q&amp;A bank for exact answers</h2>
       <p class="muted small">Pick the interview whose saved answers you want. When a question matches one of them, the captions show your own answer, word for word. Other banks are checked next. Anything else gets a fresh AI answer.</p>
@@ -302,7 +302,7 @@
     <div class="grid">
       <div class="card tall">
         <h2>Live transcript</h2>
-        <label class="inline small bankmini">Q&amp;A bank<select id="liveIvTop" aria-label="Q&amp;A bank during the call"></select></label>
+        <label class="inline small bankmini" title="Where your exact saved answers come from in this call. You can change it any time.">Saved answers from<select id="liveIvTop" aria-label="Saved answers come from this Q&amp;A bank during the call"></select></label>
         <p class="muted small" id="transcriptEmpty">Words show here when the call starts.</p>
         <div id="transcript"></div>
       </div>
@@ -411,162 +411,321 @@
   </section>
 
   <section id="tab-settings" class="tab">
-    <div class="hero art slim" data-art="settings" data-photo="settings"><div class="herotext"><h2>Make it yours.</h2><p>Keys, AIs, captions and your own photos.</p></div></div>
-    <div class="grid2">
-      <div class="card">
-        <h2>Keys</h2>
-        <p class="muted">You only need Claude and Deepgram. Keys are locked on this laptop and never shown again.</p>
-        <label><i data-logo="claude"></i> Claude API key <span id="kA" class="muted"></span><input id="keyAnthropic" type="password" placeholder="sk-ant-..."></label>
-        <label><i data-logo="deepgram"></i> Deepgram key <span id="kD" class="muted"></span><input id="keyDeepgram" type="password" placeholder="Deepgram API key"></label>
-        <details class="more"><summary>More AIs (optional)</summary>
-        <label><i data-logo="gemini"></i> Gemini key <span id="kG" class="muted"></span><input id="keyGemini" type="password" placeholder="Gemini API key"></label>
-        <label>This Gemini key is from<select id="geminiKind"><option value="studio">Google AI Studio</option><option value="vertex">Google Cloud</option></select></label>
-        <label><i data-logo="openai"></i> ChatGPT (OpenAI) API key <span id="kO" class="muted"></span><input id="keyOpenai" type="password" placeholder="sk-..."></label>
-        <label><i data-logo="groq"></i> Groq key (free) <span id="kQ" class="muted"></span><input id="keyGroq" type="password" placeholder="gsk_..."></label>
-        </details>
-        <div class="row"><button id="saveKeys" class="primary">Save keys</button><button id="testKeys" class="ghost">Test my keys</button></div>
-        <div id="keyTest" class="small"></div>
+    <div class="setlayout" id="setLayout">
+    <div class="hero art slim sethero" data-art="settings" data-photo="settings"><div class="herotext"><h2>Make it yours.</h2><p>Keys, AIs, captions and your own photos.</p></div></div>
+    <div class="setwrap">
+    <nav class="setnav" id="setNav" aria-label="Settings sections">
+      <input type="search" id="setSearch" class="setsearch" placeholder="Search settings" aria-label="Search settings">
+      <div class="setnavlist" role="tablist">
+        <button data-sec="general" role="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>General</button>
+        <button data-sec="keys" role="tab"><svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2m-5 5 3 3m-6-0 2 2"/></svg>Keys</button>
+        <button data-sec="ai" role="tab"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>AI answers</button>
+        <button data-sec="calls" role="tab"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Calls and audio</button>
+        <button data-sec="trigger" role="tab"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Answer trigger</button>
+        <button data-sec="captions" role="tab"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h4M14 15h3M7 11h10"/></svg>Captions</button>
+        <button data-sec="money" role="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2m0 8v2"/></svg>Spending</button>
+        <button data-sec="addons" role="tab"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>Add-ons</button>
+        <button data-sec="words" role="tab"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>Words to count</button>
+        <button data-sec="fun" role="tab"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.4-9.2-9C1.4 8.8 3.4 5 7 5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.6 3.8 4.2 7-2.2 4.6-9.2 9-9.2 9z"/></svg>Cheer squad and photos</button>
+        <button data-sec="help" role="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.5M12 17h.01"/></svg>Help</button>
       </div>
-      <div class="card">
-        <h2>AI and calls</h2>
-        <label class="check" hidden><input type="checkbox" id="alwaysAnswer"> Answer by itself when they ask a question</label>
-        <label class="check"><input type="checkbox" id="coachLive"> Live coach nudges (at most 1 every 2 minutes)</label>
-        <label class="check"><input type="checkbox" id="coachReport"> After-call report</label>
-        <label class="check"><input type="checkbox" id="learnFromCalls"> Learn from my calls (your strongest lines go to My voice, questions asked go to the interview)</label>
-        <label>How to spend on live answers</label>
-        <div class="seg" id="aiPlan"><button data-plan="cheapest">Save money</button><button data-plan="balanced">Balanced</button><button data-plan="best">Best answers</button></div>
-        <p id="aiPlanNote" class="muted small">Pick one and the app chooses the AIs for you. If one runs out of credit, the backup AI answers instead.</p>
-        <details class="more"><summary>More AI choices</summary>
-          <label>Which AI writes your answers<select id="smartModel" class="modelpick"></select></label>
-          <label>AI for the quick first line<select id="fastModel" class="modelpick"></select></label>
-          <label>Backup AI, when the others fail or run out of credit<select id="backupModel" class="modelpick"><option value="">None</option></select></label>
-        </details>
-        <div class="row"><button id="openArena" class="ghost small">Compare AIs side by side</button></div>
-        <label>Special words to listen for, separated by commas<input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></label>
-        <label>How the app <span data-tip="Speech-to-text turns voices into words. Deepgram does it online and is very accurate. The free option runs on your laptop.">hears the call</span><select id="sttEngine"><option value="deepgram">Deepgram (most accurate)</option><option value="local">On this laptop (free)</option></select></label>
-        <label class="check" id="skipSilenceRow"><input type="checkbox" id="skipSilence"> Pause Deepgram during long quiet parts to save money</label>
-        <div class="row small"><button id="dlModel" class="ghost">Download free speech model</button><span id="modelState" class="muted"></span></div>
-      </div>
-      <div class="card">
-        <h2>Money spent</h2>
-        <p class="muted small">Paid AIs and Deepgram, added up by the app. Free choices count as $0. These are close estimates. Your real bill is on each service's website.</p>
-        <label>Spending limit per call ($)<input id="dailyCapUSD" type="number" min="0" step="0.5"></label>
-        <div id="spendBox" class="spend"><span class="muted">Nothing spent yet.</span></div>
-      </div>
-      <div class="card">
-        <h2>Answer trigger</h2>
-        <label class="check"><input type="checkbox" id="triggerRightCtrl"> Tap Right Ctrl by itself</label>
-        <label class="check"><input type="checkbox" id="showButton"> Show a Get answer button on screen during calls (works over Zoom, Teams, Edge or any app)</label>
-        <label>Button look<select id="buttonStyle"><option value="words">Get answer (with words)</option><option value="round">Small round AI button</option></select></label>
-        <label class="check"><input type="checkbox" id="hideFromShare"> Hide the captions when I share my screen</label>
-        <details class="more"><summary>Answer keys</summary>
-        <label>Mouse button<select id="triggerMouseButton"><option value="0">Off</option><option value="4">Mouse 4 (back side button)</option><option value="5">Mouse 5 (forward side button)</option><option value="3">Middle click</option></select></label>
-        <label>Extra key (optional)<input id="triggerAccelerator" placeholder="Click, then press a key"></label>
-        <label>Expand my answer key<input id="expandAccelerator" placeholder="Click, then press a key"></label>
-        <label>Hide overlay key<input id="panicAccelerator" placeholder="Click, then press keys"></label>
-        </details>
-        <div id="trigNotes" class="muted"></div>
-      </div>
-      <div class="card">
-        <h2>Caption look</h2>
-        <label>Text color <input id="color" type="color" class="swatch"></label>
-        <label>Text size <span id="fontSizeV"></span><input id="fontSize" type="range" min="12" max="48"></label>
-        <label>Box width <span id="widthV"></span><input id="width" type="range" min="200" max="1400"></label>
-        <label>Lines showing at once <span id="linesV"></span><input id="lines" type="range" min="1" max="10"></label>
-        <label>Background darkness (0 = no box) <span id="opacityV"></span><input id="opacity" type="range" min="0" max="0.9" step="0.05"></label>
-        <details class="more"><summary>Caption lines and button</summary>
-        <label class="check"><input type="checkbox" id="showRules"> Thin lines above and below the text</label>
-        <label>AI button size <span id="buttonSizeV"></span><input id="buttonSize" type="range" min="28" max="80"></label>
-        <label>AI button fade <span id="buttonFadeV"></span><input id="buttonFade" type="range" min="0.1" max="1" step="0.05"></label>
-        </details>
-        <button id="resetPos" class="ghost" hidden>Reset box position</button>
-      </div>
-      <div class="card">
-        <h2>Scrolling</h2>
-        <label>How the text moves<select id="scrollMode">
-          <option value="voice">Follow my voice</option>
-          <option value="auto">Steady pace</option>
-          <option value="manual">Only when I scroll</option></select></label>
-        <p class="muted small">Follow my voice moves the text as you say the words.</p>
-        <details class="more"><summary>Pace and fade</summary>
-        <label>Pace for steady mode, words per minute <span id="wpmV"></span><input id="wpm" type="range" min="60" max="260" step="10"></label>
-        <label>After I scroll, follow again in seconds (0 = stay paused) <span id="resumeAfterV"></span><input id="resumeAfter" type="range" min="0" max="15"></label>
-        <label>Slide smoothness, seconds <span id="glideV"></span><input id="glide" type="range" min="0" max="1.5" step="0.05"></label>
-        </details>
-        <p class="muted">Scroll the mouse wheel over the text any time to go back or ahead. Click "Paused" to follow again.</p>
-      </div>
-      <div class="card" id="lookHelp">
-        <h2>Look and help</h2>
-        <div class="row" id="lookHelpRow"><div class="seg" id="themeSeg" role="group" aria-label="Theme"><button data-theme-pick="light">Light</button><button data-theme-pick="dark">Dark</button></div><button id="themeBtn" class="ghost small" hidden title="Switch light and dark">☾ Dark</button><button id="guideAgain" class="ghost small">Open setup guide</button></div>
-        <p class="muted small">Dark mode is easier on the eyes at night. The setup guide walks you through keys, facts and your voice again.</p>
+    </nav>
+    <div class="setbody" id="setBody">
+      <p id="setNoMatch" class="setnomatch muted" hidden>No settings match. Try a shorter word.</p>
+
+      <section class="setsec" data-sec="general" aria-label="General">
+        <h2 class="sethead">General</h2>
+        <p class="setlead">The basics for every call.</p>
+        <div class="setgroup">
+          <div class="setrow">
+            <div class="setinfo"><b>Call type</b><p id="modeNote" class="muted small"></p></div>
+            <div class="setctl"><div class="seg modeseg" id="modeSeg"><button data-mode="interview-practice">Interview</button><button data-mode="sales">Sales</button></div>
+              <select id="mode" hidden><option value="sales">Sales or customer call</option><option value="interview-practice">Interview practice</option></select></div>
+          </div>
+        </div>
+        <h3 class="setgtitle">Look</h3>
+        <div class="setgroup" id="lookHelp">
+          <div class="setrow" id="lookHelpRow">
+            <div class="setinfo"><b>Theme</b><span>Dark mode is easier on the eyes at night.</span></div>
+            <div class="setctl"><div class="seg" id="themeSeg" role="group" aria-label="Theme"><button data-theme-pick="light">Light</button><button data-theme-pick="dark">Dark</button></div><button id="themeBtn" class="ghost small" hidden title="Switch light and dark">☾ Dark</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="setsec" data-sec="keys" aria-label="Keys">
+        <h2 class="sethead">Keys</h2>
+        <p class="setlead">You only need Claude and Deepgram. Keys are locked on this laptop and never shown again.</p>
+        <div class="setgroup">
+          <label class="setrow">
+            <span class="setinfo"><b><i data-logo="claude"></i> Claude API key</b><span id="kA" class="muted"></span></span>
+            <span class="setctl wide"><input id="keyAnthropic" type="password" placeholder="sk-ant-..."></span>
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b><i data-logo="deepgram"></i> Deepgram key</b><span id="kD" class="muted"></span></span>
+            <span class="setctl wide"><input id="keyDeepgram" type="password" placeholder="Deepgram API key"></span>
+          </label>
+          <details class="setfold"><summary>More AIs (optional)</summary>
+            <label class="setrow">
+              <span class="setinfo"><b><i data-logo="gemini"></i> Gemini key</b><span id="kG" class="muted"></span></span>
+              <span class="setctl wide"><input id="keyGemini" type="password" placeholder="Gemini API key"></span>
+            </label>
+            <label class="setrow">
+              <span class="setinfo"><b>This Gemini key is from</b></span>
+              <span class="setctl wide"><select id="geminiKind"><option value="studio">Google AI Studio</option><option value="vertex">Google Cloud</option></select></span>
+            </label>
+            <label class="setrow">
+              <span class="setinfo"><b><i data-logo="openai"></i> ChatGPT (OpenAI) API key</b><span id="kO" class="muted"></span></span>
+              <span class="setctl wide"><input id="keyOpenai" type="password" placeholder="sk-..."></span>
+            </label>
+            <label class="setrow">
+              <span class="setinfo"><b><i data-logo="groq"></i> Groq key (free)</b><span id="kQ" class="muted"></span></span>
+              <span class="setctl wide"><input id="keyGroq" type="password" placeholder="gsk_..."></span>
+            </label>
+          </details>
+          <div class="setrow setfoot">
+            <div id="keyTest" class="small setgrow"></div>
+            <div class="setctl"><button id="testKeys" class="ghost">Test my keys</button><button id="saveKeys" class="primary">Save keys</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="setsec" data-sec="ai" aria-label="AI answers">
+        <h2 class="sethead">AI answers</h2>
+        <p class="setlead">Choose how the app writes your live answers.</p>
+        <div class="setgroup">
+          <div class="setrow stack">
+            <div class="setinfo"><b>How to spend on live answers</b><p id="aiPlanNote" class="muted small">Pick one and the app chooses the AIs for you. If one runs out of credit, the backup AI answers instead.</p></div>
+            <div class="setctl"><div class="seg" id="aiPlan"><button data-plan="cheapest">Save money</button><button data-plan="balanced">Balanced</button><button data-plan="best">Best answers</button></div></div>
+          </div>
+          <details class="setfold"><summary>More AI choices</summary>
+            <label class="setrow"><span class="setinfo"><b>Which AI writes your answers</b></span><span class="setctl wide"><select id="smartModel" class="modelpick"></select></span></label>
+            <label class="setrow"><span class="setinfo"><b>AI for the quick first line</b></span><span class="setctl wide"><select id="fastModel" class="modelpick"></select></span></label>
+            <label class="setrow"><span class="setinfo"><b>Backup AI</b><span>Answers when the others fail or run out of credit.</span></span><span class="setctl wide"><select id="backupModel" class="modelpick"><option value="">None</option></select></span></label>
+          </details>
+          <div class="setrow">
+            <div class="setinfo"><b>Compare AIs side by side</b><span>Ask a few AIs the same question and keep the one that sounds like you.</span></div>
+            <div class="setctl"><button id="openArena" class="ghost">Compare</button></div>
+          </div>
+        </div>
+        <h3 class="setgtitle"><i data-logo="codex"></i> Use your ChatGPT plan (Codex)</h3>
+        <div class="setgroup">
+          <label class="setrow">
+            <span class="setinfo"><b>Use Codex first for interview prep</b><span>Questions, sample answers and practice feedback run on your ChatGPT plan instead of a paid key. It's slower, so live calls use your other AIs unless you pick Codex.</span></span>
+            <input type="checkbox" id="useCodex" class="switch" role="switch">
+          </label>
+          <div class="setrow stack">
+            <div class="setinfo"><b>Codex on this laptop</b><div id="codexState" class="small">Not checked yet.</div></div>
+            <div class="setctl"><button id="codexCheck" class="ghost">Check</button><button id="codexSignIn" class="ghost">Sign in with ChatGPT</button><button id="codexTest" class="ghost">Test Codex</button></div>
+          </div>
+          <details id="codexHow" class="setfold"><summary>How to install Codex (one time)</summary>
+            <ol class="small setsteps">
+              <li>If you don't have Node.js yet, install it from nodejs.org first.</li>
+              <li>Open PowerShell (press the Windows key, type PowerShell, press Enter).</li>
+              <li>Paste <code>npm install -g @openai/codex</code> and press Enter. Wait until it finishes.</li>
+              <li>Come back here and click Check, then Sign in with ChatGPT.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section class="setsec" data-sec="calls" aria-label="Calls and audio">
+        <h2 class="sethead">Calls and audio</h2>
+        <p class="setlead">How the app hears the call and coaches you.</p>
+        <div class="setgroup">
+          <label class="setrow">
+            <span class="setinfo"><b>How the app <span data-tip="Speech-to-text turns voices into words. Deepgram does it online and is very accurate. The free option runs on your laptop.">hears the call</span></b></span>
+            <span class="setctl wide"><select id="sttEngine"><option value="deepgram">Deepgram (most accurate)</option><option value="local">On this laptop (free)</option></select></span>
+          </label>
+          <label class="setrow" id="skipSilenceRow">
+            <span class="setinfo"><b>Pause Deepgram when it's quiet</b><span>Saves money during long quiet parts.</span></span>
+            <input type="checkbox" id="skipSilence" class="switch" role="switch">
+          </label>
+          <div class="setrow setmodel">
+            <div class="setinfo"><b>Free speech model</b><span id="modelState" class="muted"></span></div>
+            <div class="setctl"><button id="dlModel" class="ghost">Download free speech model</button></div>
+          </div>
+          <label class="setrow">
+            <span class="setinfo"><b>Special words to listen for</b><span>Names and terms, separated by commas.</span></span>
+            <span class="setctl wide"><input id="keyterms" placeholder="Halbach array, Ansys, PID loop"></span>
+          </label>
+        </div>
+        <h3 class="setgtitle">Coaching</h3>
+        <div class="setgroup">
+          <label class="setrow" hidden><span class="setinfo"><b>Answer by itself when they ask a question</b></span><input type="checkbox" id="alwaysAnswer" class="switch" role="switch"></label>
+          <label class="setrow">
+            <span class="setinfo"><b>Live coach nudges</b><span>At most 1 every 2 minutes.</span></span>
+            <input type="checkbox" id="coachLive" class="switch" role="switch">
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>After-call report</b><span>A short report when the call ends.</span></span>
+            <input type="checkbox" id="coachReport" class="switch" role="switch">
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Learn from my calls</b><span>Your strongest lines go to My voice. Questions they ask go to the interview.</span></span>
+            <input type="checkbox" id="learnFromCalls" class="switch" role="switch">
+          </label>
+        </div>
+      </section>
+
+      <section class="setsec" data-sec="trigger" aria-label="Answer trigger">
+        <h2 class="sethead">Answer trigger</h2>
+        <p class="setlead">How you ask for an answer during a call.</p>
+        <div class="setgroup">
+          <label class="setrow">
+            <span class="setinfo"><b>Tap Right Ctrl</b><span>Tap it by itself to get an answer.</span></span>
+            <input type="checkbox" id="triggerRightCtrl" class="switch" role="switch">
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Show a Get answer button</b><span>An on-screen button during calls. Works over Zoom, Teams, Edge or any app.</span></span>
+            <input type="checkbox" id="showButton" class="switch" role="switch">
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Button look</b></span>
+            <span class="setctl wide"><select id="buttonStyle"><option value="words">Get answer (with words)</option><option value="round">Small round AI button</option></select></span>
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Hide the captions when I share my screen</b><span>People on the call won't see them.</span></span>
+            <input type="checkbox" id="hideFromShare" class="switch" role="switch">
+          </label>
+          <details class="setfold"><summary>Answer keys</summary>
+            <label class="setrow"><span class="setinfo"><b>Mouse button</b></span><span class="setctl wide"><select id="triggerMouseButton"><option value="0">Off</option><option value="4">Mouse 4 (back side button)</option><option value="5">Mouse 5 (forward side button)</option><option value="3">Middle click</option></select></span></label>
+            <label class="setrow"><span class="setinfo"><b>Extra key</b><span>Optional. Click the box, then press a key.</span></span><span class="setctl wide"><input id="triggerAccelerator" placeholder="Click, then press a key"></span></label>
+            <label class="setrow"><span class="setinfo"><b>Expand my answer key</b></span><span class="setctl wide"><input id="expandAccelerator" placeholder="Click, then press a key"></span></label>
+            <label class="setrow"><span class="setinfo"><b>Hide overlay key</b><span>Hides the captions fast.</span></span><span class="setctl wide"><input id="panicAccelerator" placeholder="Click, then press keys"></span></label>
+          </details>
+          <div id="trigNotes" class="muted small setnote"></div>
+        </div>
+      </section>
+
+      <section class="setsec" data-sec="captions" aria-label="Captions">
+        <h2 class="sethead">Captions</h2>
+        <p class="setlead">How the see-through captions look on top of your call.</p>
+        <div class="setgroup">
+          <label class="setrow"><span class="setinfo"><b>Text color</b></span><span class="setctl"><input id="color" type="color" class="swatch"></span></label>
+          <label class="setrow"><span class="setinfo"><b>Text size</b></span><span class="setctl range"><input id="fontSize" type="range" min="12" max="48"><span id="fontSizeV" class="setval"></span></span></label>
+          <label class="setrow"><span class="setinfo"><b>Box width</b></span><span class="setctl range"><input id="width" type="range" min="200" max="1400"><span id="widthV" class="setval"></span></span></label>
+          <label class="setrow"><span class="setinfo"><b>Lines showing at once</b></span><span class="setctl range"><input id="lines" type="range" min="1" max="10"><span id="linesV" class="setval"></span></span></label>
+          <label class="setrow"><span class="setinfo"><b>Background darkness</b><span>0 means no box.</span></span><span class="setctl range"><input id="opacity" type="range" min="0" max="0.9" step="0.05"><span id="opacityV" class="setval"></span></span></label>
+          <details class="setfold"><summary>Caption lines and button</summary>
+            <label class="setrow"><span class="setinfo"><b>Thin lines above and below the text</b></span><input type="checkbox" id="showRules" class="switch" role="switch"></label>
+            <label class="setrow"><span class="setinfo"><b>AI button size</b></span><span class="setctl range"><input id="buttonSize" type="range" min="28" max="80"><span id="buttonSizeV" class="setval"></span></span></label>
+            <label class="setrow"><span class="setinfo"><b>AI button fade</b></span><span class="setctl range"><input id="buttonFade" type="range" min="0.1" max="1" step="0.05"><span id="buttonFadeV" class="setval"></span></span></label>
+          </details>
+          <button id="resetPos" class="ghost" hidden>Reset box position</button>
+        </div>
+        <h3 class="setgtitle">Scrolling</h3>
+        <div class="setgroup">
+          <label class="setrow">
+            <span class="setinfo"><b>How the text moves</b><span>Follow my voice moves the text as you say the words.</span></span>
+            <span class="setctl wide"><select id="scrollMode">
+              <option value="voice">Follow my voice</option>
+              <option value="auto">Steady pace</option>
+              <option value="manual">Only when I scroll</option></select></span>
+          </label>
+          <details class="setfold"><summary>Pace and fade</summary>
+            <label class="setrow"><span class="setinfo"><b>Pace for steady mode</b><span>Words per minute.</span></span><span class="setctl range"><input id="wpm" type="range" min="60" max="260" step="10"><span id="wpmV" class="setval"></span></span></label>
+            <label class="setrow"><span class="setinfo"><b>Follow again after I scroll</b><span>In seconds. 0 means stay paused.</span></span><span class="setctl range"><input id="resumeAfter" type="range" min="0" max="15"><span id="resumeAfterV" class="setval"></span></span></label>
+            <label class="setrow"><span class="setinfo"><b>Slide smoothness</b><span>In seconds.</span></span><span class="setctl range"><input id="glide" type="range" min="0" max="1.5" step="0.05"><span id="glideV" class="setval"></span></span></label>
+          </details>
+          <p class="muted small setnote">Scroll the mouse wheel over the text any time to go back or ahead. Click "Paused" to follow again.</p>
+        </div>
+      </section>
+
+      <section class="setsec" data-sec="money" aria-label="Spending">
+        <h2 class="sethead">Money spent</h2>
+        <p class="setlead">Paid AIs and Deepgram, added up by the app. Free choices count as $0. These are close estimates. Your real bill is on each service's website.</p>
+        <div class="setgroup">
+          <label class="setrow">
+            <span class="setinfo"><b>Spending limit per call</b><span>In dollars.</span></span>
+            <span class="setctl"><input id="dailyCapUSD" type="number" min="0" step="0.5" class="setnum"></span>
+          </label>
+          <div class="setrow setblock"><div id="spendBox" class="spend"><span class="muted">Nothing spent yet.</span></div></div>
+        </div>
+      </section>
+
+      <div id="advancedBox" class="setmore">
+      <section class="setsec" data-sec="addons" aria-label="Add-ons">
+        <h2 class="sethead">Add-ons</h2>
+        <p class="setlead">Extra tools for live calls. Each one stays off until you turn it on.</p>
+        <div class="setgroup" id="addonsCard">
+          <label class="setrow">
+            <span class="setinfo"><b>Cue cards</b><span>Show 3 short key points instead of a full script, so you sound natural. Pick full or points on the Live call page.</span></span>
+            <input type="checkbox" id="addonCueCards" class="switch" role="switch">
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Recap and Shorter</b><span>Two small buttons on the captions. One shows what they just asked. One cuts the last answer to 2 or 3 sentences.</span></span>
+            <input type="checkbox" id="addonChips" class="switch" role="switch">
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Before you join</b><span>A small card on Home and Live call before an interview, with who you meet, last time's tips, your top stories and 2 questions to ask.</span></span>
+            <input type="checkbox" id="addonBrief" class="switch" role="switch">
+          </label>
+          <label class="setrow">
+            <span class="setinfo"><b>Round modes</b><span>Tell the app if a round is behavioral, technical or a design review, and answers take that shape. Set it on the interview page.</span></span>
+            <input type="checkbox" id="addonRoundModes" class="switch" role="switch">
+          </label>
+        </div>
+      </section>
+
+      <section class="setsec" data-sec="words" aria-label="Words to count">
+        <h2 class="sethead">Words to count</h2>
+        <p class="setlead">Filler words to count, one per line. Only your voice is counted.</p>
+        <div class="setgroup">
+          <div class="setrow setblock">
+            <textarea id="fillerWords" rows="8" aria-label="Words to count"></textarea>
+          </div>
+          <div class="setrow setfoot"><span class="setgrow"></span><div class="setctl"><button id="saveFillers" class="primary">Save words</button></div></div>
+        </div>
+      </section>
+
+      <section class="setsec" data-sec="fun" aria-label="Cheer squad and photos">
+        <h2 class="sethead">Cheer squad</h2>
+        <p class="setlead">When you move on to the next round, these friends walk in and cheer for you.</p>
+        <div class="setgroup" id="squadCard">
+          <label class="setrow">
+            <span class="setinfo"><b>Cheer squad on</b><span>Tap the ones you want below. Pick none and they take turns.</span></span>
+            <input type="checkbox" id="squadOn" class="switch" role="switch">
+          </label>
+          <div class="setrow setblock"><div id="squadGrid" class="squadgrid"></div></div>
+          <div class="setrow setblock">
+            <div class="setinfo"><b>Your own cheerleaders</b><span>Add a picture or GIF. A PNG with a see-through background looks best. They stay on this laptop only.</span></div>
+            <div id="squadOwn" class="squadgrid own"></div>
+          </div>
+          <div class="setrow setfoot">
+            <label class="inline small">How many walk in<select id="squadCount"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+            <span class="setgrow"></span><div class="setctl"><button id="squadClear" class="ghost small">Surprise me</button><button id="squadTry" class="ghost">Try it</button></div>
+          </div>
+        </div>
+        <h3 class="setgtitle">Page photos</h3>
+        <div class="setgroup" id="photosCard">
+          <details class="setfold" id="photosFold" open><summary>Pick your own photo for each page</summary>
+          <p class="muted small setnote">Photos stay on this laptop only. Tech questions and Resume roast use the Practice photo.</p>
+          <div id="photoList" class="photolist"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="setsec" data-sec="help" aria-label="Help">
+        <h2 class="sethead">Help</h2>
+        <p class="setlead">Get set up again, or send us a report when something feels off.</p>
+        <div class="setgroup">
+          <div class="setrow">
+            <div class="setinfo"><b>Setup guide</b><span>Walks you through keys, facts and your voice again.</span></div>
+            <div class="setctl"><button id="guideAgain" class="ghost">Open setup guide</button></div>
+          </div>
+        </div>
+        <h3 class="setgtitle">Help us fix it</h3>
+        <div class="setgroup" id="diagCard">
+          <div class="setrow stack">
+            <div class="setinfo"><b>Copy diagnostics</b><span>Slow start or a jumpy mouse? Copy this short report and send it to us. It has the app version, your Windows version, your screens, your speech choice, which keys are set (yes or no only) and recent start times. No transcripts, no keys, no notes.</span></div>
+            <div class="setctl"><span id="diagState" class="muted small" role="status"></span><button id="copyDiag" class="ghost">Copy diagnostics</button></div>
+          </div>
+        </div>
+      </section>
       </div>
     </div>
-    <details class="advanced" id="advancedBox"><summary>Advanced</summary>
-    <p class="muted small">Add-ons, your cheer squad, page photos and extra settings.</p>
-    <div class="card" id="diagCard">
-      <h2>Help us fix it</h2>
-      <p class="muted small">Slow start or a jumpy mouse? Copy this short report and send it to us. It has the app version, your Windows version, your screens, your speech choice, which keys are set (yes or no only) and recent start times. No transcripts, no keys, no notes.</p>
-      <div class="row"><button id="copyDiag" class="ghost">Copy diagnostics</button><span id="diagState" class="muted small" role="status"></span></div>
     </div>
-    <div class="grid2">
-      <div class="stack">
-      <div class="card" id="addonsCard">
-        <h2>Add-ons</h2>
-        <p class="muted small">Extra tools for live calls. Each one stays off until you turn it on.</p>
-        <label class="check"><input type="checkbox" id="addonCueCards"> <span><b>Cue cards</b>. Show 3 short key points instead of a full script, so you sound natural. Pick full or points on the Live call page.</span></label>
-        <label class="check"><input type="checkbox" id="addonChips"> <span><b>Recap and Shorter</b>. Two small buttons on the captions. One shows what they just asked. One cuts the last answer to 2 or 3 sentences.</span></label>
-        <label class="check"><input type="checkbox" id="addonBrief"> <span><b>Before you join</b>. A small card on Home and Live call before an interview, with who you meet, last time's tips, your top stories and 2 questions to ask.</span></label>
-        <label class="check"><input type="checkbox" id="addonRoundModes"> <span><b>Round modes</b>. Tell the app if a round is behavioral, technical or a design review, and answers take that shape. Set it on the interview page.</span></label>
-      </div>
-      <div class="card">
-        <h2>Words to count</h2>
-        <p class="muted">One per line. These are counted on your voice only.</p>
-        <textarea id="fillerWords" rows="8"></textarea>
-        <button id="saveFillers" class="primary">Save words</button>
-      </div>
-      </div>
-      <div class="stack">
-      <div class="card">
-        <h2>Call type</h2>
-        <div class="seg modeseg" id="modeSeg"><button data-mode="interview-practice">Interview</button><button data-mode="sales">Sales</button></div>
-        <p id="modeNote" class="muted small"></p>
-        <select id="mode" hidden><option value="sales">Sales or customer call</option><option value="interview-practice">Interview practice</option></select>
-      </div>
-      <div class="card">
-        <h2><i data-logo="codex"></i> Use your ChatGPT plan (Codex)</h2>
-        <p class="muted">Codex is ChatGPT's helper app. With it, practice runs on your ChatGPT plan instead of a paid key. It's slower, so live calls use your other AIs unless you pick Codex.</p>
-        <label class="check"><input type="checkbox" id="useCodex"> Use Codex first for interview prep (questions, sample answers, practice feedback)</label>
-        <div id="codexState" class="small">Not checked yet.</div>
-        <div class="row"><button id="codexCheck" class="ghost">Check</button><button id="codexSignIn" class="ghost">Sign in with ChatGPT</button><button id="codexTest" class="ghost">Test Codex</button></div>
-        <details id="codexHow"><summary>How to install Codex (one time)</summary>
-          <ol class="small">
-            <li>If you don't have Node.js yet, install it from nodejs.org first.</li>
-            <li>Open PowerShell (press the Windows key, type PowerShell, press Enter).</li>
-            <li>Paste <code>npm install -g @openai/codex</code> and press Enter. Wait until it finishes.</li>
-            <li>Come back here and click Check, then Sign in with ChatGPT.</li>
-          </ol>
-        </details>
-      </div>
-      </div>
-      <div class="card" id="squadCard">
-        <h2>Cheer squad</h2>
-        <p class="muted small">When you move on to the next round, these friends walk in and cheer for you. Tap the ones you want. Pick none and they take turns.</p>
-        <label class="check"><input type="checkbox" id="squadOn"> Cheer squad on</label>
-        <div id="squadGrid" class="squadgrid"></div>
-        <h3 class="small">Your own cheerleaders</h3>
-        <p class="muted small">Add a picture or GIF. A PNG with a see-through background looks best. They stay on this laptop only.</p>
-        <div id="squadOwn" class="squadgrid own"></div>
-        <div class="row"><label class="inline small">How many walk in<select id="squadCount"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
-          <span class="grow"></span><button id="squadClear" class="ghost small">Surprise me</button><button id="squadTry" class="ghost">Try it</button></div>
-      </div>
-      <div class="card" id="photosCard">
-        <details class="more" id="photosFold"><summary><h2>Page photos</h2></summary>
-        <p class="muted">Pick your own photo for each page. Photos stay on this laptop only. Tech questions and Resume roast use the Practice photo.</p>
-        <div id="photoList" class="photolist"></div>
-        </details>
-      </div>
     </div>
-    </details>
   </section>
 
   <section id="tab-report" class="tab">
@@ -613,6 +772,7 @@
   <p id="interviewNote" class="muted" hidden>Interview practice mode is for practice. Many real interviews do not allow AI help.</p>
   <p class="muted">For the best results, wear headphones so your mic does not pick up the other person.</p>
   <label class="check"><input type="checkbox" id="consentOk"> Everyone on this call knows I'm using an AI note-taker</label>
+  <label class="check small"><input type="checkbox" id="consentRemember"> Don't ask me again on this laptop</label>
   <div class="row"><button id="consentCancel" class="ghost">Cancel</button><button id="consentGo" class="primary" disabled>Start</button></div>
 </dialog>
 
