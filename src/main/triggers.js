@@ -1,46 +1,97 @@
 // Ways to ask for an answer: tap Right Ctrl alone, a mouse side button, an extra key, or the on-screen button.
+// Keys like Ctrl+Shift+Space use Electron's globalShortcut (no hook needed).
+// Right Ctrl and the mouse button need a system-wide hook (uiohook-napi). It runs in its own helper process
+// (hook-host.js), so a busy main process can never hold up her mouse or keyboard. If the helper can't start,
+// the hook runs here instead (the old way) so the triggers still work.
 const { globalShortcut } = require('electron');
+const { helperScript } = require('./helperpath');
 
-let hook = null;
-try { hook = process.env.RECORDMEE_NO_HOOK ? null : require('uiohook-napi'); } catch { hook = null; }
+// Is the hook package installed? (Checked without loading it here: the helper loads it.)
+let found;
+function available() {
+  if (found === undefined) { try { found = !process.env.RECORDMEE_NO_HOOK && Boolean(require.resolve('uiohook-napi')); } catch { found = false; } }
+  return found;
+}
+let hookLib;
+function lib() {
+  if (hookLib !== undefined) return hookLib;
+  try { hookLib = process.env.RECORDMEE_NO_HOOK ? null : require('uiohook-napi'); } catch { hookLib = null; }
+  return hookLib;
+}
 
-const RIGHT_CTRL = hook?.UiohookKey?.CtrlRight ?? 3613; // Right Ctrl
+let host = null; let hostBroken = false; let inProcess = null; let current = null; let handlers = null; let lastError = '';
+let mode = 'off'; // 'helper' | 'in-process' | 'off'
 
-function setup(settings, { onTrigger, onPanic, onStatus, onExpand }) {
+const want = (s) => ({ rightCtrl: Boolean(s.triggerRightCtrl), mouseButton: Number(s.triggerMouseButton) || 0 });
+
+function startHost() {
+  if (host || hostBroken) return host;
+  const { utilityProcess } = require('electron');
+  try {
+    host = utilityProcess.fork(helperScript('hook-host.js', __dirname), [], { serviceName: 'RecordMee keys' });
+  } catch (e) { hostBroken = true; lastError = e.message; return null; }
+  let ready = false;
+  host.on('message', (m) => {
+    if (!m) return;
+    if (m.type === 'trigger') handlers?.onTrigger();
+    else if (m.type === 'status') {
+      if (m.ok) { ready = true; mode = m.running ? 'helper' : 'off'; lastError = ''; }
+      else { lastError = m.error || 'unknown'; if (!ready) fallback(); }
+    }
+  });
+  host.on('exit', () => {
+    host = null;
+    if (!ready) { fallback(); return; }
+    // It stopped after working: start it once more.
+    if (!stopped) setTimeout(() => { if (!stopped && current) configure(current); }, 1000);
+  });
+  return host;
+}
+
+// The helper could not start: hook in this process (only when a hook trigger is on).
+function fallback() {
+  hostBroken = true; host = null;
+  if (current && !stopped) configure(current);
+}
+
+let stopped = false;
+function configure(settings) {
+  const w = want(settings);
+  const needed = w.rightCtrl || w.mouseButton;
+  if (!available()) { mode = 'off'; return; }
+  if (!hostBroken) {
+    if (!needed && !host) { mode = 'off'; return; }
+    const h = startHost();
+    if (h) { h.postMessage({ type: 'config', ...w }); return; }
+  }
+  // In-process fallback.
+  if (!inProcess && needed && lib()) {
+    const { createWatcher } = require('./hookwatch');
+    try { inProcess = createWatcher(lib(), () => handlers?.onTrigger()); } catch (e) { lastError = e.message; return; }
+  }
+  if (inProcess) { try { inProcess.configure(w); mode = inProcess.running ? 'in-process' : 'off'; } catch (e) { lastError = e.message; mode = 'off'; } }
+}
+
+function setup(settings, h) {
+  handlers = h; current = settings; stopped = false;
   globalShortcut.unregisterAll();
   const notes = [];
-
-  for (const [acc, fn, label] of [[settings.triggerAccelerator, onTrigger, 'answer key'], [settings.panicAccelerator, onPanic, 'hide key'], [settings.expandAccelerator, onExpand, 'expand key']]) {
-    if (!fn) continue;
-    if (!acc) continue;
+  for (const [acc, fn, label] of [[settings.triggerAccelerator, h.onTrigger, 'answer key'], [settings.panicAccelerator, h.onPanic, 'hide key'], [settings.expandAccelerator, h.onExpand, 'expand key']]) {
+    if (!fn || !acc) continue;
     try { if (!globalShortcut.register(acc, fn)) notes.push(`${label} "${acc}" is used by another app`); }
     catch { notes.push(`${label} "${acc}" is not a valid key`); }
   }
-
-  if (hook && !setup.started) {
-    const { uIOhook } = hook;
-    let ctrlDown = false; let otherKey = false; let downAt = 0;
-    uIOhook.on('keydown', (e) => {
-      if (e.keycode === RIGHT_CTRL) { if (!ctrlDown) { ctrlDown = true; otherKey = false; downAt = Date.now(); } }
-      else if (ctrlDown) otherKey = true; // Right Ctrl + another key = a normal shortcut, ignore it
-    });
-    uIOhook.on('keyup', (e) => {
-      if (e.keycode !== RIGHT_CTRL) return;
-      const tap = !otherKey && Date.now() - downAt < 400;
-      ctrlDown = false;
-      if (tap && setup.current.triggerRightCtrl) onTrigger();
-    });
-    uIOhook.on('mousedown', (e) => {
-      const b = setup.current.triggerMouseButton;
-      if (b && e.button === b) onTrigger();
-    });
-    try { uIOhook.start(); setup.started = true; } catch (err) { notes.push(`keyboard hook failed: ${err.message}`); }
-  }
-  setup.current = settings;
-  if (!hook && (settings.triggerRightCtrl || settings.triggerMouseButton)) notes.push('Right Ctrl and mouse buttons need the uiohook-napi package');
-  onStatus(notes);
+  configure(settings);
+  if (!available() && (settings.triggerRightCtrl || settings.triggerMouseButton)) notes.push('Right Ctrl and mouse buttons need the uiohook-napi package');
+  h.onStatus(notes);
 }
 
-function stop() { globalShortcut.unregisterAll(); if (hook && setup.started) { try { hook.uIOhook.stop(); } catch {} setup.started = false; } }
+function stop() {
+  stopped = true;
+  globalShortcut.unregisterAll();
+  try { host?.postMessage({ type: 'stop' }); host?.kill(); } catch { /* already gone */ }
+  host = null;
+  inProcess?.stop();
+}
 
-module.exports = { setup, stop, hasHook: () => Boolean(hook) };
+module.exports = { setup, stop, hasHook: () => available(), hookMode: () => mode, hookError: () => lastError };

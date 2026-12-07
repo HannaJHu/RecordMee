@@ -276,6 +276,15 @@ class Interviews {
     return { question: q, ivId: best.ivId, score: best.score, answer: best.kept ? q.answer : q.draft, prepared: !best.kept };
   }
 
+  // The saved question that came closest, even when it was not close enough, so the Live call page can say why
+  // ("No saved answer matched. Closest: ... (38%)"). Uses the same score as matchAnswer.
+  closest(heard) {
+    if (!heard) return null;
+    const best = this.scored(heard).sort((a, b) => (b.score - a.score) || (b.loose - a.loose))[0];
+    if (!best) return null;
+    return { question: best.question.text, ivId: best.ivId, pct: Math.round(Math.min(1, Math.max(best.score, best.loose * 0.99)) * 100) };
+  }
+
   // Your kept answers that are somewhat like the question, for the AI to reuse word for word where they fit.
   closeAnswers(heard, n = 2) {
     if (!heard) return [];

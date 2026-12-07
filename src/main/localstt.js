@@ -119,11 +119,8 @@ class Engine {
 // If the helper can't start on this laptop, listening falls back to the main process (slower, but it still works).
 // In the installed app the helper and the speech engine are unpacked next to app.asar (see "asarUnpack" in package.json),
 // so the helper runs from real files on disk and never has to read inside the app archive.
-function hostScript(dir = __dirname, exists = fs.existsSync) {
-  const unpacked = dir.replace(/([\\/])app\.asar([\\/])/, '$1app.asar.unpacked$2');
-  const p = path.join(unpacked, 'localstt-host.js');
-  return unpacked !== dir && exists(p) ? p : path.join(dir, 'localstt-host.js');
-}
+const { helperScript } = require('./helperpath');
+const hostScript = (dir = __dirname, exists = fs.existsSync) => helperScript('localstt-host.js', dir, exists);
 let host = null; let hostBroken = false; let nextId = 1; const live = new Map(); // id -> LocalStream
 function getHost() {
   if (host) return host;

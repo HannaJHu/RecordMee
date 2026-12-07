@@ -1,7 +1,8 @@
 // RecordMee main process: windows, call flow, speech-to-text, Claude, coach.
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, dialog, shell, clipboard } = require('electron');
+const os = require('os');
 const store = require('./store');
 const claude = require('./claude');
 const triggers = require('./triggers');
@@ -24,18 +25,21 @@ const interviewAI = require('./interviewAI');
 const stats = require('./stats');
 let interviews = null;
 const localstt = require('./localstt');
+const perf = require('./perf');
+const { Overlay } = require('./overlay');
+const { findPrepared, looksLikeQuestion } = require('./prepared');
 const modelsRoot = () => path.join(app.getPath('userData'), 'models');
 let library = null;
 let voice = null; // a sample-answer recording in progress
 
-let panel = null; let overlay = null;
+let panel = null; let ov = null; // ov: the captions and the "Get answer" button (overlay.js)
 let settings = null;
 let call = null; // state of the current call
 
 const NUDGE_GAP_MS = 120000; // at most one live nudge every 2 minutes
 
 function send(win, ch, data) { if (win && !win.isDestroyed()) win.webContents.send(ch, data); }
-const both = (ch, data) => { send(panel, ch, data); send(overlay, ch, data); };
+const both = (ch, data) => { send(panel, ch, data); ov?.send(ch, data); };
 
 function createWindows() {
   const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
@@ -45,21 +49,13 @@ function createWindows() {
   panel.removeMenu();
   panel.loadFile(path.join(__dirname, '../renderer/panel.html'));
 
-  const { bounds } = screen.getPrimaryDisplay();
-  overlay = new BrowserWindow({
-    ...bounds, transparent: true, frame: false, resizable: false, movable: false, hasShadow: false,
-    skipTaskbar: true, focusable: false, alwaysOnTop: true, show: false, webPreferences,
-  });
-  overlay.setAlwaysOnTop(true, 'screen-saver');
-  overlay.setVisibleOnAllWorkspaces(true);
-  // Clicks go through the captions to the call. No { forward: true }: on Windows that adds a system-wide mouse hook
-  // that runs in this process, so any busy moment here made the mouse stutter everywhere. The app watches the
-  // cursor itself instead (see 'overlay:rects') and turns clicks on only over the captions and the button.
-  overlay.setIgnoreMouseEvents(true);
-  overlay.loadFile(path.join(__dirname, '../renderer/overlay.html'));
-  // The captions and the AI button only show during a call. Outside a call they stay out of your way.
-  overlay.once('ready-to-show', () => { if (call) overlay.showInactive(); });
+  // The captions and the button: two small windows made now (hidden), so they show instantly when a call starts.
+  ov = new Overlay({ getSettings: () => settings, perf, onClick: () => askAnswer('button'),
+    onSave: (patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); } });
+  ov.create();
   applyShareHiding();
+  // A monitor plugged in or out, or a new scaling setting: keep the captions on a screen you can see.
+  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => { ov.place(); cacheScreens(); });
 
   panel.on('closed', () => { stopCall(); app.quit(); });
 }
@@ -67,18 +63,28 @@ function createWindows() {
 // Only the captions over the call are hidden from screen share (and from screenshots).
 // The main window stays visible, so you can take screenshots of it.
 function applyShareHiding() {
-  if (overlay && !overlay.isDestroyed()) overlay.setContentProtection(Boolean(settings.hideFromShare));
+  ov?.applyShareHiding();
   if (panel && !panel.isDestroyed()) panel.setContentProtection(false);
 }
 
 // System audio ("them") without a screen picker: pick the screen in code, return loopback audio.
+// Finding the screens can take a second on Windows, so they are looked up ahead of time (at launch and when a monitor
+// changes) and the request is answered at once with the saved one.
+let screens = null; let screensAt = 0;
+function cacheScreens() {
+  const t0 = Date.now();
+  // No thumbnails: making a picture of every screen is slow and only a picker would show them.
+  return desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+    .then((sources) => { screens = sources; screensAt = Date.now(); perf.log('loopback.sources', { ms: Date.now() - t0, count: sources.length }); return sources; })
+    .catch(() => { screens = null; return []; });
+}
 function setupLoopback() {
   session.defaultSession.setDisplayMediaRequestHandler((_req, callback) => {
+    const t0 = Date.now();
     // If no screen is found, say no (an empty answer) instead of leaving the request hanging.
-    // No thumbnails: making a picture of every screen is slow and only a picker would show them.
-    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
-      .then((sources) => callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}))
-      .catch(() => callback({}));
+    const answer = (sources, cached) => { perf.log('loopback.request', { ms: Date.now() - t0, cached }); callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}); };
+    if (screens && screens.length) { answer(screens, true); if (Date.now() - screensAt > 60000) cacheScreens(); return; }
+    cacheScreens().then((sources) => answer(sources, false)).catch(() => callback({}));
   });
 }
 
@@ -86,7 +92,7 @@ function setupTriggers() {
   triggers.setup(settings, {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
     onExpand: () => askAnswer('expand'),
-    onPanic: () => { if (!overlay) return; overlay.isVisible() ? overlay.hide() : overlay.showInactive(); },
+    onPanic: () => ov?.panic(),
     onStatus: (notes) => send(panel, 'status', { triggers: notes, hasHook: triggers.hasHook() }),
   });
 }
@@ -99,8 +105,10 @@ function spend() {
 }
 const overCap = () => settings.dailyCapUSD > 0 && spend() >= settings.dailyCapUSD;
 
-function startCall() {
+// selfCapture: the main window already started the mic itself (in parallel with this), so don't ask it to.
+function startCall({ selfCapture = false } = {}) {
   if (call) return { ok: true };
+  const sw = perf.stopwatch('call.main');
   if (voice) return { ok: false, error: 'Stop the sample recording on the "My voice" tab first.' };
   const local = settings.sttEngine === 'local';
   if (local && !localstt.modelReady(modelsRoot())) return { ok: false, error: 'Download the free speech model in Settings first (one time, about 310 MB).' };
@@ -122,12 +130,19 @@ function startCall() {
     const r = call.turns.segment(seg);
     if (!r.echo && seg.text) {
       send(panel, 'transcript', { speaker: seg.speaker, text: seg.text, final: seg.isFinal });
-      if (seg.speaker === 'me') send(overlay, 'heard', { text: seg.text, final: seg.isFinal }); // moves the teleprompter
+      if (seg.speaker === 'me') ov?.sendCaptions('heard', { text: seg.text, final: seg.isFinal }); // moves the teleprompter
     }
   };
-  const onStatus = (speaker, status) => send(panel, 'status', { stt: { speaker, status } });
+  // How long each speech service takes to be ready (Deepgram connect, or the free model in its helper).
+  const opened = {}; const engine = local ? 'local' : 'deepgram';
+  const onStatus = (speaker, status) => {
+    if (opened[speaker] && /^connected/.test(status)) { perf.log('stt.ready', { speaker, engine, ms: Date.now() - opened[speaker] }); opened[speaker] = 0; }
+    else if (/^error/.test(status)) perf.log('stt.error', { speaker, engine });
+    send(panel, 'status', { stt: { speaker, status } });
+  };
   try {
     for (const speaker of ['me', 'them']) {
+      opened[speaker] = Date.now();
       call.streams[speaker] = local
         ? new localstt.LocalStream({ root: modelsRoot(), speaker, onSegment, onStatus })
         : new DeepgramStream({ apiKey: dgKey, speaker, onSegment, onStatus, keyterms: keyterms(), skipSilence: settings.skipSilence !== false });
@@ -136,18 +151,20 @@ function startCall() {
     for (const s of Object.values(call.streams)) s.close(); // don't leave the first one open
     call = null; return { ok: false, error: `Speech-to-text could not start: ${e.message}` };
   }
-  send(panel, 'capture', { start: true });
+  sw.step('streams');
+  if (!selfCapture) send(panel, 'capture', { start: true });
   // Answers without a fact sheet are generic. Say so up front.
   const warning = (settings.factSheet || '').trim().length < 200
     ? 'Your fact sheet is empty or very short, so answers will be generic. Fill it in on the "My facts" tab.' : '';
-  if (overlay && !overlay.isDestroyed()) overlay.showInactive(); // the captions and the AI button appear for the call
+  ov?.startCall(); // the captions and the button appear for the call
+  sw.done({ engine });
   return { ok: true, warning };
 }
 
 async function stopCall() {
   if (!call) return;
   const ended = call; call = null;
-  if (overlay && !overlay.isDestroyed()) overlay.hide(); // call over: captions go away
+  ov?.endCall(); // call over: captions and button go away
   send(panel, 'capture', { stop: true });
   ended.answering?.abort();
   for (const s of Object.values(ended.streams)) s.close();
@@ -263,6 +280,9 @@ async function onTurn(turn) {
     pushStats();
     maybeCoach(turn);
     maybeExpand(turn);
+    // Practice calls: she often reads the question out loud herself. If her line is a question that matches
+    // a saved answer, show it (hands-free mode only, and only for question-like lines).
+    if (settings.alwaysAnswer && !overCap() && !call.flushing && !call.answering && looksLikeQuestion(turn.text)) askAnswer('auto-me');
   } else {
     pushStats();
     if (!settings.alwaysAnswer || overCap() || call.flushing) return;
@@ -408,31 +428,38 @@ async function askAnswer(source) {
   if (overCap()) { both('answer', { state: 'error', text: 'Spend limit reached for this call. Raise it in Settings.' }); return; }
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
-  if (source !== 'auto') { call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; } }
+  if (source !== 'auto' && source !== 'auto-me') { call.flushing = true; try { call.turns.flush('them'); call.turns.flush('me'); } finally { call.flushing = false; } }
   let heard = call.turns.lastThem()?.text || '';
 
-  // Your kept cue card for this question, if you prepared one in the Interview tab. Shows instantly, no AI call.
+  // Your saved answer for this question (a Q&A bank: kept answers and answers prepared before the call).
+  // Shows instantly, no AI call. The bank picked on the Live call page is searched first, then the others.
   const expand = source === 'expand';
   const shorter = source === 'shorter';
   const points = settings.addonCueCards && settings.cueMode === 'points';
   if (shorter && !call.lastAnswer) { both('answer', { state: 'error', text: 'There is no answer to shorten yet.' }); return; }
-  let prepared = !expand && !shorter && interviews && interviews.matchAnswer(heard);
-  // Their voice can land in your mic (laptop speakers, or their sound wasn't captured), so it shows as yours.
-  // When you tap, also try the latest lines from either side, newest first.
-  if (!prepared && !expand && !shorter && interviews && source !== 'auto') {
-    for (const t of call.turns.transcript.slice(-4).reverse()) { prepared = interviews.matchAnswer(t.text); if (prepared) { heard = t.text; break; } }
-  }
+  const found = !expand && !shorter && interviews
+    ? findPrepared({ turns: call.turns.transcript, source, match: (t) => interviews.matchAnswer(t), lastAnswer: source === 'auto-me' ? call.lastAnswer : '' })
+    : null;
+  if (source === 'auto-me' && !found) return; // her own line only ever brings up a saved answer, never a new AI answer
+  const prepared = found && found.prepared;
+  if (found) heard = found.heard;
+  // Why this answer: shown under "Latest answer" on the Live call page.
+  const matchInfo = expand || shorter || !interviews ? null
+    : prepared ? { matched: true, question: prepared.question.text, pct: Math.round(Math.min(1, prepared.score) * 100), from: found.from }
+    : (() => { const c = interviews.closest(heard); return c ? { matched: false, question: c.question, pct: c.pct } : { matched: false, question: '', pct: 0 }; })();
   if (prepared) {
     const a = prepared.answer; const cues = Array.isArray(a.cues) ? a.cues : [];
     call.answering?.abort(); call.answering = null;
-    if (overlay && !overlay.isDestroyed() && !overlay.isVisible()) overlay.showInactive(); // hidden with the X: show again
-    both('answer', { state: 'start', source, heard });
+    call.lastPreparedQ = prepared.question.id;
+    ov?.showCaptions(); // hidden with the X: show again
+    both('answer', { state: 'start', source, heard, match: matchInfo });
     if (!settings.hideHeadline) both('answer', { state: 'head', text: cues[0] || prepared.question.text });
     // Your own full answer, word for word, so you can read it out. Just the key points if there is no full answer.
     const rest = a.full && !points ? a.full : [...(points ? cues : cues.slice(1)), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
     call.lastAnswer = rest;
     if (rest) both('answer', { state: 'body', text: rest });
     both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: prepared.prepared ? 'prepared before the call (not reviewed yet)' : 'your own kept answer' });
+    perf.log('answer.prepared', { source, from: found.from, pct: matchInfo.pct });
     return;
   }
 
@@ -448,8 +475,8 @@ async function askAnswer(source) {
   const ctrl = new AbortController(); call.answering = ctrl;
   const t0 = Date.now(); let first = 0; let headText = ''; let bodyText = '';
   const mark = () => { if (!first) first = Date.now() - t0; };
-  if (overlay && !overlay.isVisible()) overlay.showInactive(); // hidden with the X: show again for a new answer
-  both('answer', { state: 'start', source, heard });
+  ov?.showCaptions(); // hidden with the X: show again for a new answer
+  both('answer', { state: 'start', source, heard, match: matchInfo });
   const said = settings.avoidRepeats === false ? '' : alreadySaid(call);
   const { head, body } = claude.answer({
     keys, settings: liveSettings(), transcript, notes, signal: ctrl.signal, said, expand,
@@ -553,12 +580,36 @@ async function maybeCoach(turn) {
   show();
 }
 
+function warmLocal() {
+  const t0 = Date.now();
+  try { localstt.warm(modelsRoot()); perf.log('stt.warm', { ms: Date.now() - t0 }); } catch { /* loads on first use instead */ }
+}
+
+// The "Copy diagnostics" text: versions, screens, speech engine, which keys are set (yes or no), and the last timing lines.
+function diagnostics() {
+  const yn = (b) => (b ? 'yes' : 'no');
+  const lines = [
+    `RecordMee ${require('../../package.json').version}`,
+    `Windows ${process.platform === 'win32' ? process.getSystemVersion() : `n/a (${process.platform} ${os.release()})`} · Electron ${process.versions.electron} · ${os.cpus().length} CPU threads · ${Math.round(os.totalmem() / 1073741824)} GB RAM`,
+    ...screen.getAllDisplays().map((d, i) => `Screen ${i + 1}: ${d.size.width}x${d.size.height} points, scaling ${Math.round(d.scaleFactor * 100)}%${d.id === screen.getPrimaryDisplay().id ? ' (main)' : ''}`),
+    `Speech engine: ${settings.sttEngine === 'local' ? 'on this laptop' : 'Deepgram'} · free model downloaded: ${yn(localstt.modelReady(modelsRoot()))}`,
+    `Keys set: Deepgram ${yn(store.hasKey('deepgram'))}, Claude ${yn(store.hasKey('anthropic'))}, OpenAI ${yn(store.hasKey('openai'))}, Gemini ${yn(store.hasKey('gemini'))}, Groq ${yn(store.hasKey('groq'))}`,
+    `Answer AIs: ${settings.fastModel} / ${settings.smartModel} · hands-free ${yn(settings.alwaysAnswer)} · hide from share ${yn(settings.hideFromShare)}`,
+    `Right Ctrl ${yn(settings.triggerRightCtrl)} · mouse button ${settings.triggerMouseButton || 'off'} · key hook ${triggers.hookMode()}${triggers.hookError() ? ` (${triggers.hookError().slice(0, 80)})` : ''}`,
+    '', 'Last timings (perf.log):', ...perf.tail(80),
+  ];
+  return lines.join('\n');
+}
+
 // ---------- IPC ----------
 function setupIPC() {
   ipcMain.handle('settings:get', () => settings);
   ipcMain.handle('settings:save', (_e, patch) => {
+    const was = settings;
     settings = store.saveSettings(patch);
     applyShareHiding(); setupTriggers();
+    if (patch.overlay || 'showButton' in patch || 'buttonStyle' in patch) ov?.place();
+    if (patch.sttEngine === 'local' && was.sttEngine !== 'local') warmLocal();
     if (call) call.counter.setFillers(settings.fillerWords);
     if (patch.useCodex) codex.status(codexFound(true)).catch(() => {}); // turned on: see if it's signed in
     both('settings', settings);
@@ -1114,7 +1165,7 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
   ipcMain.handle('lib:deletePack', (_e, id) => { library.deletePack(id); return library.catalog(); });
   ipcMain.handle('lib:setActive', (_e, id) => { library.setActive(id); return library.catalog(); });
   ipcMain.handle('lib:test', (_e, q) => { const t0 = Date.now(); const hits = library.search(q); return { hits, ms: Date.now() - t0, pieces: library.count }; });
-  ipcMain.handle('call:start', () => startCall());
+  ipcMain.handle('call:start', (_e, opts) => startCall({ selfCapture: Boolean(opts && opts.selfCapture) }));
   ipcMain.handle('call:stop', () => stopCall());
   ipcMain.on('audio', (_e, speaker, buf) => {
     const pcm = Buffer.from(buf);
@@ -1136,7 +1187,11 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
       send(panel, 'voice', { text: [...finals, live].join(' ').trim() });
     };
     // Speech-to-text problems (no credit, rejected key, no internet) show on screen instead of failing silently.
-    const opts = { speaker: 'me', onSegment, onStatus: (_sp, status) => { if (/^error/.test(status)) send(panel, 'voice', { error: status.replace(/^error:\s*/, '') }); } };
+    const opened = Date.now(); let readyLogged = false;
+    const opts = { speaker: 'me', onSegment, onStatus: (_sp, status) => {
+      if (!readyLogged && /^connected/.test(status)) { readyLogged = true; perf.log('stt.ready', { speaker: 'voice', engine: useLocal ? 'local' : 'deepgram', ms: Date.now() - opened }); }
+      if (/^error/.test(status)) send(panel, 'voice', { error: status.replace(/^error:\s*/, '') });
+    } };
     try {
       const stream = useLocal ? new localstt.LocalStream({ root: modelsRoot(), ...opts }) : new DeepgramStream({ apiKey: dgKey, keyterms: keyterms(), ...opts });
       voice = { stream, text: () => [...finals, live].join(' ').trim() };
@@ -1177,26 +1232,26 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
     call.flushing = true; try { call.turns.flush('them'); } finally { call.flushing = false; }
     const all = call.turns.transcript || [];
     const last = [...all].reverse().find((t) => t.speaker === 'them') || [...all].reverse().find((t) => /\?\s*$/.test(t.text)) || all[all.length - 1];
-    if (overlay && !overlay.isVisible()) overlay.showInactive();
+    ov?.showCaptions();
     both('answer', { state: 'start', source: 'recap', heard: last?.text || '' });
     both('answer', { state: 'body', text: last ? `They asked: ${last.text}` : 'Nothing heard yet.' });
     both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: 'recap' });
   });
-  // Steadier than mouse-enter on Windows: watch the cursor and allow clicks only over the captions and the AI button.
-  let hit = { rects: [], dragging: false }; let lastInside = null;
-  ipcMain.on('overlay:mouse', (_e, inside) => { if (!overlay || overlay.isDestroyed()) return; overlay.setIgnoreMouseEvents(!inside); lastInside = Boolean(inside); });
-  ipcMain.on('overlay:rects', (_e, r) => { hit = r || hit; });
-  setInterval(() => {
-    if (!overlay || overlay.isDestroyed() || !overlay.isVisible()) { lastInside = null; return; }
-    const p = screen.getCursorScreenPoint(); const b = overlay.getBounds();
-    const x = p.x - b.x; const y = p.y - b.y;
-    const inside = hit.dragging || hit.rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-    if (inside !== lastInside) { lastInside = inside; overlay.setIgnoreMouseEvents(!inside); }
-  }, 80);
-  ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); });
+  // The captions and the button: drag (main follows the cursor only while the mouse is down), fit to what they show,
+  // and the X. No mouse watching outside a drag.
+  ipcMain.on('overlay:drag', (e, phase, kind) => {
+    const win = ov?.which(e.sender); if (!win) return;
+    if (phase === 'start') ov.startDrag(win, kind); else if (phase === 'end') ov.endDrag(win);
+  });
+  ipcMain.on('overlay:fit', (e, size) => { const win = ov?.which(e.sender); if (win) ov.fit(win, size); });
+  ipcMain.on('overlay:save', (_e, patch) => { settings = store.saveSettings({ overlay: patch }); both('settings', settings); ov?.place(); });
   ipcMain.on('overlay:dismiss', () => both('answer', { state: 'clear' }));
   // The X on the captions: clear and hide them. They come back with the next answer (Right Ctrl or the panel).
-  ipcMain.on('overlay:hide', () => { both('answer', { state: 'clear' }); overlay?.hide(); });
+  ipcMain.on('overlay:hide', () => { both('answer', { state: 'clear' }); ov?.hideCaptions(); });
+  // Timings from the windows (mic, system audio, first sound). Only step names and numbers are kept.
+  ipcMain.on('perf:log', (_e, event, data) => { if (typeof event === 'string') perf.log(`ui.${event}`, data); });
+  // Settings, Advanced, Help us fix it: a short report she can paste to us. No transcripts, keys or notes.
+  ipcMain.handle('diag:copy', () => { const text = diagnostics(); clipboard.writeText(text); return text; });
 }
 
 // Your keys, settings, library and call history always live in %APPDATA%\RecordMee.
@@ -1227,10 +1282,14 @@ app.whenReady().then(() => {
   spending.init(app.getPath('userData'));
   app.on('before-quit', () => spending.flush());
   setupLoopback();
+  perf.init(app.getPath('userData'));
+  perf.log('app.start', { version: require('../../package.json').version, displays: screen.getAllDisplays().length });
+  app.on('will-quit', () => perf.flush());
   updater.startUpdater((state) => send(panel, 'status', { update: state })); setupIPC(); createWindows(); setupTriggers();
   setTimeout(() => refreshModels().catch(() => {}), 3000); // check which models your keys can use
-  // Free speech-to-text: load the model in its helper process a little after start, so Start call and Record are instant.
-  setTimeout(() => { if (settings.sttEngine === 'local' || !store.hasKey('deepgram')) { try { localstt.warm(modelsRoot()); } catch { /* loads on first use instead */ } } }, 6000);
+  // Free speech-to-text: load the model in its helper process soon after start, so Start call and Record are instant.
+  setTimeout(() => { if (settings.sttEngine === 'local' || !store.hasKey('deepgram')) warmLocal(); }, 1500);
+  setTimeout(() => cacheScreens(), 2000); // so their audio starts at once when a call starts
   if (settings.useCodex) codex.status(codexFound()).catch(() => {}); // skips Codex in prep if it isn't signed in
 });
 app.on('will-quit', () => triggers.stop());
