@@ -42,6 +42,9 @@
       "node_modules/sherpa-onnx-*/**",
       "src/main/localstt.js",
       "src/main/localstt-host.js",
+      "src/main/helperpath.js",
+      "src/main/hook-host.js",
+      "src/main/hookwatch.js",
       "node_modules/uiohook-napi/**"
     ],
     "publish": [

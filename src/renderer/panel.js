@@ -390,11 +390,19 @@ $('addFiles').addEventListener('click', async () => {
   const r = await api.addKnowledge(); showFiles(r.files);
   if (r.skipped.length) $('kNote').textContent = `Skipped ${r.skipped.join(', ')}. Save Word files as PDF first.`;
 });
+$('copyDiag').addEventListener('click', async () => {
+  $('copyDiag').disabled = true;
+  try { await api.copyDiagnostics(); $('diagState').textContent = 'Copied. Paste it in your message to us.'; }
+  catch { $('diagState').textContent = 'Could not copy. Try again.'; }
+  finally { $('copyDiag').disabled = false; setTimeout(() => { $('diagState').textContent = ''; }, 6000); }
+});
 $('copyPrompt').addEventListener('click', () => {
   $('exportPrompt').select(); document.execCommand('copy');
   $('copied').textContent = 'Copied'; setTimeout(() => { $('copied').textContent = ''; }, 2000);
 });
 api.listKnowledge().then(showFiles);
+// Get the audio engine ready a moment after the window opens (the mic stays off), so Start is quick.
+setTimeout(() => { Capture.warm().catch(() => {}); }, 600);
 
 // ---------- call ----------
 $('callBtn').addEventListener('click', () => {
@@ -404,14 +412,35 @@ $('callBtn').addEventListener('click', () => {
 });
 $('consentOk').addEventListener('change', () => { $('consentGo').disabled = !$('consentOk').checked; });
 $('consentCancel').addEventListener('click', () => $('consent').close());
+// Start call: the mic and their audio start at the same time as the call itself (not one after the other).
+// "Live" shows as soon as the mic works. The speech service keeps the first seconds until it is connected.
+let starting = false;
+const callMeter = (sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`);
 $('consentGo').addEventListener('click', async () => {
   $('consent').close();
-  const r = await api.startCall();
-  if (!r.ok) { warn(r.error); if (/key|Settings|model/i.test(r.error || '')) showTab('settings'); return; }
-  warn(r.warning || '');
-  interim.me = null; interim.them = null; // lines from the last call are gone
-  $('transcript').innerHTML = '';
-  $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
+  if (starting || inCall) return;
+  starting = true; const t0 = performance.now();
+  $('callState').textContent = 'Starting...';
+  const capP = Capture.start(callMeter, { onWarn: (t) => warn(t) }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
+  try {
+    const r = await api.startCall({ selfCapture: true });
+    const ipcMs = performance.now() - t0;
+    if (!r.ok) {
+      Capture.stop(); setLive(false);
+      warn(r.error); if (/key|Settings|model/i.test(r.error || '')) showTab('settings'); return;
+    }
+    warn(r.warning || '');
+    interim.me = null; interim.them = null; // lines from the last call are gone
+    $('transcript').innerHTML = '';
+    $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
+    $('matchLine').hidden = true;
+    const c = await capP;
+    if (c.ok) { setLive(true); api.perf('call.live', { ms: performance.now() - t0, ipc: ipcMs }); }
+    else {
+      Capture.stop(); setLive(false); await api.stopCall();
+      if (c.error) warn(`Could not capture audio: ${c.error.message}`);
+    }
+  } finally { starting = false; }
 });
 $('askBtn').addEventListener('click', () => api.trigger());
 $('expandBtn').addEventListener('click', () => api.expand());
@@ -463,7 +492,7 @@ function setLive(on) {
 api.onCapture(async (c) => {
   if (c.start) {
     try {
-      if (await Capture.start((sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`))) setLive(true);
+      if (await Capture.start(callMeter, { onWarn: (t) => warn(t) })) setLive(true);
     } catch (e) { Capture.stop(); warn(`Could not capture audio: ${e.message}`); await api.stopCall(); setLive(false); }
   }
   if (c.stop) { Capture.stop(); setLive(false); }
@@ -500,6 +529,7 @@ const showAnswer = (extra = '') => { $('answer').textContent = `${headText}${bod
 api.onAnswer((a) => {
   $('answer').classList.remove('muted'); // real text: full contrast
   if (a.state === 'start') { headText = ''; bodyText = ''; $('answer').textContent = a.heard ? `Heard: ${a.heard}\n\n...` : '...'; }
+  if (a.state === 'start' && a.source !== 'recap') showMatch(a.match);
   if (a.state === 'head') { headText += a.text; showAnswer(); }
   if (a.state === 'body') { bodyText += a.text; showAnswer(); }
   if (a.state === 'done') {
@@ -510,6 +540,17 @@ api.onAnswer((a) => {
   if (a.state === 'fallback') $('answer').textContent = `${a.text ? `From your notes: ${a.text}` : 'Nothing in your notes matches.'}\n\n(${a.reason || 'offline'})`;
   if (a.state === 'error') $('answer').textContent = a.text;
 });
+
+// Why this answer: which saved question matched (and how closely), or the closest one when none did.
+function showMatch(m) {
+  const el = $('matchLine');
+  if (!m) { el.hidden = true; return; }
+  el.hidden = false; el.classList.toggle('hit', Boolean(m.matched));
+  const q = (t) => `<b>${esc(t.length > 120 ? `${t.slice(0, 117)}...` : t)}</b>`;
+  el.innerHTML = m.matched
+    ? `Matched your saved answer to: ${q(m.question)} (${m.pct}%)${m.from === 'me' ? '. Heard in your voice.' : ''}`
+    : m.question ? `No saved answer matched. Closest: ${q(m.question)} (${m.pct}%)` : 'No saved answers to match yet.';
+}
 
 api.onNudge((n) => {
   const el = document.createElement('div'); el.className = 'tip';
@@ -819,6 +860,19 @@ $('draftFacts').addEventListener('click', async () => {
 });
 
 // ---------- my voice ----------
+// Record (My voice) and Start answering (Practice): the speech service and the mic start at the same time.
+// True when listening. Shows the problem and cleans up when either one fails.
+async function startMic(meter, label) {
+  const t0 = performance.now();
+  const capP = Capture.start(meter, { micOnly: true, label }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
+  const r = await api.voiceStart();
+  if (!r.ok) { Capture.stop(); await capP; Capture.stop(); warn(r.error); return false; }
+  const c = await capP;
+  if (!c.ok) { Capture.stop(); await api.voiceStop(); if (c.error) warn(`Could not use the mic: ${c.error.message}`); return false; }
+  api.perf(`${label}.live`, { ms: performance.now() - t0 });
+  return true;
+}
+window.startMic = startMic;
 let recording = false;
 function showSamples(list) {
   $('vList').innerHTML = list.length ? list.map((x, i) => `<div class="tip"><b>${esc(x.q)}</b><br>${esc(x.a)}<div class="row sampleact"><button class="linkbtn small" data-del="${i}">Delete</button></div></div>`).join('') : 'None yet.';
@@ -830,12 +884,9 @@ let vStarting = false;
 $('vRec').addEventListener('click', async () => {
   if (vStarting) return; // a second click while the mic is still starting
   if (!recording) {
-    vStarting = true;
+    vStarting = true; $('vRec').textContent = 'Starting...';
     try {
-      const r = await api.voiceStart();
-      if (!r.ok) { warn(r.error); return; }
-      try { if (!(await Capture.start((sp, lv) => $('lvMe').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`), { micOnly: true }))) { await api.voiceStop(); return; } }
-      catch (e) { Capture.stop(); warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
+      if (!(await startMic((sp, lv) => $('lvMe').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`), 'voice'))) { $('vRec').textContent = 'Start recording'; return; }
     } finally { vStarting = false; }
     recording = true; $('vText').value = ''; $('vRec').textContent = 'Stop recording'; $('vState').textContent = 'Listening. Answer like you would in a real interview.';
   } else {

@@ -174,11 +174,10 @@
     if (!recording) {
       const q = question(); if (!q) return;
       speechSynthesis.cancel();
-      starting = true;
+      starting = true; $('ivRec').textContent = 'Starting...';
       try {
-        const r = await api.voiceStart();
-        if (!r.ok) { warn(r.error); return; }
-        try { if (!(await Capture.start(meter, { micOnly: true }))) { await api.voiceStop(); return; } } catch (e) { Capture.stop(); warn(`Could not use the mic: ${e.message}`); await api.voiceStop(); return; }
+        // The speech service and the mic start together (see startMic in panel.js).
+        if (!(await window.startMic(meter, 'practice'))) { $('ivRec').textContent = 'Start answering'; return; }
       } finally { starting = false; }
       recording = true; recQ = q; recSet = pset; started = Date.now();
       $('ivPick').disabled = true; $('ivSet').disabled = true;
@@ -618,12 +617,18 @@
     render(await api.iv.setLive(id)); go('live');
     if (!document.body.classList.contains('incall')) $('callBtn').click();
   }
-  // Live call page: pick the interview this call is for (same as "This call is happening now").
+  // Live call page: the Q&A bank for exact answers. Each interview with how many saved answers it has, plus "All my banks".
+  // Nothing picked yet: the interview you were last practicing (the app already searches that one first).
+  const savedCount = (iv) => (iv.questions || []).filter((q) => q.answer?.approved || q.draft?.full || q.draft?.cues?.length).length;
   function renderLivePick() {
-    const live = ST.liveInterview || '';
-    $('liveIv').innerHTML = `<option value="">No interview (use all my saved answers)</option>${ST.interviews.map((x) => `<option value="${x.id}" ${x.id === live ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</option>`).join('')}`;
-    const p = live && ST.progress[live];
-    $('liveIvState').textContent = p ? `${p.kept} of ${p.questions} answers ready` : '';
+    const pickedAll = ST.liveInterview === 'none';
+    const live = pickedAll ? '' : (ST.interviews.some((x) => x.id === ST.liveInterview) ? ST.liveInterview : (ST.interviews.some((x) => x.id === ST.activeInterview) ? ST.activeInterview : ''));
+    const total = ST.interviews.reduce((n, x) => n + savedCount(x), 0);
+    const opts = `${ST.interviews.map((x) => { const n = savedCount(x); return `<option value="${x.id}" ${x.id === live ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)} (${n} saved answer${n === 1 ? '' : 's'})</option>`; }).join('')}<option value="" ${live ? '' : 'selected'}>All my banks (${total} saved answer${total === 1 ? '' : 's'})</option>`;
+    for (const id of ['liveIv', 'liveIvTop']) { if (document.activeElement !== $(id)) $(id).innerHTML = opts; }
+    const cur = ST.interviews.find((x) => x.id === live);
+    $('liveIvState').textContent = cur ? (savedCount(cur) ? `Exact answers come from ${cur.company} first, then your other banks.` : `${cur.company} has no saved answers yet. Prepare them below or on the Interview page.`)
+      : total ? 'Exact answers can come from any bank.' : 'No saved answers yet. Save some on the Interview page.';
     const prepIv = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
     $('livePrepCard').hidden = !prepIv || !(prepIv.questions || []).some((q) => !q.answer?.approved && !q.draft?.cues?.length);
     // Your notes, rules and questions to ask, right where you are during the call.
@@ -633,7 +638,7 @@
     $('liveNotesCard').hidden = !parts.length;
     $('liveNotes').innerHTML = parts.length ? `<p class="muted small">From ${esc(L.company)}</p>${parts.join('')}` : '';
   }
-  $('liveIv').addEventListener('change', async () => { render(await api.iv.setLive($('liveIv').value)); });
+  for (const id of ['liveIv', 'liveIvTop']) $(id).addEventListener('change', async () => { render(await api.iv.setLive($(id).value)); });
   $('ivNewFromList').addEventListener('click', () => window.IV.startNew());
 
   // ---------- new interview ----------

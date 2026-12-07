@@ -1,4 +1,4 @@
-// Teleprompter captions over the call.
+// Teleprompter captions over the call. This page is its own small window (the app sizes it to fit).
 // Scroll modes:
 //   voice  = follows where you are in the answer as you say it
 //   auto   = moves at a steady pace you set (words per minute)
@@ -6,8 +6,8 @@
 // Scrolling with the mouse wheel always takes over. It goes back to following after a few seconds,
 // or right away when you click "paused".
 const $ = (id) => document.getElementById(id);
-const box = $('prompter'); const view = $('view'); const track = $('track');
-const stateEl = $('state'); const timing = $('timing'); const ask = $('ask'); const nudge = $('nudge');
+const box = $('prompter'); const view = $('view'); const track = $('track'); const wrap = $('wrap');
+const stateEl = $('state'); const timing = $('timing'); const nudge = $('nudge');
 
 let S = null; let o = {};
 let answer = ''; let spans = []; let pos = 0;
@@ -20,31 +20,27 @@ let autoTimer = null; let autoAcc = 0; let clearTimer = null; let nudgeTimer = n
 const lineHeight = () => o.fontSize * 1.35;
 const mode = () => o.scrollMode || 'voice';
 
-// ---------- look and position ----------
+// ---------- look ----------
 function apply(settings) {
   S = settings; o = settings.overlay;
   const r = document.documentElement.style;
   r.setProperty('--text', o.color); r.setProperty('--size', `${o.fontSize}px`); r.setProperty('--lines', o.lines);
-  r.setProperty('--bg', `rgba(0,0,0,${o.opacity})`); r.setProperty('--btn', `${o.buttonSize}px`); r.setProperty('--fade', o.buttonFade);
-  r.setProperty('--glide', `${o.glide}s`);
+  r.setProperty('--bg', `rgba(0,0,0,${o.opacity})`); r.setProperty('--glide', `${o.glide}s`);
   box.classList.toggle('rules', o.showRules);
-  const W = innerWidth; const H = innerHeight;
-  box.style.width = `${o.width}px`;
-  box.style.left = `${o.x ?? Math.round((W - o.width) / 2)}px`; box.style.top = `${o.y ?? Math.round(H * 0.62)}px`;
-  ask.style.display = settings.showButton ? 'block' : 'none';
-  ask.classList.toggle('pill', settings.buttonStyle !== 'round');
-  if (!ask.classList.contains('busy')) setAskLabel();
-  // Keep the button fully on screen, even after it grew from a round button to a wider "Get answer" one.
-  const bw = ask.offsetWidth || o.buttonSize; const bh = ask.offsetHeight || o.buttonSize;
-  ask.style.left = `${Math.max(8, Math.min(o.buttonX ?? W - bw - 24, W - bw - 8))}px`; ask.style.top = `${Math.max(8, Math.min(o.buttonY ?? 90, H - bh - 8))}px`;
-  placeNudge(); showState(); layout(true);
+  box.style.width = `${o.width}px`; wrap.style.width = `${o.width}px`;
+  showState(); layout(true);
 }
-// The on-screen button: "Get answer" (or a small round AI button). It says Thinking while the answer comes.
-function setAskLabel(busy = false) {
-  const words = !S || S.buttonStyle !== 'round';
-  ask.querySelector('span').textContent = words ? (busy ? 'Thinking...' : 'Get answer') : 'AI';
+
+// ---------- the window fits what it shows ----------
+// The app keeps the window's top-left still and only changes its size, so the headline never moves.
+let lastFit = '';
+function fit() {
+  const size = { width: Math.ceil(wrap.offsetWidth), height: Math.ceil(wrap.offsetHeight) };
+  const key = `${size.width}x${size.height}`;
+  if (key === lastFit) return;
+  lastFit = key; window.rm.overlayFit(size);
 }
-function placeNudge() { nudge.style.left = box.style.left; nudge.style.top = `${parseInt(box.style.top, 10) - 46}px`; }
+new ResizeObserver(fit).observe(wrap);
 
 // ---------- words and scrolling ----------
 // The headline stays fixed once shown. The script only ever adds words below it, so your eyes never lose their place.
@@ -60,6 +56,7 @@ function render(hint = '') {
   if (headText) block('head', headText);
   if (bodyText) block('body', bodyText);
   if (hint) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = hint; track.appendChild(h); }
+  if (!answer && !hint) { const h = document.createElement('div'); h.className = 'hint placeholder'; h.textContent = 'Your answer shows here. Drag to move.'; track.appendChild(h); }
   follower.setScript(answer);
   box.classList.toggle('empty', !answer && !hint);
   highlight(); layout();
@@ -134,63 +131,46 @@ box.addEventListener('wheel', (e) => {
 function resume() { if (mode() === 'manual') return; paused = false; showState(); layout(); }
 stateEl.addEventListener('click', resume);
 
-// ---------- click-through, drag and resize ----------
-document.querySelectorAll('.hit').forEach((el) => {
-  el.addEventListener('mouseenter', () => window.rm.overlayMouse(true));
-  el.addEventListener('mouseleave', () => { if (!dragging) window.rm.overlayMouse(false); });
-});
-
-let dragging = null;
-// Tell the app where the clickable parts are. The app watches the mouse itself and turns clicks on only over them.
-// (Windows doesn't always send mouse-enter to a see-through window, which made the captions impossible to drag.)
-function sendRects() {
-  const rects = [...document.querySelectorAll('.hit')].filter((el) => (el.offsetParent !== null || el === box) && !(el.id === 'nudge' && !el.classList.contains('show')))
-    .map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height)
-    .map((r) => ({ x: r.left - 12, y: r.top - 12, w: r.width + 24, h: r.height + 24 })); // a little extra room to grab the edges
-  window.rm.overlayRects?.({ rects, dragging: Boolean(dragging) });
-}
-setInterval(sendRects, 400); addEventListener('resize', sendRects);
-function startDrag(e, kind, el) {
-  e.preventDefault(); const r = el.getBoundingClientRect();
-  dragging = { kind, el, sx: e.clientX, sy: e.clientY, x: r.left, y: r.top, w: r.width, lines: o.lines, moved: false };
+// ---------- drag and resize ----------
+// Mouse down tells the app to follow the cursor and move (or resize) this window until the mouse comes up.
+// A press that doesn't move is a normal click: on a word, it jumps the prompter there.
+let press = null;
+function startPress(e, kind) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+  press = { kind, x: e.screenX, y: e.screenY, target: e.target, moved: false };
   box.classList.add('editing');
-  sendRects();
+  window.rm.overlayDrag('start', kind);
 }
-$('grip').addEventListener('mousedown', (e) => startDrag(e, 'move', box));
-view.addEventListener('mousedown', (e) => startDrag(e, 'move', box));
-$('resize').addEventListener('mousedown', (e) => { e.stopPropagation(); startDrag(e, 'resize', box); });
-ask.addEventListener('mousedown', (e) => startDrag(e, 'move', ask));
-addEventListener('mousemove', (e) => {
-  if (!dragging) return;
-  const dx = e.clientX - dragging.sx; const dy = e.clientY - dragging.sy;
-  if (Math.abs(dx) + Math.abs(dy) > 3) dragging.moved = true;
-  if (!dragging.moved) return;
-  if (dragging.kind === 'move') { dragging.el.style.left = `${dragging.x + dx}px`; dragging.el.style.top = `${dragging.y + dy}px`; }
-  else {
-    box.style.width = `${Math.max(220, dragging.w + dx)}px`;
-    const lines = Math.max(1, Math.min(10, dragging.lines + Math.round(dy / lineHeight())));
-    document.documentElement.style.setProperty('--lines', lines); o.lines = lines;
+function endPress(e) {
+  if (!press) return;
+  const p = press; press = null; box.classList.remove('editing');
+  window.rm.overlayDrag('end');
+  const moved = p.moved || (e && Math.abs(e.screenX - p.x) + Math.abs(e.screenY - p.y) > 3);
+  if (!moved && p.kind === 'move') {
+    const i = spans.indexOf(p.target);
+    if (i >= 0) { paused = false; showState(); moveTo(follower.jump(i)); }
   }
-});
-addEventListener('mouseup', (e) => {
-  if (!dragging) return;
-  const d = dragging; dragging = null; box.classList.remove('editing'); sendRects();
-  if (d.el === ask && !d.moved) { window.rm.trigger(); return; }
-  if (d.el === ask) window.rm.saveOverlay({ buttonX: parseInt(ask.style.left, 10), buttonY: parseInt(ask.style.top, 10) });
-  else if (d.moved) window.rm.saveOverlay({ x: parseInt(box.style.left, 10), y: parseInt(box.style.top, 10), width: parseInt(box.style.width, 10), lines: o.lines });
-  placeNudge(); layout();
-  if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.hit')) window.rm.overlayMouse(false);
+}
+for (const [el, kind] of [[$('grip'), 'move'], [view, 'move'], [$('heard'), 'move'], [$('resize'), 'resize']]) {
+  el.addEventListener('pointerdown', (e) => { e.stopPropagation(); startPress(e, kind); });
+  el.addEventListener('pointermove', (e) => { if (press && Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) > 3) press.moved = true; });
+  el.addEventListener('pointerup', endPress);
+  el.addEventListener('lostpointercapture', () => endPress());
+}
+addEventListener('blur', () => endPress());
+// While you resize, the app sends the new width and number of lines.
+window.rm.onOverlayLive((r) => {
+  if (!o) return;
+  if (r.width) { o.width = r.width; box.style.width = `${r.width}px`; wrap.style.width = `${r.width}px`; }
+  if (r.lines) { o.lines = r.lines; document.documentElement.style.setProperty('--lines', r.lines); }
+  layout(true);
 });
 view.addEventListener('dblclick', () => window.rm.dismiss());
-// The X closes the captions until the next answer. Esc does the same when the captions have focus.
-document.getElementById('closeX').addEventListener('click', (e) => { e.stopPropagation(); window.rm.hideOverlay(); });
+// The X closes the captions until the next answer.
+$('closeX').addEventListener('click', (e) => { e.stopPropagation(); window.rm.hideOverlay(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') window.rm.hideOverlay(); });
-// Click a word to jump the prompter there (only a click, not a drag).
-track.addEventListener('click', (e) => {
-  const i = spans.indexOf(e.target);
-  if (i < 0) return;
-  paused = false; showState(); moveTo(follower.jump(i));
-});
 
 // ---------- events from the app ----------
 // Add-on chips: Recap and Shorter, small buttons under the answer.
@@ -201,7 +181,7 @@ window.rm.onAnswer((a) => {
   clearTimeout(clearTimer);
   if (a.state === 'start') {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
-    stopAuto(); ask.classList.add('busy'); setAskLabel(true); setText('', 'Thinking...'); $('chips').hidden = true; // a soft hint in the captions until the first words come
+    stopAuto(); setText('', 'Thinking...'); $('chips').hidden = true; // a soft hint in the captions until the first words come
     $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');
@@ -211,16 +191,16 @@ window.rm.onAnswer((a) => {
     render(); showState();
   } else if (a.state === 'body') { bodyText += a.text; render(); showState(); }
   else if (a.state === 'done') {
-    done = true; ask.classList.remove('busy'); setAskLabel(); markUnchecked(a.unchecked);
+    done = true; markUnchecked(a.unchecked);
     const warn = a.unchecked && a.unchecked.length ? ` · Double check ${a.unchecked.join(', ')}` : '';
     timing.textContent = a.partial === 'recap' ? '' : [a.partial, warn.replace(/^ · /, '')].filter(Boolean).join(' · ');
     showChips();
     showState(); if (mode() === 'auto') setTimeout(startAuto, 800);
   } else if (a.state === 'fallback') {
-    done = true; ask.classList.remove('busy'); setAskLabel(); tag = 'from your notes';
+    done = true; tag = 'from your notes';
     headText = a.text || ''; bodyText = ''; render(a.text ? '' : 'Nothing in your notes matches.');
     timing.textContent = a.reason || 'offline';
-  } else if (a.state === 'error') { ask.classList.remove('busy'); setAskLabel(); answer = ''; setText('', a.text); timing.textContent = ''; clearTimer = setTimeout(clear, 6000); }
+  } else if (a.state === 'error') { answer = ''; setText('', a.text); timing.textContent = ''; clearTimer = setTimeout(clear, 6000); }
   else if (a.state === 'clear') clear();
 });
 
@@ -232,6 +212,7 @@ window.rm.onHeard((h) => {
   moveTo(follower.update(`${heardFinal} ${heardInterim}`));
 });
 
+// Coach nudge: shows under the captions (the window grows down, so the words above never move).
 window.rm.onNudge((n) => {
   nudge.innerHTML = ''; nudge.append(n.nudge || 'Check your answer');
   if (n.line) { const s = document.createElement('small'); s.textContent = `Try: ${n.line}`; nudge.appendChild(s); }
@@ -240,5 +221,4 @@ window.rm.onNudge((n) => {
 });
 
 window.rm.onSettings(apply);
-window.rm.getSettings().then(apply);
-addEventListener('resize', () => S && apply(S));
+window.rm.getSettings().then((s) => { apply(s); render(); });

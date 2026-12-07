@@ -968,3 +968,12 @@ details.advanced[open] > summary::before { content: "▾ "; }
 .qtools .writerrow { margin-left: auto; }
 .kept.keptfold { padding: 10px 14px; }
 .keptfold > summary { margin: 0; }
+
+/* 0.8.5: Q&A bank picker, match line under Latest answer, Help us fix it */
+.bankcard select#liveIv { min-width: 260px; max-width: 100%; }
+.bankmini { display: none; margin: 0 0 8px; }
+body.incall .bankmini { display: inline-flex; }
+.bankmini select { max-width: 240px; }
+.matchline { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(0,0,0,.12)); color: var(--muted, inherit); line-height: 1.4; }
+.matchline.hit { border-color: var(--accent, #6d55d9); }
+.matchline b { font-weight: 600; color: var(--text, inherit); }

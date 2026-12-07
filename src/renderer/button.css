@@ -1,0 +1,20 @@
+/* The "Get answer" button window: just the button plus a little room for its shadow. */
+:root { --btn: 44px; --fade: .3; --margin: 10px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
+body { padding: var(--margin); display: inline-block; }
+
+#ask { display: block; width: var(--btn); height: var(--btn); border-radius: 50%; border: 1px solid rgba(255,255,255,.4); margin: 0;
+  background: rgba(30,30,40,.8); color: #fff; font: 700 14px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; opacity: var(--fade); transition: opacity .2s, background .15s; touch-action: none; }
+#ask:hover, #ask.busy { opacity: 1; }
+#ask.busy span { display: inline-block; animation: spin 1s linear infinite; }
+#ask.dragging { cursor: grabbing; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* The pill: a clear "Get answer" you can click over any app during a call */
+#ask.pill { width: auto; height: auto; border-radius: 999px; padding: 9px 16px; white-space: nowrap;
+  background: rgba(109, 85, 217, .92); border-color: rgba(255,255,255,.55); opacity: max(var(--fade), .85); box-shadow: 0 3px 8px rgba(0,0,0,.35); }
+#ask.pill:hover { background: rgba(124, 92, 255, 1); opacity: 1; }
+#ask.pill.busy span { animation: none; }
+#ask.pill.busy { background: rgba(70, 60, 120, .95); }
+#ask:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

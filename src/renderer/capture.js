@@ -1,5 +1,13 @@
 // Captures the mic ("me") and system audio ("them"), turns them into 16 kHz 16-bit PCM,
 // and sends small chunks (about 100 ms) to the main process.
+//
+// Fast start:
+// - warm() runs once when the app opens: it makes the audio engine and loads the converter (the worklet),
+//   then pauses it. It never turns on the mic.
+// - start() asks for the mic and for their audio at the same time. It says "listening" as soon as the mic works;
+//   their audio joins a moment later. The speech service connects in the main process meanwhile, and keeps the
+//   sound until it is ready, so nothing is lost.
+// Timings of each step go to perf.log (numbers only).
 const WORKLET = `
 class Pcm extends AudioWorkletProcessor {
   constructor() { super(); this.buf = new Int16Array(1600); this.n = 0; }
@@ -15,41 +23,78 @@ class Pcm extends AudioWorkletProcessor {
 }
 registerProcessor('pcm', Pcm);`;
 
+const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+// The browser insists on a video track for system audio, so ask for the smallest, slowest one and stop it at once:
+// copying a big screen 30 times a second slows the laptop and can make the mouse stutter.
+const SYS = { video: { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } }, audio: true };
+
 const Capture = {
-  ctx: null, streams: [], levels: { me: 0, them: 0 },
+  ctx: null, ready: null, streams: [], nodes: [], run: 0,
+
+  // Make the audio engine and load the converter ahead of time (no mic). Safe to call many times.
+  warm() {
+    if (this.ready) return this.ready;
+    const t0 = performance.now();
+    this.ready = (async () => {
+      const ctx = new AudioContext({ sampleRate: 16000 });
+      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+      try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+      try { await ctx.suspend(); } catch { /* fine */ }
+      this.ctx = ctx;
+      // Asking for the device list once wakes Windows' audio service up, so the first mic request is quicker.
+      try { await navigator.mediaDevices.enumerateDevices(); } catch { /* fine */ }
+      window.rm?.perf?.('audio.warm', { ms: performance.now() - t0 });
+      return ctx;
+    })().catch((e) => { this.ready = null; throw e; });
+    return this.ready;
+  },
 
   // micOnly: for recording a sample answer (no system audio needed).
-  // Resolves true when listening, false when a Stop came first.
-  async start(onLevel, { micOnly = false } = {}) {
-    if (this.ctx) this.stop(); // never leave an old mic or audio context running
+  // onMic(): called the moment the mic is capturing. onWarn(text): their audio could not be captured.
+  // Resolves true when the mic is listening, false when a Stop came first.
+  async start(onLevel, { micOnly = false, onWarn, label = micOnly ? 'mic' : 'call' } = {}) {
+    if (this.streams.length) this.stop(); // never leave an old mic running
     const run = ++this.run; // a Stop (or a newer Start) while this one is still starting cancels it
-    const ctx = new AudioContext({ sampleRate: 16000 }); this.ctx = ctx;
+    const t0 = performance.now(); const steps = {};
+    const mark = (k) => { steps[k] = performance.now() - t0; };
+    const stale = (...got) => { if (run === this.run) return false; got.forEach((st) => st && st.getTracks().forEach((t) => t.stop())); return true; };
+
+    // All at the same time: audio engine, mic, and (for a call) their audio.
+    const ctxP = this.warm().then((c) => { mark('engine'); return c; });
+    const micP = navigator.mediaDevices.getUserMedia(MIC).then((s) => { mark('mic'); return s; });
+    const sysP = micOnly ? null : navigator.mediaDevices.getDisplayMedia(SYS).then((s) => { mark('system'); return s; });
+    sysP?.catch(() => {}); // handled below; never an unhandled rejection if the mic fails first
+
+    let mic;
+    try { [, mic] = await Promise.all([ctxP, micP]); }
+    catch (e) { sysP?.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {}); window.rm?.perf?.(`${label}.fail`, { ...steps, step: 'mic' }); throw e; }
+    if (stale(mic)) { sysP?.then((s) => stale(s)).catch(() => {}); return false; }
     this.gate = new EchoGate(); this.gate.enabled = this.echoFilter;
-    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
-    try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
-    const stale = (...got) => { if (run === this.run) return false; got.forEach((st) => st.getTracks().forEach((t) => t.stop())); return true; };
-    if (stale()) return false;
+    try { await this.ctx.resume(); } catch { /* resumes on first sound */ }
+    this.streams = [mic];
+    this.attach(mic, 'me', onLevel, () => { mark('firstSound'); });
+    mark('live');
+    if (micOnly) { this.report(label, steps, t0, run); return true; }
 
-    const mic = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-    if (stale(mic)) return false;
-    this.streams = [mic]; // so stop() turns the mic off even if system audio fails below
-    if (micOnly) { this.attach(mic, 'me', onLevel); return true; }
-    // The main process answers this request with system "loopback" audio, so no picker shows.
-    // Only the sound is used. The browser insists on a video track too, so ask for the smallest, slowest one
-    // and stop it at once: copying a big screen 30 times a second slows the laptop and can make the mouse stutter.
-    const sys = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } }, audio: true });
-    sys.getVideoTracks().forEach((t) => t.stop());
-    if (stale(sys)) return false;
-    if (!sys.getAudioTracks().length) { sys.getTracks().forEach((t) => t.stop()); throw new Error('No system audio. Windows 10 or newer is needed.'); }
-
-    this.streams = [mic, sys];
-    this.attach(mic, 'me', onLevel);
-    this.attach(new MediaStream(sys.getAudioTracks()), 'them', onLevel);
+    // Their audio joins when it is ready. If it fails, the mic keeps working and you get a warning.
+    sysP.then((sys) => {
+      sys.getVideoTracks().forEach((t) => t.stop());
+      if (stale(sys)) return;
+      if (!sys.getAudioTracks().length) { sys.getTracks().forEach((t) => t.stop()); throw new Error('No system audio. Windows 10 or newer is needed.'); }
+      this.streams.push(sys);
+      this.attach(new MediaStream(sys.getAudioTracks()), 'them', onLevel);
+    }).catch((e) => {
+      if (run !== this.run) return;
+      steps.systemFailed = true;
+      onWarn?.(`Can't hear their side of the call (${e.message || 'no system audio'}). Your mic still works.`);
+    }).finally(() => this.report(label, steps, t0, run));
     return true;
   },
-  run: 0,
+
+  // One perf line per start, a few seconds in (so the first-sound time is in it).
+  report(label, steps, t0, run) {
+    setTimeout(() => { if (run === this.run || steps.live) window.rm?.perf?.(`${label}.start`, { ...steps }); }, 1500);
+  },
 
   // Echo filter (see echo.js). On laptop speakers, your mic also hears their sound.
   // That echo is sent as silence and does not move the You meter.
@@ -57,10 +102,12 @@ const Capture = {
   set echoFilter(on) { this._echo = on; if (this.gate) this.gate.enabled = on; },
   get echoFilter() { return this._echo !== false; },
 
-  attach(stream, speaker, onLevel) {
+  attach(stream, speaker, onLevel, onFirst) {
     const src = this.ctx.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(this.ctx, 'pcm');
+    let first = Boolean(!onFirst);
     node.port.onmessage = (e) => {
+      if (!first) { first = true; onFirst(); }
       const a = new Int16Array(e.data); let sum = 0;
       for (let i = 0; i < a.length; i += 4) sum += a[i] * a[i];
       const rms = Math.sqrt(sum / (a.length / 4)) / 32768;
@@ -75,13 +122,17 @@ const Capture = {
       onLevel?.(speaker, Math.min(1, level * 4)); // the meter shows only what counts as you
     };
     src.connect(node);
+    this.nodes.push(src, node);
   },
 
+  // Turns the mic off. The audio engine stays loaded (paused) so the next Start is quick.
   stop() {
     this.run++; // cancels a start that is still waiting for the mic
     this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
     this.streams = [];
-    this.ctx?.close(); this.ctx = null;
+    for (const n of this.nodes) { try { n.disconnect(); } catch { /* gone */ } if (n.port) n.port.onmessage = null; }
+    this.nodes = [];
+    try { this.ctx?.suspend(); } catch { /* fine */ }
   },
 };
 window.Capture = Capture;
