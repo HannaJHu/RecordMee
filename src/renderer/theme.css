@@ -868,8 +868,9 @@ label.haslink > .linkwrap, label.haslink > textarea { margin-right: -104px; widt
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Banners: the full one only on Home. Inside an open interview the header card is enough. */
-body:has(#ivMain:not([hidden])) .ivsub > .hero.art { display: none; }
-:root[data-theme="dark"] .hero.art { filter: brightness(.62) saturate(.85); }
+body:has(#ivMain:not([hidden])) .ivsub > .hero.art:not(.has-photo) { display: none; } /* your own page photos always show */
+:root[data-theme="dark"] .hero.art:not(.has-photo) { filter: brightness(.62) saturate(.85); }
+:root[data-theme="dark"] .hero.art.has-photo { filter: brightness(.9); } /* your photo stays bright */
 .ombre { opacity: 1; background-image: linear-gradient(90deg, rgba(155,135,245,.18), rgba(91,184,240,.16) 55%, rgba(255,143,177,.16)); }
 /* Celebration card sits above its confetti (the cheer squad stays on top) */
 canvas.confetti { z-index: 9999; }
