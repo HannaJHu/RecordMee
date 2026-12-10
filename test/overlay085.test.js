@@ -150,14 +150,26 @@ test('prepared answer when she reads the question herself (ME), on tap and hands
   // Tap: their question first
   r = findPrepared({ turns: [them('What would you say is your biggest weakness?'), me('Um, let me think.')], source: 'button', match });
   assert.equal(r.prepared.answer.full, 'I over prepare.'); assert.equal(r.from, 'them');
-  // Tap: no THEM line matches, so her own question counts
-  r = findPrepared({ turns: [them('Can you hear me okay?'), me('Tell me about a time you worked with a team. Um so on HyperXite')], source: 'manual', match });
+  // Tap: they asked no question lately, so her own question counts
+  r = findPrepared({ turns: [them('Okay, sounds good.'), me('Tell me about a time you worked with a team. Um so on HyperXite')], source: 'manual', match });
   assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
+  // 0.8.9: their question in the last 30 s always wins over her line, even when hers comes later and matches
+  r = findPrepared({ turns: [them('What would you say is your biggest weakness?'), me('So tell me about a time you worked with a team, right?')], source: 'manual', match });
+  assert.equal(r.prepared.answer.full, 'I over prepare.'); assert.equal(r.from, 'them');
+  // ... but a question of theirs from more than 30 s ago does not
+  const now = Date.now();
+  r = findPrepared({ turns: [{ ...them('What would you say is your biggest weakness?'), end: now - 45000 }, { ...me('Tell me about a time you worked with a team.'), end: now - 1000 }], source: 'manual', match, now });
+  assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.'); assert.equal(r.from, 'me');
+  // Her answer that starts like a question ("What I did was...") is never taken for a question
+  r = findPrepared({ turns: [them('Tell me about a time you worked with a team.'), me('Yeah. What I did on HyperXite was lead the magnet team.')], source: 'manual', match });
+  assert.equal(r.from, 'them');
   // Hands-free on their line: unchanged
   r = findPrepared({ turns: [them('so tell me about a time you had to work on a team')], source: 'auto', match });
   assert.equal(r.prepared.answer.full, 'On HyperXite I worked with twelve engineers.');
-  // Old lines (more than 4 back) are not used on tap
-  r = findPrepared({ turns: [them('What is your greatest weakness?'), me('a'), me('b'), me('c'), me('d')], source: 'button', match });
+  // Old lines (more than 6 back, or their question from more than 30 s ago) are not used on tap
+  r = findPrepared({ turns: [them('What is your greatest weakness?'), me('a'), me('b'), me('c'), me('d'), me('e'), me('f')], source: 'button', match });
+  assert.equal(r, null);
+  r = findPrepared({ turns: [{ ...them('What is your greatest weakness?'), end: now - 40000 }, { ...me('a'), end: now }], source: 'button', match, now });
   assert.equal(r, null);
 });
 

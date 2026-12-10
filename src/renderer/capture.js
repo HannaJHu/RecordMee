@@ -141,9 +141,11 @@ const Capture = {
       for (let i = 0; i < a.length; i += 4) sum += a[i] * a[i];
       const rms = Math.sqrt(sum / (a.length / 4)) / 32768;
       const now = performance.now(); let out = e.data; let level = rms;
-      if (speaker === 'them') this.gate.them(rms, now);
+      // 10 ms loudness steps, so the echo filter can match the shape of their sound in your mic (echo.js)
+      const env = typeof window.echoEnvelope === 'function' ? window.echoEnvelope(a) : undefined;
+      if (speaker === 'them') this.gate.them(rms, now, env);
       else {
-        const g = this.gate.me(rms, now);
+        const g = this.gate.me(rms, now, env);
         level = g.level;
         if (!g.you) out = new ArrayBuffer(e.data.byteLength); // send silence: this is their sound coming back through your mic
       }

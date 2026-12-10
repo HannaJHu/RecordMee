@@ -66,3 +66,11 @@ body { padding: var(--margin); }
 #heard { font-size: 14px; color: rgba(255,255,255,.9); text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); }
 #meta { font-size: 13px; opacity: .95; justify-content: flex-start; gap: 12px; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); }
 #chips { margin-left: auto; }
+
+/* 0.8.9: which saved answer this is, and Next match. Small, light text with a strong shadow, readable on any video. */
+#matchTop { display: none; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: rgba(255,255,255,.95);
+  text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); margin-bottom: 4px; min-width: 0; }
+#matchTop.on { display: flex; }
+#matchText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+#chipNext { flex: 0 0 auto; }
+#chipNext[hidden] { display: none; }

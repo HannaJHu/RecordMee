@@ -95,6 +95,7 @@ function setupTriggers() {
   triggers.setup(settings, {
     onTrigger: () => { send(panel, 'status', { keyHeard: Date.now() }); askAnswer('manual'); },
     onExpand: () => askAnswer('expand'),
+    onNextMatch: () => nextMatch(),
     onPanic: () => ov?.panic(),
     onStatus: (notes) => send(panel, 'status', { triggers: notes, hasHook: triggers.hasHook() }),
   });
@@ -122,9 +123,11 @@ function startCall() {
   call = {
     startedAt: Date.now(), counter, coachLog: [], lastNudge: 0, answering: null, usdAtStart: claude.usage.usd,
     turns: new Turns(onTurn), streams: {}, meSpeakingAt: 0, flushing: false,
-    // A call started for a chosen interview (Join call, or This call is happening now) is a real interview; else practice.
-    ivAtStart: interviews && interviews.data.liveInterview && interviews.data.liveInterview !== 'none' && interviews.get(interviews.data.liveInterview) ? interviews.data.liveInterview : '',
+    // "Which interview is this?" was answered when Start call was clicked: it holds for this call only (see beginCall).
+    ivAtStart: '',
   };
+  const pick = interviews ? interviews.beginCall(settings.mode === 'sales' ? { ivId: '', kind: 'practice' } : null) : null;
+  call.ivAtStart = pick && pick.kind === 'real' ? pick.ivId : '';
   // The library search is NOT built here. Its helper process loads the saved index when the app opens and
   // rebuilds it in the background only when the library changes (0.8.6 built it here: a minute of frozen call).
   library.startHelper(); // in case it stopped; does nothing when it is running
@@ -153,13 +156,14 @@ function startCall() {
     }
   } catch (e) {
     for (const s of Object.values(call.streams)) s.close(); // don't leave the first one open
-    call = null; return { ok: false, error: `Speech-to-text could not start: ${e.message}` };
+    interviews?.endCall(); call = null; return { ok: false, error: `Speech-to-text could not start: ${e.message}` };
   }
   sw.step('streams');
   // Answers without a fact sheet are generic. Say so up front.
   const warning = (settings.factSheet || '').trim().length < 200
     ? 'Your fact sheet is empty or very short, so answers will be generic. Fill it in on the "My facts" tab.' : '';
   ov?.startCall(); // the captions and the button appear for the call
+  triggers.setCallKeys(true); // Next match key, during calls only
   sw.done({ engine });
   return { ok: true, warning };
 }
@@ -167,7 +171,10 @@ function startCall() {
 async function stopCall() {
   if (!call) return;
   const ended = call; call = null;
+  // The call's interview, as it was at the end (she can switch it during the call). Cleared now: nothing lingers.
+  const pick = interviews ? interviews.endCall() : null;
   ov?.endCall(); // call over: captions and button go away
+  triggers.setCallKeys(false);
   setTimeout(() => { if (!call && Date.now() - screensAt > 10 * 60000) cacheScreens(); }, 5000); // fresh for the next call, never during one
   send(panel, 'capture', { stop: true });
   ended.answering?.abort();
@@ -176,11 +183,12 @@ async function stopCall() {
   const transcript = ended.turns.full();
   if (!transcript) return;
   const stats = ended.counter.snapshot(15);
-  const realIv = ended.ivAtStart && interviews ? interviews.get(ended.ivAtStart) : null;
+  const pickIv = pick && pick.ivId && interviews ? interviews.get(pick.ivId) : null;
+  const realIv = pickIv && pick.kind === 'real' ? pickIv : null;
   const record = { startedAt: new Date(ended.startedAt).toISOString(), mode: settings.mode, transcript, stats, coachLog: ended.coachLog,
-    ivId: realIv ? realIv.id : (interviews ? interviews.liveId() : ''), kind: realIv ? 'real' : 'practice',
-    // A clear name: "ASP Recruiter or HR screen", or "Practice call"
-    name: realIv ? `${realIv.company} ${STAGES[realIv.stage] || realIv.stage}` : 'Practice call' };
+    ivId: pickIv ? pickIv.id : '', kind: realIv ? 'real' : 'practice',
+    // A clear name: "ASP Recruiter or HR screen", "ASP practice", or "Practice call"
+    name: realIv ? `${realIv.company} ${STAGES[realIv.stage] || realIv.stage}` : pickIv ? `${pickIv.company} practice` : 'Practice call' };
   const dir = path.join(app.getPath('userData'), 'calls');
   const file = path.join(dir, `${record.startedAt.replace(/[:.]/g, '-')}.json`);
   // Save the transcript right away, so closing the app while the report is written doesn't lose the call.
@@ -208,7 +216,8 @@ async function stopCall() {
 // - What to improve is saved with the call report.
 async function analyzeCall(file) {
   const r = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const iv = interviews && (interviews.get(r.ivId) || interviews.get(interviews.liveId()));
+  // The interview picked for this call (real or practice). "Just practice, any bank": no interview gets its questions.
+  const iv = interviews && r.ivId ? interviews.get(r.ivId) : null;
   const { keys, models, geminiKind } = (() => { const k = aiKeys(); const cat = liveCatalog(); return { keys: k, geminiKind: settings.geminiKind,
     models: [...new Set([settings.sampleWriter, cat.groq?.models[0], cat.gemini?.models[0], 'claude-haiku-5-5'].filter((m) => m && k[providers.providerOf(m)]))] }; })();
   if (!models.length) throw new Error('Add an AI key in Settings first (Groq and Gemini are free).');
@@ -434,8 +443,48 @@ function alreadySaid(c) {
 // Where a saved answer came from, for the match line and the captions' status line:
 // "From your ASP bank · your kept answer" or "From your SpaceX bank · AI draft (not kept yet)".
 function whereFrom(p) {
-  const bank = p.company ? `From your ${p.company} bank` : 'From your saved answers';
-  return `${bank}${p.otherBank ? ' (not the bank you picked)' : ''} · ${p.kind === 'kept' ? 'your kept answer' : 'AI draft (not kept yet)'}`;
+  const co = String(p.company || '').split('(')[0].trim() || p.company;
+  const bank = co ? `From your ${co} bank` : 'From your saved answers';
+  return `${bank}${p.otherBank ? ' (another interview)' : ''} · ${p.kind === 'kept' ? 'your kept answer' : 'AI draft (not kept yet)'}`;
+}
+
+// The short match line: "ASP · Tell me about yourself · 92%", plus which of the saved answers this is.
+const shortCo = (c) => String(c || '').split('(')[0].trim();
+function matchOf(p, from, n) {
+  const pct = Math.round(Math.min(1, p.score) * 100);
+  return { matched: true, question: p.question.text, pct, from, bank: p.company, kind: p.kind, otherBank: p.otherBank, where: whereFrom(p),
+    line: [shortCo(p.company), p.question.text, `${pct}%`].filter(Boolean).join(' · '), n, total: call && call.match ? call.match.cands.length : 1 };
+}
+// A saved answer on screen: her own words, no AI call.
+function showPrepared(prepared, { source, heard, matchInfo, from }) {
+  const a = prepared.answer; const cues = Array.isArray(a.cues) ? a.cues : [];
+  const points = settings.addonCueCards && settings.cueMode === 'points';
+  call.answering?.abort(); call.answering = null;
+  call.lastPreparedQ = prepared.question.id;
+  ov?.showCaptions(); // hidden with the X: show again
+  both('answer', { state: 'start', source, heard, match: matchInfo });
+  if (!settings.hideHeadline) both('answer', { state: 'head', text: cues[0] || prepared.question.text });
+  // Your own full answer, word for word, so you can read it out. Just the key points if there is no full answer.
+  const rest = a.full && !points ? a.full : [...(points ? cues : cues.slice(1)), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
+  call.lastAnswer = rest;
+  if (rest) both('answer', { state: 'body', text: rest });
+  both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: whereFrom(prepared) });
+  perf.log('answer.prepared', { source, from, pct: matchInfo.pct, bank: prepared.ivId, kind: prepared.kind, other: prepared.otherBank, n: matchInfo.n });
+}
+// "Next match" (key or the chip on the captions): the next saved answer for the same question, up to 3,
+// then a fresh AI answer, then back to the first.
+function nextMatch() {
+  if (!call) { both('answer', { state: 'error', text: 'Start a call first.' }); return; }
+  const m = call.match;
+  if (!m || !m.heard) { both('answer', { state: 'error', text: 'Ask for an answer first. Then Next match shows other saved answers.' }); return; }
+  const show = (i) => { m.idx = i; const p = m.cands[i]; showPrepared(p, { source: 'next', heard: m.heard, from: m.from, matchInfo: matchOf(p, m.from, i) }); };
+  // m.idx: the saved answer on screen (0, 1, 2), -1 = an AI answer came first, cands.length = the AI answer after them.
+  if (m.idx >= m.cands.length || m.idx < 0) {
+    if (m.cands.length) { show(0); return; }
+    ov?.sendCaptions('nudge', { nudge: 'No saved answer is close to this question.' }); return; // the answer on screen stays
+  }
+  if (m.idx + 1 < m.cands.length) { show(m.idx + 1); return; }
+  m.idx = m.cands.length; askAnswer('next-ai'); // a fresh AI answer to the same question
 }
 
 async function askAnswer(source) {
@@ -444,7 +493,7 @@ async function askAnswer(source) {
 
   // You tapped, so the question just ended. Close it now instead of waiting for the speech engine's pause.
   // If only a few words were heard so far ("Tell me"), the rest is probably still coming: wait for it (1.2 s at most).
-  if (source !== 'auto' && source !== 'auto-me') {
+  if (source !== 'auto' && source !== 'auto-me' && source !== 'next-ai') {
     const c = call; const tap = (c.taps = (c.taps || 0) + 1);
     // Wait for a cut-off question only on the first tap, and not for Expand or Shorter. A second tap answers right away.
     if (!c.waiting && source !== 'expand' && source !== 'shorter') {
@@ -459,39 +508,36 @@ async function askAnswer(source) {
   let heard = call.turns.lastThem()?.text || '';
 
   // Your saved answer for this question (a Q&A bank: kept answers and answers prepared before the call).
-  // Shows instantly, no AI call. The bank picked on the Live call page is searched first, then the others.
+  // Shows instantly, no AI call. This call's interview first (see matchCandidates in interviews.js).
+  // source 'next-ai': "Next match" ran out of saved answers, so write a fresh AI answer to the same question.
   const expand = source === 'expand';
   const shorter = source === 'shorter';
+  const nextAi = source === 'next-ai';
   const points = settings.addonCueCards && settings.cueMode === 'points';
   if (shorter && !call.lastAnswer) { both('answer', { state: 'error', text: 'There is no answer to shorten yet.' }); return; }
-  const found = !expand && !shorter && interviews
-    ? findPrepared({ turns: call.turns.transcript, source, match: (t) => interviews.matchAnswer(t), lastAnswer: source === 'auto-me' ? call.lastAnswer : '' })
+  let asked = ''; // the text that was looked up (their question, or the question part of her line)
+  const found = !expand && !shorter && !nextAi && interviews
+    ? findPrepared({ turns: call.turns.transcript, source, match: (t) => { asked = t; return interviews.matchAnswer(t); }, lastAnswer: source === 'auto-me' ? call.lastAnswer : '' })
     : null;
   if (source === 'auto-me' && !found) return; // her own line only ever brings up a saved answer, never a new AI answer
   const prepared = found && found.prepared;
   if (found) heard = found.heard;
-  // Why this answer: shown under "Latest answer" on the Live call page.
-  const matchInfo = expand || shorter || !interviews ? null
-    : prepared ? { matched: true, question: prepared.question.text, pct: Math.round(Math.min(1, prepared.score) * 100), from: found.from,
-      bank: prepared.company, kind: prepared.kind, otherBank: prepared.otherBank, where: whereFrom(prepared) }
-    : (() => { const c = interviews.closest(heard); return c ? { matched: false, question: c.question, pct: c.pct } : { matched: false, question: '', pct: 0 }; })();
+  if (nextAi && call.match) heard = call.match.heard;
   if (source === 'auto-me' && prepared && prepared.question.id === call.lastPreparedQ) return; // she repeated the question while answering
-  if (prepared) {
-    const a = prepared.answer; const cues = Array.isArray(a.cues) ? a.cues : [];
-    call.answering?.abort(); call.answering = null;
-    call.lastPreparedQ = prepared.question.id;
-    ov?.showCaptions(); // hidden with the X: show again
-    both('answer', { state: 'start', source, heard, match: matchInfo });
-    if (!settings.hideHeadline) both('answer', { state: 'head', text: cues[0] || prepared.question.text });
-    // Your own full answer, word for word, so you can read it out. Just the key points if there is no full answer.
-    const rest = a.full && !points ? a.full : [...(points ? cues : cues.slice(1)), a.number && `Number ${a.number}`].filter(Boolean).join(' · ');
-    call.lastAnswer = rest;
-    if (rest) both('answer', { state: 'body', text: rest });
-    both('answer', { state: 'done', firstMs: 0, totalMs: 0, unchecked: [], partial: whereFrom(prepared) });
-    perf.log('answer.prepared', { source, from: found.from, pct: matchInfo.pct, bank: prepared.ivId, kind: prepared.kind, other: prepared.otherBank });
-    return;
+  // "Next match": up to 3 saved answers for this question, best first, then a fresh AI answer.
+  if (!expand && !shorter && !nextAi && interviews) {
+    const cands = interviews.matchCandidates(asked || heard, 3);
+    call.match = { heard: asked || heard, from: found ? found.from : 'them', cands, idx: prepared ? 0 : -1 };
   }
-
+  // Why this answer: shown under "Latest answer" on the Live call page and on top of the captions.
+  const matchInfo = expand || shorter || !interviews ? null
+    : prepared ? matchOf(prepared, found.from, 0)
+    : (() => {
+      const total = call.match ? call.match.cands.length : 0;
+      const c = interviews.closest(heard);
+      return { matched: false, question: c ? c.question : '', pct: c ? c.pct : 0, total, n: 0, viaNext: nextAi };
+    })();
+  if (prepared) { showPrepared(prepared, { source, heard, matchInfo, from: found.from }); return; }
   const transcript = call.turns.recent(150);
   // A new AI answer needs your AI keys (your own prepared answers above don't).
   const keys = aiKeys();
@@ -643,6 +689,7 @@ function setupIPC() {
     const was = settings;
     settings = store.saveSettings(patch);
     applyShareHiding(); setupTriggers();
+    if ('factSheet' in patch) interviews?.setFacts(settings.factSheet);
     if (patch.overlay || 'showButton' in patch || 'buttonStyle' in patch) ov?.place();
     if (patch.sttEngine === 'local' && was.sttEngine !== 'local') warmLocal();
     if (call) call.counter.setFillers(settings.fillerWords);
@@ -769,7 +816,7 @@ function setupIPC() {
   });
   const ivState = () => {
     for (const d of Object.keys(DRILLS)) interviews.get(d); // make sure both practice sets exist
-    return { ...interviews.data, stages: STAGES, targets: TARGET,
+    return { ...interviews.data, stages: STAGES, targets: TARGET, callPick: interviews.inCall ? interviews.callPick : null, inCall: Boolean(interviews.inCall),
       progress: Object.fromEntries([...interviews.data.interviews.map((iv) => iv.id), ...Object.keys(DRILLS)].map((id) => [id, interviews.progress(id)])) };
   };
   const wrap = (fn) => async (...a) => { try { return { ok: true, ...(await fn(...a)) }; } catch (e) { return { ok: false, error: claude.friendlyError(e) }; } };
@@ -782,7 +829,8 @@ function setupIPC() {
   });
   ipcMain.handle('iv:delete', (_e, id) => { interviews.deleteInterview(id); return ivState(); });
   ipcMain.handle('iv:active', (_e, id) => { interviews.setActive(id); return ivState(); });
-  ipcMain.handle('iv:live', (_e, id) => { interviews.setLive(id); return ivState(); });
+  // The interview this call is for (Start call question, Join call, or the switcher during a call). kind: 'real' | 'practice'.
+  ipcMain.handle('iv:live', (_e, id, kind) => { interviews.setLive(id, kind === 'practice' ? 'practice' : 'real'); return ivState(); });
   ipcMain.handle('iv:bank', (_e, id) => { interviews.setBank(id); return ivState(); });
   // Add an interview to your calendar: a calendar file (opens Outlook or Windows Calendar), or Google Calendar in your browser.
   ipcMain.handle('iv:calendar', wrap(async (_e, ivId, kind) => {
@@ -1259,6 +1307,7 @@ Return JSON only: {"speakers":["ME","THEM", ...]} with exactly ${lines.length} i
   });
   ipcMain.on('trigger', () => askAnswer('button'));
   ipcMain.on('expand', () => askAnswer('expand'));
+  ipcMain.on('nextMatch', () => nextMatch());
   ipcMain.on('shorter', () => askAnswer('shorter'));
   // A link you clicked in a text box opens in your browser (web links only).
   ipcMain.on('link:open', (_e, url) => { try { const u = new URL(String(url)); if (u.protocol === 'https:' || u.protocol === 'http:') shell.openExternal(u.href); } catch { /* not a link */ } });
@@ -1312,6 +1361,7 @@ app.whenReady().then(() => {
   settings = store.getSettings();
   library = new Library(path.join(app.getPath('userData'), 'library'));
   interviews = new Interviews(app.getPath('userData'));
+  interviews.setFacts(settings.factSheet); // her project words fix misheard words in questions
   attachments = new Attachments(app.getPath('userData'));
   readMyFiles().catch(() => {});
   spending.init(app.getPath('userData'));

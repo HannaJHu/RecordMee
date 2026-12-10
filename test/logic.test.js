@@ -49,3 +49,17 @@ test('tap before the pause still includes the question, without repeating it lat
   assert.deepEqual(t.segment({ speaker: 'them', text: 'What was the hardest part of your test stand?', isFinal: true, endOfTurn: true }), { dup: true });
   assert.equal(got.length, 1);
 });
+
+test('0.8.9: echo lines are dropped even when a few words were heard differently; her answer that reuses their words is kept', () => {
+  const { Turns, echoShare } = require('../src/main/turns');
+  const t = new Turns(() => {});
+  t.segment({ speaker: 'them', text: 'Can you walk me through the HyperXite levitation magnets you designed last year?', isFinal: true, endOfTurn: true });
+  // The mic heard their words through the laptop speakers, a little differently
+  assert.deepEqual(t.segment({ speaker: 'me', text: 'can you walk me through the hyper excite levitation magnet you design last year', isFinal: true }), { echo: true });
+  assert.deepEqual(t.segment({ speaker: 'me', text: 'walk me through the levitation magnets you designed', isFinal: true }), { echo: true });
+  // Her own answer, using some of their words, is kept
+  assert.deepEqual(t.segment({ speaker: 'me', text: 'Sure, so the levitation magnets were a Halbach array I designed in Ansys.', isFinal: true }), {});
+  t.segment({ speaker: 'them', text: 'What is your greatest weakness?', isFinal: true, endOfTurn: true });
+  assert.deepEqual(t.segment({ speaker: 'me', text: 'My greatest weakness is that I over prepare.', isFinal: true }), {});
+  assert.ok(echoShare('my greatest weakness is', 'what is your greatest weakness') < 0.75);
+});

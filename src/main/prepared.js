@@ -5,11 +5,13 @@
 const { similar } = require('./turns');
 const { isQuestion } = require('./question');
 
-const LEAD = /^(?:(?:so|okay|ok|alright|all right|great|and|now|um|uh|well|next|first|then|question)[,.]?\s+)*/i;
+const LEAD = /^(?:(?:so|okay|ok|alright|all right|great|and|now|um|uh|well|next|first|then|question|(?:the|my|next|first|this|here is the|here's the) question(?: is)?|question is)[,.:]?\s+)*/i;
 const QWORD = /^(what|what's|whats|how|how's|why|when|where|which|who|whose|can|could|would|will|do|does|did|is|are|was|were|have|has|should|tell me|walk me through|describe|explain|give me an example|talk (?:to me )?about)\b/i;
 
 const sentences = (t) => String(t || '').trim().split(/(?<=[.!?])\s+/).filter(Boolean);
-const isAsk = (s) => /\?\s*$/.test(s) || QWORD.test(s.replace(LEAD, ''));
+// "What I did was..." and "How we fixed it..." start like questions but are her answer.
+const STATEMENT = /^(?:what|how|why|when|where|which|who)\s+(?:i|we|my|our|i'm|im|i've)\b/i;
+const isAsk = (s) => { const t = s.replace(LEAD, ''); return /\?\s*$/.test(s) || (QWORD.test(t) && !STATEMENT.test(t)); };
 
 // The question in one of her lines ('' when there is none). Only the first 3 sentences are looked at:
 // she reads the question first and then starts her answer. With no punctuation (free speech-to-text)
@@ -33,7 +35,8 @@ const looksLikeQuestion = (text) => Boolean(questionPart(text)) && String(text).
 // source: 'auto' (they just finished a line), 'auto-me' (she just finished a line), anything else = she tapped.
 // lastAnswer: the answer on screen now, so reading it out loud never triggers another one.
 // Returns { prepared, heard, from: 'them'|'me' } or null.
-function findPrepared({ turns, source, match, lastAnswer = '' }) {
+const RECENT_MS = 30000; // their question counts for about 30 s
+function findPrepared({ turns, source, match, lastAnswer = '', now = Date.now() }) {
   const list = turns || [];
   const reading = (t) => lastAnswer && similar(t, lastAnswer) > 0.5;
   if (source === 'auto') {
@@ -48,23 +51,33 @@ function findPrepared({ turns, source, match, lastAnswer = '' }) {
     const m = match(q);
     return m ? { prepared: m, heard: q, from: 'me' } : null;
   }
-  // Tapped: the newest question in the last 4 lines is the one to answer (their line, or the question part of hers).
+  // Tapped. Their newest question in the last ~30 s is the one to answer, even when she has started answering
+  // ("So what I did was..."): her line is never picked over their question.
+  // Only when they asked nothing lately does her own line count, and only if it reads as a question
+  // (in practice calls she reads the question out loud herself).
   // An older question is never answered instead, so a new question with no saved answer gets a fresh AI answer.
-  // If no line looks like a question at all, try whole lines, newest first (their voice can land in her mic
-  // without question words).
-  const recent = list.slice(-4).reverse();
+  const recent = list.slice(-6).reverse();
+  const fresh = (t) => !t.end || now - t.end <= RECENT_MS;
+  const theirs = recent.filter((t) => t.speaker === 'them' && fresh(t));
+  const ask = theirs.find((t) => isQuestion(t.text) !== 'no');
+  if (ask) { const m = match(ask.text); return m ? { prepared: m, heard: ask.text, from: 'them' } : null; }
   for (const t of recent) {
-    const text = t.speaker === 'them' ? (isQuestion(t.text) !== 'no' ? t.text : '') : (reading(t.text) ? '' : questionPart(t.text));
-    if (!text) continue;
-    const m = match(text);
-    return m ? { prepared: m, heard: text, from: t.speaker } : null;
+    if (t.speaker !== 'me' || reading(t.text)) continue;
+    const q = questionPart(t.text); if (!q) continue;
+    const m = match(q);
+    return m ? { prepared: m, heard: q, from: 'me' } : null;
   }
-  for (const t of recent) {
-    if (t.speaker === 'me' && reading(t.text)) continue;
-    const m = match(t.text);
-    if (m) return { prepared: m, heard: t.text, from: t.speaker };
+  // No line looks like a question: try their recent lines whole, newest first (a question without question words).
+  // Her whole lines only when they said nothing lately (their voice can land in her mic on laptop speakers).
+  for (const t of theirs) { const m = match(t.text); if (m) return { prepared: m, heard: t.text, from: 'them' }; }
+  if (!theirs.length) {
+    for (const t of recent) {
+      if (t.speaker !== 'me' || reading(t.text) || !fresh(t)) continue;
+      const m = match(t.text);
+      if (m) return { prepared: m, heard: t.text, from: 'me' };
+    }
   }
   return null;
 }
 
-module.exports = { questionPart, looksLikeQuestion, findPrepared };
+module.exports = { questionPart, looksLikeQuestion, findPrepared, RECENT_MS };

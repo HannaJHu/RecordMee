@@ -21,6 +21,7 @@ const SAVED = [
   'Tell me about a time you showed leadership.',
 ];
 
+const COMPANY = [0, 2, 3, 9]; // about her or the company: yourself, why ASP, weakness, five years
 // heard (as speech-to-text writes it) -> index of the saved question it must match
 const MUST_MATCH = [
   ['so tell me about a time you had to work on a team', 1],
@@ -92,6 +93,8 @@ for (const [label, pickLive] of [['the right interview is picked', (s) => s.ivs.
       const s = setup({ draftsOnly }); pickLive(s);
       for (const [heard, i] of MUST_MATCH) {
         const m = s.ivs.matchAnswer(heard);
+        // 0.8.9: questions about her or the company only use the picked interview's bank (Tesla has none saved).
+        if (label === 'the wrong interview is picked' && COMPANY.includes(i)) { assert.equal(m, null, `"${heard}" used another company's answer`); continue; }
         assert.ok(m, `no match for "${heard}"`);
         assert.equal(m.answer.full, `My answer ${i}`, `"${heard}" matched "${m.question.text}"`);
         assert.equal(m.prepared, draftsOnly);
@@ -147,44 +150,63 @@ function twoBanks() {
   return { ivs, asp, spx, qa, qs };
 }
 
-test('two banks with the same question: her kept answer beats an AI draft (no bank picked)', () => {
+test('two banks with the same question, no interview picked: her kept answer beats an AI draft', () => {
   const { ivs, asp, spx } = twoBanks();
-  assert.equal(ivs.data.activeInterview, spx); // the last practiced interview does not decide it any more
-  assert.equal(ivs.bankId(), ''); // never picked: All my banks
+  assert.equal(ivs.data.activeInterview, spx); // the last practiced interview does not decide it
+  assert.equal(ivs.bankId(), ''); // never picked: Just practice, any bank
   const m = ivs.matchAnswer('Great, so to start, can you tell me a little about yourself?');
   assert.equal(m.answer.full, 'My kept intro.'); assert.equal(m.kind, 'kept'); assert.equal(m.ivId, asp);
   assert.equal(m.company, 'ASP'); assert.equal(m.otherBank, false);
-  ivs.setBank(''); // All my banks, picked on purpose
+  ivs.setBank(''); // picked on purpose
   assert.equal(ivs.matchAnswer('tell me about yourself').answer.full, 'My kept intro.');
 });
 
-test('0.8.7: her kept answer in another bank beats a draft in the picked bank; it is labeled as another bank', () => {
+test('0.8.9: company questions only use the picked interview; a SpaceX call never shows the ASP intro', () => {
   const { ivs, asp, spx } = twoBanks();
   ivs.setBank(spx);
   const m = ivs.matchAnswer('tell me about yourself');
-  assert.equal(m.answer.full, 'My kept intro.'); assert.equal(m.kind, 'kept'); assert.equal(m.prepared, false); assert.equal(m.otherBank, true); assert.equal(m.ivId, asp);
-  // With no kept answer anywhere, the picked bank's draft is used (before another bank's draft).
-  ivs.question(asp, ivs.data.interviews.find((x) => x.id === asp).questions[0].id).answer = null;
-  ivs.saveDraft(asp, ivs.data.interviews.find((x) => x.id === asp).questions[0].id, { cues: ['Other'], full: 'Other bank draft.' });
-  const d = ivs.matchAnswer('tell me about yourself');
-  assert.equal(d.answer.full, 'AI draft intro.'); assert.equal(d.kind, 'draft'); assert.equal(d.prepared, true); assert.equal(d.otherBank, false);
-  ivs.keepAnswer(asp, ivs.data.interviews.find((x) => x.id === asp).questions[0].id, { cues: ['Kept'], full: 'My kept intro.' });
+  assert.equal(m.answer.full, 'AI draft intro.'); assert.equal(m.kind, 'draft'); assert.equal(m.ivId, spx); assert.equal(m.otherBank, false);
+  // SpaceX with no saved intro: a fresh AI answer, not ASP's
+  const sq = ivs.data.interviews.find((x) => x.id === spx).questions[0]; ivs.dropDraft(spx, sq.id);
+  assert.equal(ivs.matchAnswer('tell me about yourself'), null);
   ivs.setBank(asp);
-  const k = ivs.matchAnswer('tell me about yourself');
-  assert.equal(k.answer.full, 'My kept intro.'); assert.equal(k.kind, 'kept');
+  assert.equal(ivs.matchAnswer('tell me about yourself').answer.full, 'My kept intro.');
 });
 
-test('a picked bank with no match: other banks are used (kept first) and marked as another bank', () => {
-  const { ivs, spx, asp } = twoBanks();
+test('0.8.9: other questions may use any bank: this interview kept, its draft, then other banks kept, then drafts', () => {
+  const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match9-')));
+  const asp = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
+  const spx = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id;
   const tesla = ivs.upsertInterview({ company: 'Tesla', stage: 'recruiter' }).id;
-  ivs.setBank(tesla);
-  const m = ivs.matchAnswer('tell me about yourself');
-  assert.equal(m.answer.full, 'My kept intro.'); assert.equal(m.otherBank, true); assert.equal(m.ivId, asp);
-  // A draft is used only when no kept answer matches anywhere.
-  const [q2] = ivs.addQuestions(spx, ['Why do you want to work on rockets?'], 'ai');
-  ivs.saveDraft(spx, q2.id, { cues: ['Mars'], full: 'Rockets draft.' });
-  const d = ivs.matchAnswer('so why do you want to work on rockets');
-  assert.equal(d.answer.full, 'Rockets draft.'); assert.equal(d.kind, 'draft'); assert.equal(d.otherBank, true);
+  const [qa] = ivs.addQuestions(asp, ['Tell me about a time you failed.'], 'mine');
+  const [qs] = ivs.addQuestions(spx, ['Tell me about a time you failed.'], 'ai');
+  ivs.keepAnswer(asp, qa.id, { cues: ['K'], full: 'ASP kept failure.' });
+  ivs.saveDraft(spx, qs.id, { cues: ['D'], full: 'SpaceX draft failure.' });
+  ivs.setBank(spx);
+  assert.equal(ivs.matchAnswer('tell me about a time you failed at something').answer.full, 'SpaceX draft failure.');
+  ivs.setBank(tesla); // nothing in Tesla: another bank's kept answer, marked as another bank
+  const m = ivs.matchAnswer('tell me about a time you failed at something');
+  assert.equal(m.answer.full, 'ASP kept failure.'); assert.equal(m.otherBank, true);
+  ivs.setBank(asp);
+  assert.equal(ivs.matchAnswer('tell me about a time you failed at something').answer.full, 'ASP kept failure.');
+  // Next match: the other bank's answer is offered second
+  const c = ivs.matchCandidates('tell me about a time you failed at something', 3);
+  assert.deepEqual(c.map((x) => x.answer.full), ['ASP kept failure.', 'SpaceX draft failure.']);
+});
+
+test('0.8.9: a company they name picks that bank, never another company\'s "why" answer', () => {
+  const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match10-')));
+  const asp = ivs.upsertInterview({ company: 'ASP (Advanced Sterilization Products)', stage: 'recruiter' }).id;
+  const spx = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id;
+  const add = (iv, text, full) => { const [q] = ivs.addQuestions(iv, [text], 'mine'); ivs.keepAnswer(iv, q.id, { cues: ['c'], full }); };
+  add(asp, 'Why ASP?', 'ASP why.'); add(spx, 'Why SpaceX?', 'SpaceX why.'); add(spx, 'Why do you want to work in aerospace?', 'Aerospace why.');
+  ivs.setBank('');
+  for (const t of ['why do you want to work at a s p', 'So why A.S.P.?', 'what made you apply to advanced sterilization products']) assert.equal(ivs.matchAnswer(t)?.answer.full, 'ASP why.', t);
+  for (const t of ['why do you want to work at space x', 'why space ex', 'so why spacex']) assert.equal(ivs.matchAnswer(t)?.answer.full, 'SpaceX why.', t);
+  ivs.setBank(spx);
+  assert.equal(ivs.matchAnswer('why do you want to work at a s p'), null); // they named ASP in a SpaceX call: a fresh answer
+  assert.equal(ivs.matchAnswer('why do you want to work in aerospace').answer.full, 'Aerospace why.');
+  assert.equal(ivs.matchAnswer('how many spaces are in a line'), null); // "spaces" is not SpaceX
 });
 
 test('within the picked bank, a kept answer beats a draft of a close question', () => {
@@ -207,13 +229,12 @@ test('what she said in an earlier call (a transcript draft) is never shown live;
   ivs.setBank('');
   assert.equal(ivs.matchAnswer('tell me about yourself'), null);
   assert.equal(ivs.question(a, q.id).draft.fromCall, true); // still there for her to keep, edit or drop
-  // An AI draft in another bank is used instead; her call words are not.
+  // An AI draft in another bank is not used either: "Tell me about yourself" only uses this interview's bank.
   const b = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id;
   const [qb] = ivs.addQuestions(b, ['Tell me about yourself.'], 'ai');
   ivs.saveDraft(b, qb.id, { cues: ['EE at UCI'], full: 'AI intro.' });
   ivs.setBank(a);
-  const m = ivs.matchAnswer('tell me about yourself');
-  assert.equal(m.answer.full, 'AI intro.'); assert.equal(m.otherBank, true);
+  assert.equal(ivs.matchAnswer('tell me about yourself'), null);
   // Once she keeps it, it is her answer and is used.
   ivs.keepAnswer(a, q.id, { cues: ['Hi, I am Hanna'], full: 'Hi, I am Hanna, an electrical engineering student.' });
   assert.equal(ivs.matchAnswer('tell me about yourself').answer.full, 'Hi, I am Hanna, an electrical engineering student.');

@@ -233,7 +233,8 @@ function fill(s) {
   $('skipSilenceRow').hidden = s.sttEngine !== 'deepgram';
   $('triggerMouseButton').value = String(s.triggerMouseButton || 0);
   $('triggerAccelerator').value = s.triggerAccelerator || ''; $('expandAccelerator').value = s.expandAccelerator || '';
-  $('panicAccelerator').value = s.panicAccelerator || '';
+  $('panicAccelerator').value = s.panicAccelerator || ''; $('nextMatchAccelerator').value = s.nextMatchAccelerator || '';
+  const nk = s.nextMatchAccelerator ? ` (${s.nextMatchAccelerator})` : ''; $('nextMatchBtn').title = `Show the next saved answer for this question${nk}`;
   $('dailyCapUSD').value = s.dailyCapUSD;
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
   $('themeBtn').textContent = s.theme === 'dark' ? '☀ Light' : '☾ Dark';
@@ -398,7 +399,7 @@ document.querySelectorAll('#tab-settings [data-logo="codex"] svg').forEach((svg,
 
 // Key recorder: click the box, press a key. Turns it into an Electron accelerator. Backspace clears it.
 const NAMES = { ' ': 'Space', ScrollLock: 'Scrolllock', NumLock: 'Numlock', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc' };
-for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator']) {
+for (const id of ['triggerAccelerator', 'panicAccelerator', 'expandAccelerator', 'nextMatchAccelerator']) {
   $(id).addEventListener('keydown', (e) => {
     e.preventDefault();
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
@@ -479,18 +480,32 @@ $('callBtn').addEventListener('click', () => {
   if (inCall || starting) { stopCall(); return; }
   if (Capture.streams.length) { warn('Stop the sample recording first.'); return; }
   Capture.open();
-  if (S && S.consentRemembered) { beginCall(); return; }
+  // One question first: which interview is this? (Its answer holds for this call only.)
+  // Sales calls have no interview, so there is nothing to ask.
+  const ask = S.mode !== 'sales' && window.IV;
+  if (S && S.consentRemembered) {
+    if (!ask) { beginCall(); return; }
+    window.IV.renderCallPick($('callPickBox')); consentGoing = false; $('callPickDlg').showModal(); $('callPickGo').focus(); return;
+  }
   $('interviewNote').hidden = S.mode !== 'interview-practice';
+  $('consentPick').hidden = !ask; if (ask) window.IV.renderCallPick($('consentPick'));
   $('consentOk').checked = false; $('consentRemember').checked = false; $('consentGo').disabled = true;
   consentGoing = false; $('consent').showModal();
 });
 $('consentOk').addEventListener('change', () => { $('consentGo').disabled = !$('consentOk').checked; });
 $('consentCancel').addEventListener('click', () => $('consent').close());
 // Closed without Start (Cancel or Esc): the mic that was opening early goes off.
-$('consent').addEventListener('close', () => { if (!consentGoing && !inCall && !starting) Capture.stop(); });
-$('consentGo').addEventListener('click', () => {
+for (const d of ['consent', 'callPickDlg']) $(d).addEventListener('close', () => { if (!consentGoing && !inCall && !starting) { Capture.stop(); window.IV?.clearPreselect(); } });
+$('consentGo').addEventListener('click', async () => {
   consentGoing = true; $('consent').close();
   if ($('consentRemember').checked) save({ consentRemembered: true });
+  if (!$('consentPick').hidden) await window.IV.applyCallPick($('consentPick'));
+  beginCall();
+});
+$('callPickCancel').addEventListener('click', () => $('callPickDlg').close());
+$('callPickGo').addEventListener('click', async () => {
+  consentGoing = true; $('callPickDlg').close();
+  await window.IV.applyCallPick($('callPickBox'));
   beginCall();
 });
 $('consentAgain').addEventListener('click', () => save({ consentRemembered: false }));
@@ -526,6 +541,7 @@ async function beginCall() {
 }
 $('askBtn').addEventListener('click', () => api.trigger());
 $('expandBtn').addEventListener('click', () => api.expand());
+$('nextMatchBtn').addEventListener('click', () => api.nextMatch());
 $('recapBtn').addEventListener('click', () => { closeCallMore(); api.recap(); });
 $('shorterBtn').addEventListener('click', () => { closeCallMore(); api.shorter(); });
 // More: What they asked and Shorter sit in a small menu on smaller windows (on wide windows they show in the bar).
@@ -578,6 +594,8 @@ function setLive(on) {
   document.body.classList.toggle('incall', on); // during a call, Answer now and End call stay on every page
   $('recapBtn').disabled = !on; $('shorterBtn').disabled = !on; if (!on) closeCallMore();
   $('transcriptEmpty').hidden = on || $('transcript').childElementCount > 0;
+  if (!on) $('nextMatchBtn').hidden = true;
+  window.IV?.reload(); // the call's interview shows during the call and is cleared after it
 }
 
 // The call ended from the app side (for example the window closed): turn the mic off.
@@ -629,12 +647,17 @@ api.onAnswer((a) => {
 // Why this answer: which saved question matched (and how closely), or the closest one when none did.
 function showMatch(m) {
   const el = $('matchLine');
-  if (!m) { el.hidden = true; return; }
+  if (!m) { el.hidden = true; $('nextMatchBtn').hidden = true; return; }
   el.hidden = false; el.classList.toggle('hit', Boolean(m.matched));
   const q = (t) => `<b>${esc(t.length > 120 ? `${t.slice(0, 117)}...` : t)}</b>`;
+  const of = m.total > 1 ? ` · ${m.n + 1} of ${m.total}` : '';
+  // "ASP · Tell me about yourself · 92%", then where it came from.
   el.innerHTML = m.matched
-    ? `Matched your saved answer to: ${q(m.question)} (${m.pct}%)${m.from === 'me' ? '. Heard in your voice.' : ''}${m.where ? `<br>${esc(m.where)}${m.kind === 'draft' ? '. Keep it on the Interview page to make it yours.' : ''}` : ''}`
-    : m.question ? `No saved answer matched. Closest: ${q(m.question)} (${m.pct}%)` : 'No saved answers to match yet.';
+    ? `${q(`${m.line || `${m.question} · ${m.pct}%`}${of}`)}${m.from === 'me' ? ' · heard in your voice' : ''}${m.where ? `<br>${esc(m.where)}${m.kind === 'draft' ? '. Keep it on the Interview page to make it yours.' : ''}` : ''}`
+    : `${m.viaNext ? 'New AI answer. ' : ''}${m.question ? `No saved answer matched. Closest ${q(m.question)} (${m.pct}%)` : 'No saved answers to match yet.'}`;
+  const btn = $('nextMatchBtn');
+  btn.hidden = !inCall || !(m.matched || m.total);
+  btn.textContent = m.matched && m.n + 1 >= m.total ? 'Fresh AI answer' : 'Next match';
 }
 
 api.onNudge((n) => {

@@ -96,7 +96,21 @@ function moveTo(next) {
   if (done && pos >= spans.length) { clearTimeout(clearTimer); clearTimer = setTimeout(clear, 12000); }
 }
 
-function clear() { answer = ''; pos = 0; setText(''); $('heard').textContent = ''; timing.textContent = ''; stopAuto(); $('chips').hidden = true; }
+function clear() { answer = ''; pos = 0; setText(''); $('heard').textContent = ''; showMatch(null); timing.textContent = ''; stopAuto(); $('chips').hidden = true; }
+
+// Which saved answer this is, on top: "ASP · Tell me about yourself · 92%", and the Next match chip
+// (the next saved answer for the same question, then a fresh AI answer). Shown before the words, so they never move.
+function showMatch(m) {
+  const line = $('matchText'); const chip = $('chipNext');
+  if (!m) { line.textContent = ''; chip.hidden = true; $('matchTop').classList.remove('on'); return; }
+  const of = m.total > 1 ? ` · ${m.n + 1} of ${m.total}` : '';
+  line.textContent = m.matched ? `${m.line || m.question}${of}` : m.viaNext ? 'New AI answer' : m.total ? 'New AI answer · saved answers are close' : '';
+  chip.hidden = !(m.matched || m.total);
+  chip.textContent = m.matched && m.n + 1 >= m.total ? 'Fresh AI answer' : 'Next match'; // after the last saved answer: a fresh AI answer
+  chip.title = chip.textContent === 'Fresh AI answer' ? 'Write a fresh AI answer to this question instead' : `Show ${m.matched ? 'the next' : 'a'} saved answer for this question`;
+  $('matchTop').classList.toggle('on', Boolean(line.textContent || !chip.hidden));
+}
+$('chipNext').addEventListener('click', (e) => { e.stopPropagation(); window.rm.nextMatch(); });
 
 function showState() {
   stateEl.classList.toggle('paused', paused);
@@ -153,7 +167,7 @@ function endPress(e) {
     if (i >= 0) { paused = false; showState(); moveTo(follower.jump(i)); }
   }
 }
-for (const [el, kind] of [[$('grip'), 'move'], [view, 'move'], [$('heard'), 'move'], [$('resize'), 'resize']]) {
+for (const [el, kind] of [[$('grip'), 'move'], [view, 'move'], [$('heard'), 'move'], [$('matchText'), 'move'], [$('resize'), 'resize']]) {
   el.addEventListener('pointerdown', (e) => { e.stopPropagation(); startPress(e, kind); });
   el.addEventListener('pointermove', (e) => {
     if (!press) return;
@@ -187,6 +201,7 @@ window.rm.onAnswer((a) => {
     pos = 0; done = false; paused = false; heardFinal = ''; heardInterim = ''; follower.reset('');
     stopAuto(); setText('', 'Thinking...'); $('chips').hidden = true; // a soft hint in the captions until the first words come
     $('heard').textContent = a.heard ? `Heard: ${a.heard}` : '';
+    if (a.source !== 'recap') showMatch(a.match);
     timing.textContent = a.source === 'auto' ? 'auto answer' : 'thinking...';
     box.classList.remove('empty');
   } else if (a.state === 'head') {

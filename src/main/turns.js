@@ -9,6 +9,33 @@ function similar(a, b) {
   return both / Math.min(A.size, B.size);
 }
 
+// Two words heard as "the same word": equal, one letter off (for words of 4+ letters), or the same start.
+function sameWord(a, b) {
+  if (a === b) return true;
+  if (a.length < 4 || b.length < 4) return false;
+  if (a.slice(0, 5) === b.slice(0, 5) && a.length >= 5 && b.length >= 5) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; let j = 0; let diff = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++diff > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return diff + (a.length - i) + (b.length - j) <= 1;
+}
+// The share of her line's words found, in the same order, in their recent words (longest common run, fuzzy words).
+function echoShare(mine, theirs) {
+  const A = norm(mine).split(' ').filter(Boolean); const B = norm(theirs).split(' ').filter(Boolean).slice(-200);
+  if (!A.length || !B.length) return 0;
+  let prev = new Array(B.length + 1).fill(0);
+  for (let i = 1; i <= A.length; i++) {
+    const cur = [0];
+    for (let j = 1; j <= B.length; j++) cur[j] = sameWord(A[i - 1], B[j - 1]) ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    prev = cur;
+  }
+  return prev[B.length] / A.length;
+}
+
 const SHORT_WORDS = 4; // fewer words than this is "very short" (e.g. "Tell me")
 const wordCount = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length;
 
@@ -58,9 +85,15 @@ class Turns {
     return {};
   }
 
+  // Her mic line is their words coming back through the speakers when, in order, most of its words are their
+  // recent words (8 s), allowing for words the speech engine heard a little differently ("hyper excite", "magnet"/"magnets").
+  // Her own answer that reuses a few of their words ("My greatest weakness is...") is kept: the order and the share differ.
   isEcho(text, now) {
-    this.recentThem = this.recentThem.filter((r) => now - r.t < 6000);
-    return this.recentThem.some((r) => similar(text, r.text) > 0.7 && norm(text).split(' ').length >= 3);
+    this.recentThem = this.recentThem.filter((r) => now - r.t < 8000);
+    if (norm(text).split(' ').length < 3) return false;
+    if (this.recentThem.some((r) => similar(text, r.text) > 0.7)) return true;
+    const theirs = this.recentThem.map((r) => r.text).join(' ');
+    return echoShare(text, theirs) >= 0.75;
   }
 
   // When you tap, the question may still be "in progress" (no pause yet). Close it now with the words so far.
@@ -119,4 +152,4 @@ class Turns {
   lastThem() { for (let i = this.transcript.length - 1; i >= 0; i--) if (this.transcript[i].speaker === 'them') return this.transcript[i]; return null; }
 }
 
-module.exports = { Turns, similar, waitForWords, wordCount, SHORT_WORDS };
+module.exports = { Turns, similar, echoShare, waitForWords, wordCount, SHORT_WORDS };

@@ -276,9 +276,9 @@
   <section id="tab-live" class="tab">
     <div class="hero art slim" data-art="live" data-photo="live"><div class="herotext"><h2>Answers while <span class="ombre">you talk</span>.</h2><p>Put on headphones, then click Start call.</p><p class="small consentnote">Tell people on the call before you record. <button id="consentAgain" class="linkbtn small" hidden>Ask me before each call again</button></p></div></div>
     <div class="card bankcard">
-      <h2>Q&amp;A bank for exact answers</h2>
-      <p class="muted small">Pick the interview whose saved answers you want. When a question matches one of them, the captions show your own answer, word for word. Other banks are checked next. Anything else gets a fresh AI answer.</p>
-      <div class="row bankrow"><label class="inline">Q&amp;A bank<select id="liveIv" aria-label="Q&amp;A bank for exact answers"></select></label><span id="liveIvState" class="muted small"></span></div>
+      <h2>Interview for this call</h2>
+      <p class="muted small">Start call asks which interview it is. When a question matches one of your saved answers, the captions show your own answer, word for word. Anything else gets a fresh AI answer.</p>
+      <div class="row bankrow"><label class="inline">Interview<select id="liveIv" aria-label="Which interview this call is for"></select></label><span id="liveIvState" class="muted small"></span></div>
       <label class="inline">Claude chats to search<select id="activePack"><option value="">All my chats</option></select></label>
       <p id="packNote" class="muted small"></p>
     </div>
@@ -306,7 +306,7 @@
       <p class="muted">Writes a sample answer for every question in your current interview, ahead of time. When they ask one of these in the call, the answer shows instantly.</p>
       <div class="row"><button id="livePrep" class="ghost">Prepare answers now</button><span id="livePrepState" class="muted small"></span></div>
     </div>
-    <label class="inline small bankmini" title="Where your exact saved answers come from in this call. You can change it any time."><span>Saved answers from</span><select id="liveIvTop" aria-label="Saved answers come from this Q&amp;A bank during the call"></select></label>
+    <label class="inline small bankmini" title="Which interview this call is for. You can change it any time during the call."><span>This call</span><select id="liveIvTop" aria-label="Which interview this call is for"></select></label>
     <div class="grid">
       <div class="card tall">
         <h2>Live transcript</h2>
@@ -314,7 +314,7 @@
         <div id="transcript"></div>
       </div>
       <div class="col">
-        <div class="card"><h2>Latest answer</h2><p id="matchLine" class="matchline small" hidden></p><div id="answer" class="muted">Tap Right Ctrl, press Ctrl+Shift+Space, or click the Get answer button on screen.</div></div>
+        <div class="card"><h2>Latest answer</h2><div class="matchrow"><p id="matchLine" class="matchline small" hidden></p><button id="nextMatchBtn" class="ghost small" hidden title="Show the next saved answer for this question (Ctrl+Shift+N)">Next match</button></div><div id="answer" class="muted">Tap Right Ctrl, press Ctrl+Shift+Space, or click the Get answer button on screen.</div></div>
         <div class="card"><h2>Your words</h2>
           <h3 class="small">Filler words</h3><div id="fillers" class="chips muted">None yet</div>
           <h3 class="small">Words you repeat</h3><div id="repeats" class="chips muted">None yet</div></div>
@@ -598,6 +598,7 @@
             <label class="setrow"><span class="setinfo"><b>Mouse button</b></span><span class="setctl wide"><select id="triggerMouseButton"><option value="0">Off</option><option value="4">Mouse 4 (back side button)</option><option value="5">Mouse 5 (forward side button)</option><option value="3">Middle click</option></select></span></label>
             <label class="setrow"><span class="setinfo"><b>Extra key</b><span>Optional. Click the box, then press a key.</span></span><span class="setctl wide"><input id="triggerAccelerator" placeholder="Click, then press a key"></span></label>
             <label class="setrow"><span class="setinfo"><b>Expand my answer key</b></span><span class="setctl wide"><input id="expandAccelerator" placeholder="Click, then press a key"></span></label>
+            <label class="setrow"><span class="setinfo"><b>Next match key</b><span>During a call, shows the next saved answer for the same question.</span></span><span class="setctl wide"><input id="nextMatchAccelerator" placeholder="Click, then press keys"></span></label>
             <label class="setrow"><span class="setinfo"><b>Hide overlay key</b><span>Hides the captions fast.</span></span><span class="setctl wide"><input id="panicAccelerator" placeholder="Click, then press keys"></span></label>
           </details>
           <div id="trigNotes" class="muted small setnote"></div>
@@ -775,12 +776,20 @@
 
 <dialog id="consent">
   <h2>Before you start</h2>
+  <div id="consentPick" class="callpick"></div>
   <p>California law says everyone on a call must agree before it is recorded or transcribed.</p>
   <p id="interviewNote" class="muted" hidden>Interview practice mode is for practice. Many real interviews do not allow AI help.</p>
   <p class="muted">For the best results, wear headphones so your mic does not pick up the other person.</p>
   <label class="check"><input type="checkbox" id="consentOk"> Everyone on this call knows I'm using an AI note-taker</label>
   <label class="check small"><input type="checkbox" id="consentRemember"> Don't ask me again on this laptop</label>
   <div class="row"><button id="consentCancel" class="ghost">Cancel</button><button id="consentGo" class="primary" disabled>Start</button></div>
+</dialog>
+
+<!-- Start call when "Don't ask me again" is on: only the question of which interview this is. -->
+<dialog id="callPickDlg">
+  <h2>Start call</h2>
+  <div id="callPickBox" class="callpick"></div>
+  <div class="row"><button id="callPickCancel" class="ghost">Cancel</button><button id="callPickGo" class="primary">Start</button></div>
 </dialog>
 
 <dialog id="guide" class="guide"><button id="gClose" class="guidex" title="Close the setup guide">×</button><div id="guideBody"></div>

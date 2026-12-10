@@ -2,6 +2,7 @@
 // Saved as one file in %APPDATA%\RecordMee\interviews.json. Fields are only ever added, never removed.
 const fs = require('fs');
 const path = require('path');
+const { normalize, questionKind, companyNames, vocabFrom, FAMILY, COMPANY_QUESTIONS } = require('./qmatch');
 
 const STAGES = {
   recruiter: 'Recruiter or HR screen',
@@ -58,7 +59,7 @@ const SAME = {
   failure: 'fail', failures: 'fail', failed: 'fail', mistake: 'fail', mistakes: 'fail',
   difficult: 'challeng', hard: 'challeng', obstacle: 'challeng', obstacles: 'challeng', tough: 'challeng', challenging: 'challeng',
   led: 'lead', leader: 'lead', leadership: 'lead', leading: 'lead',
-  proudest: 'proud', greatest: 'biggest', main: 'biggest', favourite: 'favorite', weak: 'weakness', weaknesses: 'weakness', strong: 'strength', strengths: 'strength',
+  proudest: 'proud', greatest: 'biggest', hardest: 'challeng', toughest: 'challeng', setback: 'fail', setbacks: 'fail', quickly: 'quick', quick: 'quick', main: 'biggest', favourite: 'favorite', weak: 'weakness', weaknesses: 'weakness', strong: 'strength', strengths: 'strength',
   job: 'role', position: 'role', internship: 'role', company: 'here', organization: 'here',
 };
 const SOFT = new Set(['biggest', 'best', 'worst', 'top', 'favorite']); // words that only rank the main word
@@ -69,6 +70,7 @@ function keyWords(text) {
 // How much of the saved question's key words were heard. Needs at least 2 shared key words. A question with only one key word
 // ("Why ASP?") must also match most of its plain words ("why", "asp"), or be the only key word they said,
 // so "what does an intern at ASP do" doesn't count.
+const STORY = /\b(?:tell (?:me|us) about a time|give (?:me |us )?an example|describe (?:a|an) |a time (?:when|where|that)|an example of (?:a time |when )?|share a time)\b/i;
 const plainWords = (t) => new Set((String(t).toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{3,}/g) || []).map(root));
 function matchScore(question, heard, h = keyWords(heard)) {
   const w = keyWords(question); let both = 0; for (const x of w) if (h.has(x)) both++;
@@ -81,11 +83,14 @@ function matchScore(question, heard, h = keyWords(heard)) {
     return 0;
   }
   if (!both) return 0;
+  // One key word on both sides, asked as a story ("Give me an example of when you led" for "a time you showed leadership").
+  // A short follow-up ("Who led it?") is not a story prompt, so it still doesn't match.
+  if (h.size <= 3 && STORY.test(String(heard)) && STORY.test(String(question))) return 0.8;
   // One shared key word: it still needs most of the plain words too, so short follow-ups ("Why did it fail?") don't match a story.
   const pw = plainWords(question); const ph = plainWords(heard); let p = 0; for (const x of pw) if (ph.has(x)) p++;
   return pw.size && p / pw.size >= (h.size === 1 ? 0.5 : 0.75) ? 1 : 0;
 }
-const LIVE_MATCH = 0.45; const OTHER_MATCH = 0.6;
+const LIVE_MATCH = 0.45; // the same for every bank (0.8.8 asked 60% from other banks)
 // A "draft" saved from a call transcript: what she said, as speech-to-text heard it (short, unchecked, names misspelled).
 // Kept on the Interview page so she can keep, edit or drop it, but NEVER shown live as a prepared answer.
 const FROM_CALL = 'What you said in the call';
@@ -101,6 +106,12 @@ class Interviews {
       const data = { ...empty, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) };
       // Drafts saved from a call by 0.8.5 and before had only the label: mark them (a field added, nothing removed).
       for (const iv of data.interviews || []) for (const q of iv.questions || []) if (q.draft && q.draft.model === FROM_CALL) q.draft.fromCall = true;
+      // 0.8.9: the interview picked for calls is chosen at Start call and cleared when the call ends.
+      // The old live interview / bank only become the default choice (the old fields stay in the file).
+      if (!('lastCallPick' in data)) {
+        const has = (x) => x && x !== 'none' && (data.interviews || []).some((iv) => iv.id === x);
+        data.lastCallPick = has(data.liveInterview) ? { ivId: data.liveInterview, kind: 'real' } : has(data.bankInterview) ? { ivId: data.bankInterview, kind: 'practice' } : null;
+      }
       return data;
     } catch {
       try { fs.copyFileSync(this.file, `${this.file}.damaged-${Date.now()}`); } catch { /* ignore */ }
@@ -246,70 +257,129 @@ class Interviews {
   }
   deleteStory(stId) { this.data.stories = this.data.stories.filter((s) => s.id !== stId); return this.save(); }
 
-  // For the live call: the kept answer whose question best matches what they just asked.
-  // The interview you marked "This call is happening now" (or, if none, the one you have open).
-  // 'none' means you picked "No interview": no interview's answers come first (all kept answers still count).
-  // The Q&A bank for exact answers (Live call page). Separate from "This call is happening now",
-  // which also marks the call as a real interview.
-  liveId() {
-    const b = this.data.bankInterview;
-    if (b === 'none') return '';
-    if (b && this.get(b)) return b;
-    if (this.data.liveInterview === 'none') return '';
-    return (this.data.liveInterview && this.get(this.data.liveInterview)) ? this.data.liveInterview : this.data.activeInterview;
+  // ---------- which interview this call is for ----------
+  // One question when a call starts: "Which interview is this?" The answer is the call's pick:
+  //   { ivId, kind: 'real' | 'practice' }, or { ivId: '', kind: 'practice' } for "Just practice, any bank".
+  // It decides the Q&A bank, whether the call is saved as a real interview, the rules and notes on Live call,
+  // and where the call's questions are saved. It is cleared when the call ends (nothing lingers to the next call).
+  // The last pick is remembered only as the default choice for the next Start call (lastCallPick).
+  // liveInterview and bankInterview (0.8.8 and before) are kept in the file but no longer used.
+  validPick(p) {
+    if (!p || typeof p !== 'object') return null;
+    const iv = p.ivId && !DRILLS[p.ivId] ? this.get(p.ivId) : null;
+    return iv ? { ivId: iv.id, kind: p.kind === 'practice' ? 'practice' : 'real' } : { ivId: '', kind: 'practice' };
   }
-  // The bank picked for exact answers in a call: the one picked on the Live call page (or by Join call / This call is
-  // happening now). '' means "All my banks". Unlike liveId(), this never falls back to the interview you last practiced,
-  // so a draft from that interview can't quietly win over your kept answer in another bank.
-  bankId() {
-    const b = this.data.bankInterview;
-    if (b === 'none') return '';
-    if (b && this.get(b)) return b;
-    const l = this.data.liveInterview;
-    return l && l !== 'none' && this.get(l) ? l : '';
+  pick() { return this.inCall ? this.callPick : this.validPick(this.data.lastCallPick); }
+  choose(ivId, kind = 'real') {
+    const p = this.validPick({ ivId: ivId === 'none' ? '' : ivId, kind });
+    this.data.lastCallPick = p;
+    if (this.inCall) this.callPick = p;
+    return this.save();
   }
-  setLive(ivId) { const ok = ivId && this.get(ivId); this.data.liveInterview = ok ? ivId : 'none'; this.data.bankInterview = ok ? ivId : 'none'; if (ok) this.data.activeInterview = ivId; return this.save(); }
-  setBank(ivId) { this.data.bankInterview = ivId && this.get(ivId) ? ivId : 'none'; return this.save(); }
+  // override: a pick for this call only (sales calls have no interview), the default stays as it is.
+  beginCall(override = null) { this.inCall = true; this.callPick = this.validPick(override || this.data.lastCallPick) || { ivId: '', kind: 'practice' }; return this.callPick; }
+  endCall() { const p = this.callPick; this.inCall = false; this.callPick = null; return p || null; }
+  // The interview whose rules, notes and prep show for this call ('' for Just practice). Outside a call: the default pick.
+  // Never the interview you last opened (0.8.8 used it quietly).
+  liveId() { const p = this.pick(); return p ? p.ivId : ''; }
+  // The Q&A bank for exact answers in this call ('' = Just practice, any bank). Never the interview you last practiced.
+  bankId() { const p = this.pick(); return p ? p.ivId : ''; }
+  // "This call is happening now" / Join call: pick this interview as a real interview.
+  setLive(ivId, kind = 'real') { return this.choose(ivId, kind); }
+  // The old bank picker: picks the bank, keeps real or practice as it was.
+  setBank(ivId) { const p = this.pick(); return this.choose(ivId, p && p.ivId ? p.kind : 'practice'); }
 
-  // How well a heard question matches each saved question with an answer. The picked bank first, then the others.
+  // ---------- matching a heard question to a saved answer ----------
+  // Fact sheet words (project names) help fix misheard words. Set by main when settings load or change.
+  setFacts(text) { this.factText = String(text || ''); this.ctxKey = ''; }
+  matchCtx() {
+    const ivs = this.data.interviews;
+    const key = `${ivs.length}|${ivs.map((iv) => `${iv.id}:${iv.company}:${iv.questions.length}`).join(',')}|${(this.factText || '').length}`;
+    if (this.ctxKey === key && this.ctx) return this.ctx;
+    const companies = []; const byIv = {};
+    for (const iv of ivs) { const c = companyNames(iv.company); if (c) { byIv[iv.id] = c.key; if (!companies.some((x) => x.key === c.key)) companies.push(c); else c.names.forEach((n) => companies.find((x) => x.key === c.key).names.add(n)); } }
+    const vocab = vocabFrom([this.factText || '', ...ivs.flatMap((iv) => iv.questions.map((q) => q.text))].join('\n'));
+    for (const c of companies) vocab.delete(c.key);
+    this.ctx = { companies, vocab, byIv, keys: companies.map((c) => c.key), saved: new Map() };
+    this.ctxKey = key;
+    return this.ctx;
+  }
+  // A saved question, understood once: its words, its company question kind, and the companies it names.
+  savedInfo(q, ctx) {
+    const hit = ctx.saved.get(q.text); if (hit) return hit;
+    const n = normalize(q.text, ctx);
+    const info = { norm: n.text, named: n.named, kind: questionKind(n.text, ctx.keys) || (n.named.size ? 'named' : '') };
+    ctx.saved.set(q.text, info);
+    return info;
+  }
+
+  // Every saved answer that may be used for what they asked, with its score. Company questions (about her or the
+  // company, see COMPANY_QUESTIONS in qmatch.js) only ever come from this call's interview, or, with no interview
+  // picked, from the company they named (or any bank when they named none). Other questions may use any bank.
   scored(heard) {
-    const h = keyWords(heard); const live = this.bankId(); const out = [];
+    const ctx = this.matchCtx(); const H = normalize(heard, ctx); const h = keyWords(H.text);
+    const hKind = questionKind(H.text, ctx.keys);
+    const picked = this.bankId(); const pickedKey = picked ? ctx.byIv[picked] : '';
+    const otherCo = picked && H.named.size && !H.named.has(pickedKey); // they named another company than this call's
+    const out = [];
     for (const iv of this.data.interviews) {
+      const ivKey = ctx.byIv[iv.id] || '';
+      const live = picked ? iv.id === picked : Boolean(ivKey && H.named.has(ivKey));
       for (const q of iv.questions) {
         const kept = Boolean(q.answer?.approved);
         if (!kept && !q.draft?.cues?.length && !q.draft?.full) continue; // a kept answer, or one prepared before the call
         if (!kept && fromCall(q.draft)) continue; // what she said in an earlier call (a transcript): never a live answer
-        const w = keyWords(q.text); let both = 0; for (const x of w) if (h.has(x)) both++;
-        out.push({ question: q, ivId: iv.id, live: iv.id === live, kept, score: matchScore(q.text, heard, h) + (kept ? 0.01 : 0),
-          loose: both / Math.max(2, Math.min(w.size, h.size)) }); // loose: only for hints to the AI, never shown as is
+        const S = this.savedInfo(q, ctx);
+        const company = Boolean(S.kind);
+        if (company) {
+          if (picked && (iv.id !== picked || otherCo)) continue;
+          if (!picked && H.named.size && !H.named.has(ivKey)) continue;
+          if (S.named.size && H.named.size && ![...S.named].some((k) => H.named.has(k))) continue;
+        }
+        let score = 0; let family = false;
+        if (hKind) { // a company question: only a saved company question of the same (or a close) kind
+          if (!company) continue;
+          family = S.kind !== hKind && (FAMILY[hKind] || []).includes(S.kind);
+          score = S.kind === hKind ? 0.95 : family ? 0.7 : (S.kind === 'named' ? matchScore(S.norm, H.text, h) : 0);
+        } else score = matchScore(S.norm, H.text, h);
+        const w = keyWords(S.norm); let both = 0; for (const x of w) if (h.has(x)) both++;
+        out.push({ question: q, ivId: iv.id, live, kept, company, family, score: score + (kept ? 0.01 : 0),
+          loose: both / Math.max(2, Math.min(w.size, h.size)) }); // loose: only for hints to the AI and "next match", never shown as is
       }
     }
     return out.sort((a, b) => (b.live - a.live) || (b.score - a.score));
   }
 
-  // A saved answer close enough to show word for word: 45% of the key words in the picked bank, 60% in any other bank.
-  // Answers prepared before the call (AI drafts) count too, but her KEPT answers always come first, from any bank:
-  // - A bank is picked: that bank's kept answer, then a kept answer from another bank (marked otherBank so the
-  //   screen can say so), then that bank's draft, then another bank's draft.
-  // - All my banks: a kept answer from any bank, then a draft from any bank.
-  // What she said in an earlier call (fromCall drafts) is never used live (see scored()).
-  // Ties (the same question in two banks): the better score, then the company they named, then an open interview.
-  matchAnswer(heard) {
-    if (!heard) return null;
+  // Her saved answers for what they asked, best first, at most n:
+  // this call's interview: kept answer, then its draft; then other banks: kept, then drafts.
+  // Ties: the better score, then the company they named, then an open interview.
+  // Weaker matches come after the good ones, so "Next match" can offer them (they are never shown on their own).
+  matchCandidates(heard, n = 3) {
+    if (!heard) return [];
     const all = this.scored(heard);
-    const said = String(heard).toLowerCase();
-    const named = (x) => { const c = String(this.get(x.ivId)?.company || '').toLowerCase().split(/[\s(]/)[0]; return c.length >= 2 && said.includes(c) ? 1 : 0; };
     const open = (x) => (['done', 'rejected', 'offer'].includes(this.get(x.ivId)?.status) ? 0 : 1);
-    const pick = (list) => list.sort((a, b) => (b.score - a.score) || (named(b) - named(a)) || (open(b) - open(a)))[0];
-    const picked = this.bankId();
-    const mine = all.filter((x) => x.live && x.score >= LIVE_MATCH);
-    const others = all.filter((x) => !x.live && x.score >= OTHER_MATCH);
-    const best = pick(mine.filter((x) => x.kept)) || pick(others.filter((x) => x.kept))
-      || pick(mine.filter((x) => !x.kept)) || pick(others.filter((x) => !x.kept));
-    if (!best) return null;
-    const q = best.question; const iv = this.get(best.ivId);
-    return { question: q, ivId: best.ivId, company: iv?.company || '', score: best.score, answer: best.kept ? q.answer : q.draft,
-      prepared: !best.kept, kind: best.kept ? 'kept' : 'draft', otherBank: Boolean(picked) && best.ivId !== picked };
+    // A close kind ("Why ASP?" for "Why are you a good fit?") comes after the exact kind in the same bank.
+    const tier = (x) => (x.live ? 0 : 4) + (x.family ? 2 : 0) + (x.kept ? 0 : 1);
+    const order = (a, b) => (tier(a) - tier(b)) || (b.score - a.score) || (open(b) - open(a));
+    const good = all.filter((x) => x.score >= LIVE_MATCH).sort(order);
+    const weak = all.filter((x) => x.score < LIVE_MATCH && (x.score >= 0.3 || x.loose >= 0.5)).sort((a, b) => (b.score - a.score) || (b.loose - a.loose) || order(a, b));
+    const picked = this.bankId(); const seen = new Set(); const out = [];
+    for (const x of [...good, ...weak]) {
+      const q = x.question; const a = x.kept ? q.answer : q.draft;
+      const sig = `${a.full || ''}|${(a.cues || []).join('|')}`; if (seen.has(sig)) continue; seen.add(sig);
+      const iv = this.get(x.ivId);
+      out.push({ question: q, ivId: x.ivId, company: iv?.company || '', score: x.score, answer: a, prepared: !x.kept, kind: x.kept ? 'kept' : 'draft',
+        otherBank: Boolean(picked) && x.ivId !== picked, strong: x.score >= LIVE_MATCH });
+      if (out.length >= n) break;
+    }
+    return out;
+  }
+
+  // The saved answer to show word for word, or null (then a fresh AI answer is written).
+  matchAnswer(heard) {
+    const [best] = this.matchCandidates(heard, 1);
+    if (!best || !best.strong) return null;
+    const { strong, ...m } = best; return m;
   }
 
   // The saved question that came closest, even when it was not close enough, so the Live call page can say why
@@ -355,4 +425,4 @@ function addBestLine(have = [], line, q = '') {
   return [...have, { q: String(q).slice(0, 160), line: t, at: new Date().toISOString() }].slice(-20);
 }
 
-module.exports = { FROM_CALL, fromCall, matchScore, keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };
+module.exports = { COMPANY_QUESTIONS, FROM_CALL, fromCall, matchScore, keyWords, addBestLine, mergeStyleNotes, DRILLS, Interviews, STAGES, TARGET, questionType };

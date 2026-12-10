@@ -19,6 +19,8 @@
   const writerSelect = () => `<select class="writerpick" title="Which AI writes the sample answer"><option value="">Automatic (free AI first)</option>${WR.list.map((w) => `<option value="${esc(w.id)}" ${w.id === WR.chosen ? 'selected' : ''}>${esc(w.label)}</option>`).join('')}${WR.chosen && !WR.list.some((w) => w.id === WR.chosen) ? `<option value="${esc(WR.chosen)}" selected>${esc(WR.chosen)} (no key yet)</option>` : ''}</select>`;
 
   const iv = () => ST && ST.interviews.find((x) => x.id === ST.activeInterview);
+  // The interview of the call going on now ('' when none, or Just practice).
+  const liveNow = () => (ST && ST.inCall && ST.callPick ? ST.callPick.ivId : '');
   const setObj = (id) => (ST && (DRILL_NAMES[id] ? (ST.drills || {})[id] : ST.interviews.find((x) => x.id === id))) || null;
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const warn = (m) => window.RM && window.RM.warn(m);
@@ -34,7 +36,7 @@
     const open = ST.interviews.filter((x) => !['done', 'rejected', 'offer'].includes(x.status));
     const recent = [...open.filter((x) => x.id === ST.activeInterview), ...open.filter((x) => x.id !== ST.activeInterview)].slice(0, 4);
     $('ivList').innerHTML = ST.interviews.length ? `<button class="ghost small ivback" data-back="1">← My interviews</button>${recent.length ? '<span class="muted small ivrecent">Recent</span>' : ''}`
-      + recent.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</button>`).join('') : '';
+      + recent.map((x) => `<button class="ivchip ${x.id === ST.activeInterview && !editing ? 'on' : ''}" data-iv="${x.id}">${x.id === liveNow() ? '<i class="livedot"></i>' : ''}${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</button>`).join('') : '';
     $('ivList').querySelector('[data-back]')?.addEventListener('click', () => { if (formOnList()) cancelNew(); window.RM.showTab('interviews'); });
     $('ivList').querySelectorAll('[data-iv]').forEach((b) => b.addEventListener('click', async () => {
       editing = false; $('ivCreate').textContent = 'Create interview';
@@ -54,9 +56,9 @@
       const short = String(cur.company || '').split(/\s*\(/)[0].trim();
       $('ivPaste').placeholder = `${short ? `Why ${short}?` : 'Why this company?'}\nTell me about a time you failed.\nOr paste a whole prep guide (### Q: blocks) to bring in its answers too.`;
       renderQuestions(cur, $('ivQList'), cur.id);
-      const live = ST.liveInterview === cur.id;
-      $('ivLiveNow').innerHTML = live ? '<i class="livedot"></i>Live now <small>Stop</small>' : 'This call is happening now';
-      $('ivLiveNow').title = live ? 'Click to stop using this interview for the call' : "Live answers use this interview's saved answers first";
+      const live = liveNow() === cur.id;
+      $('ivLiveNow').innerHTML = live ? '<i class="livedot"></i>Live now' : 'This call is happening now';
+      $('ivLiveNow').title = live ? 'This call is for this interview' : ST.inCall ? 'Switch the call to this interview' : 'Start a call for this interview';
       $('ivLiveNow').classList.toggle('islive', live);
       $('ivPdfRow').hidden = !cur.questions.length || editing;
       renderRound(cur); renderAsk(cur);
@@ -463,13 +465,8 @@
     if (!r.ok) { warn(r.error); return; } render(r.state);
   });
 
-  // "This call is happening now": live answers look in this interview's saved answers first.
-  $('ivLiveNow').addEventListener('click', async () => {
-    const cur = iv(); if (!cur) return;
-    const on = ST.liveInterview !== cur.id;
-    render(await api.iv.setLive(on ? cur.id : ''));
-    if (on) warn(`Live answers will use your ${cur.company} answers first. Start the call on the Live call page.`);
-  });
+  // "This call is happening now": the same as Join call. It picks this interview in the Start call question.
+  $('ivLiveNow').addEventListener('click', () => { const cur = iv(); if (cur && liveNow() !== cur.id) joinCall(cur.id); });
   const makePdf = async (btn) => {
     const cur = iv(); if (!cur) return;
     const label = btn.textContent; btn.disabled = true; btn.textContent = 'Making the PDF...';
@@ -508,7 +505,7 @@
   $('ivPdfBottom').addEventListener('click', () => makePdf($('ivPdfBottom')));
   $('ivDraftAll').addEventListener('click', () => { const cur = iv(); if (cur) { prepEl = $('ivGuessState'); prepareAll(cur.id, prepEl, $('ivDraftAll')); } });
   $('livePrep').addEventListener('click', () => {
-    const cur = iv(); if (!cur) { $('livePrepState').textContent = 'Add an interview in My interviews first.'; return; }
+    const cur = (ST && ST.interviews.find((x) => x.id === currentPick().ivId)) || iv(); if (!cur) { $('livePrepState').textContent = 'Add an interview in My interviews first.'; return; }
     prepEl = $('livePrepState'); prepareAll(cur.id, prepEl, $('livePrep'));
   });
   $('ivPracticeAll').addEventListener('click', () => { const cur = iv(); if (cur) practice(cur.id); });
@@ -523,7 +520,7 @@
     const set = (ST.drills || {})[kind]; const box = $(`${kind}List`);
     $(`${kind}Practice`).disabled = !(set && set.questions.length);
     if (kind === 'tech') {
-      if (!ST.interviews.some((x) => x.id === techIv)) techIv = [ST.liveInterview, ST.activeInterview, ST.interviews[0]?.id].find((id) => ST.interviews.some((x) => x.id === id)) || '';
+      if (!ST.interviews.some((x) => x.id === techIv)) techIv = [liveNow(), ST.activeInterview, ST.interviews[0]?.id].find((id) => ST.interviews.some((x) => x.id === id)) || '';
       $('techIv').innerHTML = ST.interviews.length ? ST.interviews.map((x) => `<option value="${x.id}" ${x.id === techIv ? 'selected' : ''}>${esc(x.company)} · ${esc(ST.stages[x.stage] || x.stage)}</option>`).join('') : '<option value="">No interviews yet</option>';
     }
     if (!set || !set.questions.length) { box.innerHTML = `<div class="card muted">No questions yet. Click "${kind === 'tech' ? 'Get tech questions' : 'Roast my resume'}".</div>`; return; }
@@ -587,7 +584,7 @@
       const ready = p.questions ? Math.round(100 * (p.kept || 0) / p.questions) : 0;
       const ring = `<div class="ringwrap" title="${ready}% of questions have an answer you kept"><div class="ring"><svg viewBox="0 0 36 36" width="46" height="46"><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--line)" stroke-width="3.5"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${(ready * 0.974).toFixed(1)} 100" transform="rotate(-90 18 18)" ${ready ? '' : 'hidden'}/></svg><b>${ready}%</b></div><span class="ringlbl">answers ready</span></div>`;
       return `<div class="ivcard ${x.status === 'done' || x.status === 'rejected' ? 'isdone' : ''}">${ring}<div class="grow">
-          <div class="t">${x.id === ST.liveInterview ? '<i class="livedot"></i>' : ''}<button class="ivlink" data-openq="${x.id}" title="Open this interview"><b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''}<span class="arrow" aria-hidden="true">→</span></button> ${badge}</div>
+          <div class="t">${x.id === liveNow() ? '<i class="livedot"></i>' : ''}<button class="ivlink" data-openq="${x.id}" title="Open this interview"><b>${esc(x.company)}</b>${x.role ? `, ${esc(x.role)}` : ''}<span class="arrow" aria-hidden="true">→</span></button> ${badge}</div>
           <div class="muted small">${esc(whenText(x.when))} · ${p.kept || 0} of ${p.questions || 0} answers ready</div>
           <div class="row ivcardtools"><label class="inline small">Date and time<input type="datetime-local" data-when="${x.id}" value="${esc(x.when || '')}"></label>
             <button class="ghost" data-gcal="${x.id}" ${x.when ? '' : 'disabled title="Set a date first"'}>Add to Google Calendar</button></div></div>
@@ -612,40 +609,92 @@
     $('ivCards').querySelectorAll('[data-gcal]').forEach((b) => cal(b, 'google'));
   }
   $('ivSearch').addEventListener('input', renderCards);
-  // Join call: this interview's answers come first, then the call starts (one click, plus the consent check).
+  // Join call (and "This call is happening now"): the Start call question opens with this interview picked.
+  // During a call it switches the call to this interview.
   async function joinCall(id) {
-    render(await api.iv.setLive(id)); go('live');
+    go('live');
+    if (ST && ST.inCall) {
+      const x = ST.interviews.find((i) => i.id === id);
+      render(await api.iv.setLive(id, 'real'));
+      if (x) warn(`This call is now your ${x.company} interview.`);
+      return;
+    }
+    preselect = id;
     if (!document.body.classList.contains('incall')) $('callBtn').click();
   }
-  // Live call page: the Q&A bank for exact answers. Each interview with how many saved answers it has, plus "All my banks".
-  // Nothing picked yet: "All my banks", with your kept answers first (the same rule as bankId() in interviews.js).
+  let preselect = ''; // set by Join call: picked first in the Start call question
+
+  // ---------- which interview is this call ----------
+  // One question at Start call. The answer decides the Q&A bank, whether the call is saved as a real interview,
+  // the notes and rules on Live call, and where the call's questions are saved. It ends with the call.
   const SHORT_STAGE = { recruiter: 'Recruiter screen', behavioral: 'Behavioral', technical: 'Technical', final: 'Final round' };
-  const savedCount = (iv) => (iv.questions || []).filter((q) => q.answer?.approved || (!q.draft?.fromCall && (q.draft?.full || q.draft?.cues?.length))).length;
-  function renderLivePick() {
+  const savedCount = (x) => (x.questions || []).filter((q) => q.answer?.approved || (!q.draft?.fromCall && (q.draft?.full || q.draft?.cues?.length))).length;
+  const isOpen = (x) => !['done', 'rejected', 'offer'].includes(x.status);
+  const saved = (n) => `${n} saved answer${n === 1 ? '' : 's'}`;
+  const stageOf = (x) => SHORT_STAGE[x.stage] || ST.stages[x.stage] || x.stage;
+  const shortCo = (c) => String(c || '').split('(')[0].trim() || c;
+  // The pick shown now: the call's (during a call), else the default for the next Start call.
+  function currentPick() {
     const has = (id) => ST.interviews.some((x) => x.id === id);
-    const bank = ST.bankInterview;
-    const live = bank === 'none' ? '' : has(bank) ? bank : has(ST.liveInterview) ? ST.liveInterview : '';
-    const total = ST.interviews.reduce((n, x) => n + savedCount(x), 0);
-    // Short round names keep the whole company name in view; the full name is in the tooltip.
-    const label = (x) => `${x.company} · ${SHORT_STAGE[x.stage] || ST.stages[x.stage] || x.stage}`;
-    const full = (x) => `${x.company} · ${ST.stages[x.stage] || x.stage}${x.role ? ` · ${x.role}` : ''}`;
-    const saved = (n) => `${n} saved answer${n === 1 ? '' : 's'}`;
-    const opts = `${ST.interviews.map((x) => { const n = savedCount(x); return `<option value="${x.id}" title="${esc(`${full(x)} (${saved(n)})`)}" ${x.id === live ? 'selected' : ''}>${esc(label(x))} · ${saved(n)}</option>`; }).join('')}<option value="" title="Any interview's saved answers" ${live ? '' : 'selected'}>All my banks · ${saved(total)}</option>`;
+    const p = ST.inCall ? ST.callPick : ST.lastCallPick;
+    return p && p.ivId && has(p.ivId) ? { ivId: p.ivId, kind: p.kind === 'practice' ? 'practice' : 'real' } : { ivId: '', kind: 'practice' };
+  }
+  const pickName = (p) => { const x = ST.interviews.find((i) => i.id === p.ivId); return x ? `${shortCo(x.company)} · ${stageOf(x)} · ${p.kind === 'real' ? 'real interview' : 'practice'}` : 'Just practice, any bank'; };
+  function pickHint(p) {
+    const x = ST.interviews.find((i) => i.id === p.ivId);
+    if (!x) return 'Answers can come from any bank. The call is saved as practice.';
+    const co = shortCo(x.company); const n = savedCount(x);
+    return `${p.kind === 'real' ? `Saved as a real ${co} interview.` : `Saved as ${co} practice.`} Questions about you and ${co} use only ${co} answers${n ? '' : ' (none saved yet)'}. Other questions can use any bank.`;
+  }
+  // The radio list for the Start call question (in the "Before you start" check, or on its own).
+  function renderCallPick(box) {
+    if (!ST) return;
+    const want = preselect && ST.interviews.some((x) => x.id === preselect) ? { ivId: preselect, kind: 'real' } : currentPick();
+    const list = ST.interviews.filter((x) => isOpen(x) || x.id === want.ivId);
+    const name = `${box.id}-iv`;
+    box.innerHTML = `<h3 class="pickq">Which interview is this?</h3>
+      <div class="pickrows" role="radiogroup" aria-label="Which interview is this?">
+      ${list.map((x) => `<label class="pickrow"><input type="radio" name="${name}" value="${esc(x.id)}" ${x.id === want.ivId ? 'checked' : ''}><span><b>${esc(shortCo(x.company))}</b> · ${esc(stageOf(x))}<small>${esc(saved(savedCount(x)))}</small></span></label>`).join('')}
+      <label class="pickrow"><input type="radio" name="${name}" value="" ${want.ivId ? '' : 'checked'}><span><b>Just practice</b> · any bank</span></label></div>
+      <div class="seg pickkind" role="group" aria-label="Real interview or practice"><button type="button" data-kind="real">Real interview</button><button type="button" data-kind="practice">Practice</button></div>
+      <p class="muted small pickhint"></p>`;
+    box.dataset.kind = want.kind;
+    const sync = () => {
+      const ivId = box.querySelector('input:checked')?.value || '';
+      box.querySelector('.pickkind').hidden = !ivId;
+      box.querySelectorAll('.pickkind button').forEach((b) => b.classList.toggle('on', b.dataset.kind === box.dataset.kind));
+      box.querySelector('.pickhint').textContent = pickHint(readPick(box));
+    };
+    box.querySelectorAll('input').forEach((r) => r.addEventListener('change', () => { if (r.value && !box.dataset.touched) box.dataset.kind = 'real'; sync(); }));
+    box.querySelectorAll('.pickkind button').forEach((b) => b.addEventListener('click', () => { box.dataset.kind = b.dataset.kind; box.dataset.touched = '1'; sync(); }));
+    delete box.dataset.touched;
+    sync();
+  }
+  function readPick(box) { const ivId = box.querySelector('input:checked')?.value || ''; return { ivId, kind: ivId ? (box.dataset.kind === 'practice' ? 'practice' : 'real') : 'practice' }; }
+  // Start call: save the answer to "Which interview is this?" (it holds for this call only).
+  async function applyCallPick(box) { const p = readPick(box); preselect = ''; render(await api.iv.setLive(p.ivId, p.kind)); return p; }
+
+  // Live call page: the same choice as a dropdown (#liveIv on the page, #liveIvTop in the call bar).
+  // During a call it switches this call's interview. Before a call it changes what Start call suggests.
+  function renderLivePick() {
+    const p = currentPick();
+    const opts = [...ST.interviews.filter((x) => isOpen(x) || x.id === p.ivId).flatMap((x) => ['real', 'practice'].map((k) => {
+      const v = `${x.id}|${k}`; const label = `${shortCo(x.company)} · ${stageOf(x)} · ${k === 'real' ? 'real interview' : 'practice'}`;
+      return `<option value="${esc(v)}" title="${esc(`${x.company} · ${ST.stages[x.stage] || x.stage} (${saved(savedCount(x))})`)}" ${p.ivId === x.id && p.kind === k ? 'selected' : ''}>${esc(label)}</option>`;
+    })), `<option value="|practice" title="Any interview's saved answers" ${p.ivId ? '' : 'selected'}>Just practice, any bank</option>`].join('');
     for (const id of ['liveIv', 'liveIvTop']) { if (document.activeElement !== $(id)) $(id).innerHTML = opts; }
     for (const id of ['liveIv', 'liveIvTop']) { const o = $(id).selectedOptions[0]; $(id).title = o ? o.title : ''; }
-    const cur = ST.interviews.find((x) => x.id === live);
-    $('liveIvState').textContent = cur ? (savedCount(cur) ? `Your kept answers come first, from any bank. Then ${cur.company}'s drafts.` : `${cur.company} has no saved answers yet. Prepare them below or on the Interview page.`)
-      : total ? 'Exact answers can come from any bank. Your kept answers come before AI drafts.' : 'No saved answers yet. Save some on the Interview page.';
-    const prepIv = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
-    $('livePrepCard').hidden = !prepIv || !(prepIv.questions || []).some((q) => !q.answer?.approved && (!q.draft?.cues?.length || q.draft.fromCall));
-    // Your notes, rules and questions to ask, right where you are during the call.
-    const L = ST.interviews.find((x) => x.id === (live || ST.activeInterview));
+    $('liveIvState').textContent = ST.inCall ? `This call is ${pickName(p)}. ${pickHint(p)}` : `Start call asks which interview it is. It will suggest this one. ${pickHint(p)}`;
+    const cur = ST.interviews.find((x) => x.id === p.ivId);
+    $('livePrepCard').hidden = !cur || !(cur.questions || []).some((q) => !q.answer?.approved && (!q.draft?.cues?.length || q.draft.fromCall));
+    // Your notes, rules and questions to ask, right where you are during the call (only the interview picked for it).
+    const L = cur;
     const parts = L ? [L.notes && `<h3>Notes</h3><p>${esc(L.notes).replace(/\n/g, '<br>')}</p>`, L.rules && `<h3>Rules for my answers</h3><p>${esc(L.rules).replace(/\n/g, '<br>')}</p>`,
       (L.askThem || []).length && `<h3>Questions to ask them</h3><ol>${L.askThem.map((a) => `<li>${esc(a.text)}</li>`).join('')}</ol>`].filter(Boolean) : [];
     $('liveNotesCard').hidden = !parts.length;
     $('liveNotes').innerHTML = parts.length ? `<p class="muted small">From ${esc(L.company)}</p>${parts.join('')}` : '';
   }
-  for (const id of ['liveIv', 'liveIvTop']) $(id).addEventListener('change', async () => { render(await api.iv.setBank($(id).value)); }); // the bank only: it doesn't mark the call as real
+  for (const id of ['liveIv', 'liveIvTop']) $(id).addEventListener('change', async () => { const [ivId, kind] = $(id).value.split('|'); render(await api.iv.setLive(ivId, kind)); });
   $('ivNewFromList').addEventListener('click', () => window.IV.startNew());
 
   // ---------- new interview ----------
@@ -695,6 +744,9 @@
     // Which interview the Relevant notes box belongs to: the one you're editing, or '' for a new one.
     postingId: () => ($('ivCreate').textContent === 'Save details' && iv() ? iv().id : ''),
     joinCall: (id) => joinCall(id),
+    renderCallPick: (box) => renderCallPick(box),
+    applyCallPick: (box) => applyCallPick(box),
+    clearPreselect: () => { preselect = ''; },
     reload: async (ivId) => { const st = await api.iv.state(); if (ivId) { pset = ivId; psetChosen = false; } render(st); },
     // Leaving for another interview page cancels a half-made new interview, so pages never get stuck on the empty form.
     leaveNew: () => { if (editing && formOnList()) cancelNew(); else if (editing && $('ivCreate').textContent === 'Save details') cancelNew(); },

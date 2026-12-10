@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('rm', {
   audio: (speaker, buf) => ipcRenderer.send('audio', speaker, buf),
   trigger: () => ipcRenderer.send('trigger'),
   expand: () => ipcRenderer.send('expand'),
+  nextMatch: () => ipcRenderer.send('nextMatch'), // 0.8.9: the next saved answer for the same question
   shorter: () => ipcRenderer.send('shorter'),
   recap: () => ipcRenderer.send('recap'),
   openLink: (url) => ipcRenderer.send('link:open', url),
@@ -51,7 +52,7 @@ contextBridge.exposeInMainWorld('rm', {
     save: (iv) => ipcRenderer.invoke('iv:save', iv),
     remove: (id) => ipcRenderer.invoke('iv:delete', id),
     setActive: (id) => ipcRenderer.invoke('iv:active', id),
-    setLive: (id) => ipcRenderer.invoke('iv:live', id),
+    setLive: (id, kind) => ipcRenderer.invoke('iv:live', id, kind), // kind (0.8.9): 'real' | 'practice'
     setBank: (id) => ipcRenderer.invoke('iv:bank', id),
     pdf: (ivId) => ipcRenderer.invoke('iv:pdf', ivId),
     outcome: (ivId, outcome, nextStage) => ipcRenderer.invoke('iv:outcome', ivId, outcome, nextStage),

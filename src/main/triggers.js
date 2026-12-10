@@ -84,9 +84,24 @@ function setup(settings, h) {
     try { if (!globalShortcut.register(acc, fn)) notes.push(`${label} "${acc}" is used by another app`); }
     catch { notes.push(`${label} "${acc}" is not a valid key`); }
   }
+  if (callKeysOn) setCallKeys(true, notes);
   configure(settings);
   if (!available() && (settings.triggerRightCtrl || settings.triggerMouseButton)) notes.push('Right Ctrl and mouse buttons need the uiohook-napi package');
   h.onStatus(notes);
+}
+
+// Keys that only work during a call, so they never take a key from another app the rest of the time:
+// Next match (default Ctrl+Shift+N, which is also Chrome's private window key).
+let callKeysOn = false; let callKeys = [];
+function setCallKeys(on, notes = null) {
+  for (const acc of callKeys) { try { globalShortcut.unregister(acc); } catch { /* not ours */ } }
+  callKeys = []; callKeysOn = on;
+  if (!on || !current || !handlers) return;
+  for (const [acc, fn, label] of [[current.nextMatchAccelerator, handlers.onNextMatch, 'next match key']]) {
+    if (!fn || !acc) continue;
+    try { if (globalShortcut.register(acc, fn)) callKeys.push(acc); else notes?.push(`${label} "${acc}" is used by another app`); }
+    catch { notes?.push(`${label} "${acc}" is not a valid key`); }
+  }
 }
 
 function stop() {
@@ -97,4 +112,4 @@ function stop() {
   inProcess?.stop();
 }
 
-module.exports = { setup, stop, hasHook: () => available(), hookMode: () => mode, hookError: () => lastError };
+module.exports = { setup, stop, setCallKeys, hasHook: () => available(), hookMode: () => mode, hookError: () => lastError };

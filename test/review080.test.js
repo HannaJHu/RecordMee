@@ -50,16 +50,31 @@ test('saving notes does not switch the interview you are on', () => {
   assert.equal(ivs.data.activeInterview, b.id);
 });
 
-test('picking a Q&A bank does not mark the call as a real interview', () => {
+test('0.8.9: one pick per call; it is the default next time but is cleared when the call ends', () => {
   const ivs = fresh();
   const a = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
   const b = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' });
-  ivs.setBank(a.id);
-  assert.equal(ivs.liveId(), a.id); // exact answers come from ASP first
-  assert.ok(!ivs.data.liveInterview || ivs.data.liveInterview === 'none'); // but the call is not "happening now"
-  ivs.setLive(b.id); // "This call is happening now" also picks that bank
-  assert.equal(ivs.liveId(), b.id);
-  ivs.setBank(''); // All my banks
-  assert.equal(ivs.liveId(), '');
-  assert.equal(ivs.data.liveInterview, b.id); // the real call stays marked
+  ivs.setBank(a.id); // the old bank picker: a practice pick
+  assert.equal(ivs.liveId(), a.id); assert.equal(ivs.pick().kind, 'practice');
+  ivs.setLive(b.id); // "This call is happening now": a real interview
+  assert.deepEqual(ivs.pick(), { ivId: b.id, kind: 'real' });
+  assert.deepEqual(ivs.beginCall(), { ivId: b.id, kind: 'real' });
+  ivs.choose(a.id, 'practice'); // switched during the call
+  assert.equal(ivs.bankId(), a.id);
+  assert.deepEqual(ivs.endCall(), { ivId: a.id, kind: 'practice' }); // the call is saved with the last pick
+  assert.equal(ivs.inCall, false); assert.equal(ivs.callPick, null); // nothing lingers
+  assert.deepEqual(ivs.data.lastCallPick, { ivId: a.id, kind: 'practice' }); // only the default for next time
+  ivs.choose('', 'real'); // Just practice, any bank
+  assert.deepEqual(ivs.pick(), { ivId: '', kind: 'practice' }); assert.equal(ivs.liveId(), '');
+});
+
+test('0.8.9: an old live interview becomes the default pick, and the old fields are kept', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-mig-'));
+  fs.writeFileSync(path.join(dir, 'interviews.json'), JSON.stringify({ interviews: [{ id: 'asp', company: 'ASP', stage: 'final', questions: [] }], stories: [], liveInterview: 'asp', bankInterview: 'asp', activeInterview: 'asp' }));
+  const ivs = new Interviews(dir);
+  assert.deepEqual(ivs.data.lastCallPick, { ivId: 'asp', kind: 'real' });
+  assert.equal(ivs.data.liveInterview, 'asp'); assert.equal(ivs.data.bankInterview, 'asp');
+  ivs.beginCall(); assert.equal(ivs.bankId(), 'asp'); ivs.endCall();
+  ivs.save(); const again = JSON.parse(fs.readFileSync(path.join(dir, 'interviews.json'), 'utf8'));
+  assert.equal(again.liveInterview, 'asp'); assert.deepEqual(again.lastCallPick, { ivId: 'asp', kind: 'real' });
 });
