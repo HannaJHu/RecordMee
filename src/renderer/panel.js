@@ -793,7 +793,7 @@ $('callWho').addEventListener('click', async () => {
 function startRename() { $('callRenameRow').hidden = false; $('callRenameInput').value = CALL?.title || ''; $('callRenameInput').focus(); $('callRenameInput').select(); }
 async function saveRename() {
   if (!CALL) return; const r = await api.callRename(CALL.id, $('callRenameInput').value);
-  if (!r.ok) { warn(r.error); return; } $('callRenameRow').hidden = true; showCalls(CALL.id);
+  if (!r.ok) { warn(r.error); return; } $('callRenameRow').hidden = true; showCalls(CALL.id, true); // stay on this call
 }
 $('callRename').addEventListener('click', startRename);
 $('callBack').addEventListener('click', () => { callView(false); renderCallCards(); });

@@ -86,7 +86,9 @@ class DeepgramStream {
       if (this.closed || this.fatal || this.skipReconnect) return; // closing on purpose: not a problem
       if (/\b(401|403)\b/.test(e.message)) { this.fatal = true; this.onStatus?.(this.speaker, 'error: Deepgram rejected the key. Check it in Settings.'); return; }
       if (/Unexpected server response/i.test(e.message)) return; // already explained above
-      this.onStatus?.(this.speaker, `error: ${e.message}`);
+      // Network trouble in plain words (no "ECONNREFUSED 127.0.0.1"). It keeps trying by itself.
+      const net = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|socket hang up|getaddrinfo/i.test(e.message);
+      this.onStatus?.(this.speaker, net ? 'error: Can\'t reach Deepgram. Check your internet. Trying again...' : `error: ${e.message}`);
     });
     ws.on('close', (code) => {
       clearInterval(this.keepAlive);

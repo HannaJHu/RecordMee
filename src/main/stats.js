@@ -10,7 +10,7 @@ function readCalls(dir) {
   const out = [];
   let files = []; try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return out; }
   for (const f of files) {
-    try { out.push(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))); } catch { /* skip a broken file */ }
+    try { const c = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); if (c && typeof c === 'object' && !Array.isArray(c)) out.push(c); } catch { /* skip a broken file */ }
   }
   return out;
 }

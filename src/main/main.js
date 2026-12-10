@@ -276,6 +276,7 @@ function lessonsFromCalls() {
   let files = []; try { files = fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort().reverse(); } catch { return { worked, avoid }; }
   for (const f of files) {
     let r; try { r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { continue; }
+    if (!r || typeof r !== 'object') continue; // a damaged call file
     const a = r.analysis; if (!a || !r.outcome) continue;
     if (r.outcome === 'next' || r.outcome === 'offer') worked.push(...(a.worked || []));
     if (r.outcome === 'rejected') avoid.push(...(a.improve || []));
@@ -1047,7 +1048,7 @@ function setupIPC() {
       const files = fs.readdirSync(callsDir()).filter((f) => f.endsWith('.json')).sort().reverse();
       for (const f of files.slice(0, 200)) {
         let r; try { r = JSON.parse(fs.readFileSync(path.join(callsDir(), f), 'utf8')); } catch { continue; }
-        if (r.ivId === iv.id && r.analysis?.improve?.length) { tips = r.analysis.improve.slice(0, 3); break; }
+        if (r && r.ivId === iv.id && r.analysis?.improve?.length) { tips = r.analysis.improve.slice(0, 3); break; }
       }
     } catch { /* no calls yet */ }
     const st = interviews.data.stories || [];
@@ -1074,7 +1075,8 @@ function setupIPC() {
   // learned across all your interviews: what worked in ones that moved on, and what to avoid from ones that didn't.
   ipcMain.handle('calls:outcome', (_e, id, outcome, stage) => {
     if (!['next', 'rejected', 'offer', ''].includes(outcome)) return { ok: false, error: 'Unknown choice.' };
-    const { f, r } = readCall(id); const was = r.outcome || '';
+    let f; let r; try { ({ f, r } = readCall(id)); } catch { return { ok: false, error: 'This call file could not be read.' }; }
+    const was = r.outcome || '';
     r.outcome = outcome; fs.writeFileSync(f, JSON.stringify(r, null, 2));
     const iv = interviews.get(r.ivId);
     if (iv && !outcome && was) interviews.undoOutcome(iv.id); // you took the choice back
@@ -1089,7 +1091,7 @@ function setupIPC() {
   // Real interview or Practice: set by itself when the call starts, and you can change it.
   ipcMain.handle('calls:tag', (_e, id, kind) => {
     if (!['real', 'practice'].includes(kind)) return { ok: false, error: 'Unknown tag.' };
-    const { f, r } = readCall(id); r.kind = kind; fs.writeFileSync(f, JSON.stringify(r, null, 2)); return { ok: true };
+    try { const { f, r } = readCall(id); r.kind = kind; fs.writeFileSync(f, JSON.stringify(r, null, 2)); return { ok: true }; } catch { return { ok: false, error: 'This call file could not be read.' }; }
   });
   ipcMain.handle('calls:tally', () => {
     const t = { next: 0, rejected: 0, offer: 0 };

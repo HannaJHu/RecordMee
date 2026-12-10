@@ -7,12 +7,14 @@
   let step = 0;
 
   const keyField = (id, label, placeholder) => `<label>${label}<input id="${id}" type="password" placeholder="${placeholder}"></label>`;
+  // Returns true when saved, false when it could not be saved, and null when the box was empty.
   async function saveKey(name, inputId, msgId) {
-    const v = $(inputId).value.trim(); if (!v) return false;
+    const v = $(inputId).value.trim(); if (!v) return null;
     const r = await api.setKey(name, v);
     $(msgId).textContent = r.ok ? 'Saved.' : (r.error || 'Could not save.');
     $(msgId).className = r.ok ? 'ok-msg' : 'muted';
-    $(inputId).value = ''; await window.RM.refreshKeys();
+    if (r.ok) $(inputId).value = ''; // a bad paste stays in the box with the reason next to it, so she can fix it
+    await window.RM.refreshKeys();
     return r.ok;
   }
 
@@ -29,7 +31,7 @@
         <ol><li>Go to <b>console.anthropic.com</b> and sign in.</li><li>Open <b>Billing</b> and add $5. That lasts about 18 hours of practice.</li>
         <li>Open <b>API Keys</b>, click <b>Create Key</b>, and copy it.</li><li>Paste it here.</li></ol>
         ${keyField('gKeyA', 'Claude API key', 'sk-ant-...')}<span id="gMsgA" class="muted">${window.RM.KEYS.anthropic ? 'Already saved.' : ''}</span>`,
-      next: async () => { await saveKey('anthropic', 'gKeyA', 'gMsgA'); return true; },
+      next: async () => (await saveKey('anthropic', 'gKeyA', 'gMsgA')) !== false, // a bad key: stay here and say why
     },
     {
       title: 'Add more AIs (optional)',
@@ -44,8 +46,9 @@
       after: () => { $('gKind').value = window.RM.S?.geminiKind || 'studio'; },
       next: async () => {
         await window.RM.save({ geminiKind: $('gKind').value });
-        for (const [n, id] of [['gemini', 'gKeyG'], ['openai', 'gKeyO'], ['groq', 'gKeyQ']]) await saveKey(n, id, 'gMsgM');
-        return true;
+        let ok = true;
+        for (const [n, id] of [['gemini', 'gKeyG'], ['openai', 'gKeyO'], ['groq', 'gKeyQ']]) if ((await saveKey(n, id, 'gMsgM')) === false) ok = false;
+        return ok;
       },
     },
     {
@@ -54,7 +57,7 @@
         <ol><li>Go to <b>console.deepgram.com</b> and sign up.</li><li>Click <b>API Keys</b>, create one, and copy it.</li><li>Paste it here.</li></ol>
         ${keyField('gKeyD', 'Deepgram key', 'Paste your Deepgram key')}<span id="gMsgD" class="muted">${window.RM.KEYS.deepgram ? 'Already saved.' : ''}</span>
         <p class="muted small">No Deepgram? You can use free speech-to-text on this laptop instead. Download it in Settings (310 MB, one time).</p>`,
-      next: async () => { if (await saveKey('deepgram', 'gKeyD', 'gMsgD')) await window.RM.save({ sttEngine: 'deepgram' }); return true; },
+      next: async () => { const r = await saveKey('deepgram', 'gKeyD', 'gMsgD'); if (r) await window.RM.save({ sttEngine: 'deepgram' }); return r !== false; },
     },
     {
       title: 'Bring in your Claude chats',
@@ -116,7 +119,11 @@
     $('gSkip').style.display = step === 0 || step === STEPS.length - 1 ? 'none' : '';
   }
   async function go(delta, runNext) {
-    if (runNext) { $('gNext').disabled = true; try { await STEPS[step].next(); } finally { $('gNext').disabled = false; } }
+    if (runNext) {
+      $('gNext').disabled = true; let ok = true;
+      try { ok = (await STEPS[step].next()) !== false; } finally { $('gNext').disabled = false; }
+      if (!ok) return; // e.g. a pasted key that could not be saved: the reason shows on this step
+    }
     step += delta;
     if (step >= STEPS.length) { dlg.close(); window.RM.refreshHome(); return; }
     render();
