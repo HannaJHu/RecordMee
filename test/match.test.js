@@ -173,7 +173,7 @@ test('0.8.9: company questions only use the picked interview; a SpaceX call neve
   assert.equal(ivs.matchAnswer('tell me about yourself').answer.full, 'My kept intro.');
 });
 
-test('0.8.9: other questions may use any bank: this interview kept, its draft, then other banks kept, then drafts', () => {
+test('0.8.9: other questions may use any bank, her kept answers first: this interview kept, other kept, this draft, other drafts', () => {
   const ivs = new Interviews(fs.mkdtempSync(path.join(os.tmpdir(), 'rm-match9-')));
   const asp = ivs.upsertInterview({ company: 'ASP', stage: 'recruiter' }).id;
   const spx = ivs.upsertInterview({ company: 'SpaceX', stage: 'recruiter' }).id;
@@ -182,16 +182,20 @@ test('0.8.9: other questions may use any bank: this interview kept, its draft, t
   const [qs] = ivs.addQuestions(spx, ['Tell me about a time you failed.'], 'ai');
   ivs.keepAnswer(asp, qa.id, { cues: ['K'], full: 'ASP kept failure.' });
   ivs.saveDraft(spx, qs.id, { cues: ['D'], full: 'SpaceX draft failure.' });
-  ivs.setBank(spx);
-  assert.equal(ivs.matchAnswer('tell me about a time you failed at something').answer.full, 'SpaceX draft failure.');
-  ivs.setBank(tesla); // nothing in Tesla: another bank's kept answer, marked as another bank
-  const m = ivs.matchAnswer('tell me about a time you failed at something');
+  const heard = 'tell me about a time you failed at something';
+  ivs.setBank(spx); // her kept ASP answer beats SpaceX's AI draft, marked as another interview
+  const m = ivs.matchAnswer(heard);
   assert.equal(m.answer.full, 'ASP kept failure.'); assert.equal(m.otherBank, true);
-  ivs.setBank(asp);
-  assert.equal(ivs.matchAnswer('tell me about a time you failed at something').answer.full, 'ASP kept failure.');
-  // Next match: the other bank's answer is offered second
-  const c = ivs.matchCandidates('tell me about a time you failed at something', 3);
-  assert.deepEqual(c.map((x) => x.answer.full), ['ASP kept failure.', 'SpaceX draft failure.']);
+  assert.deepEqual(ivs.matchCandidates(heard, 3).map((x) => x.answer.full), ['ASP kept failure.', 'SpaceX draft failure.']); // Next match
+  ivs.keepAnswer(spx, qs.id, { cues: ['K2'], full: 'SpaceX kept failure.' }); // this interview's kept answer first
+  assert.equal(ivs.matchAnswer(heard).answer.full, 'SpaceX kept failure.');
+  ivs.setBank(tesla);
+  assert.equal(ivs.matchAnswer(heard).otherBank, true);
+  // A draft is used only when no kept answer matches: this interview's draft before another's.
+  const [d1] = ivs.addQuestions(tesla, ['How do you validate a simulation result?'], 'ai');
+  const [d2] = ivs.addQuestions(asp, ['How do you validate a simulation result?'], 'ai');
+  ivs.saveDraft(tesla, d1.id, { cues: ['T'], full: 'Tesla draft sim.' }); ivs.saveDraft(asp, d2.id, { cues: ['A'], full: 'ASP draft sim.' });
+  assert.equal(ivs.matchAnswer('how do you validate your simulation results').answer.full, 'Tesla draft sim.');
 });
 
 test('0.8.9: a company they name picks that bank, never another company\'s "why" answer', () => {

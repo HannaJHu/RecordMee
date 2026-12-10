@@ -637,7 +637,8 @@ api.onAnswer((a) => {
   if (a.state === 'body') { bodyText += a.text; showAnswer(); }
   if (a.state === 'done') {
     const check = a.unchecked && a.unchecked.length ? `\nCheck these numbers: ${a.unchecked.join(', ')}` : '';
-    const part = a.partial && a.partial !== 'recap' ? a.partial : '';
+    // A saved answer: the match line above already says where it came from, so it is not repeated here.
+    const part = a.partial && a.partial !== 'recap' && !$('matchLine').classList.contains('hit') ? a.partial : '';
     if (check || part) showAnswer(`\n${check}${part ? `\n${part}` : ''}`);
   }
   if (a.state === 'fallback') $('answer').textContent = `${a.text ? `From your notes: ${a.text}` : 'Nothing in your notes matches.'}\n\n(${a.reason || 'offline'})`;

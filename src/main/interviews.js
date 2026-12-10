@@ -59,7 +59,7 @@ const SAME = {
   failure: 'fail', failures: 'fail', failed: 'fail', mistake: 'fail', mistakes: 'fail',
   difficult: 'challeng', hard: 'challeng', obstacle: 'challeng', obstacles: 'challeng', tough: 'challeng', challenging: 'challeng',
   led: 'lead', leader: 'lead', leadership: 'lead', leading: 'lead',
-  proudest: 'proud', greatest: 'biggest', hardest: 'challeng', toughest: 'challeng', setback: 'fail', setbacks: 'fail', quickly: 'quick', quick: 'quick', main: 'biggest', favourite: 'favorite', weak: 'weakness', weaknesses: 'weakness', strong: 'strength', strengths: 'strength',
+  boss: 'manager', supervisor: 'manager', proudest: 'proud', greatest: 'biggest', hardest: 'challeng', toughest: 'challeng', setback: 'fail', setbacks: 'fail', quickly: 'quick', quick: 'quick', main: 'biggest', favourite: 'favorite', weak: 'weakness', weaknesses: 'weakness', strong: 'strength', strengths: 'strength',
   job: 'role', position: 'role', internship: 'role', company: 'here', organization: 'here',
 };
 const SOFT = new Set(['biggest', 'best', 'worst', 'top', 'favorite']); // words that only rank the main word
@@ -149,6 +149,8 @@ class Interviews {
   }
   deleteInterview(ivId) {
     this.data.interviews = this.data.interviews.filter((x) => x.id !== ivId);
+    if (this.data.lastCallPick && this.data.lastCallPick.ivId === ivId) this.data.lastCallPick = null; // no pick of a deleted interview
+    if (this.callPick && this.callPick.ivId === ivId) this.callPick = { ivId: '', kind: 'practice' };
     if (this.data.activeInterview === ivId) this.data.activeInterview = '';
     return this.save();
   }
@@ -320,7 +322,8 @@ class Interviews {
     const ctx = this.matchCtx(); const H = normalize(heard, ctx); const h = keyWords(H.text);
     const hKind = questionKind(H.text, ctx.keys);
     const picked = this.bankId(); const pickedKey = picked ? ctx.byIv[picked] : '';
-    const otherCo = picked && H.named.size && !H.named.has(pickedKey); // they named another company than this call's
+    // They named another company than this call's, or this call's company as the other choice ("instead of SpaceX").
+    const otherCo = picked && ((H.named.size && !H.named.has(pickedKey)) || H.contrast.has(pickedKey));
     const out = [];
     for (const iv of this.data.interviews) {
       const ivKey = ctx.byIv[iv.id] || '';
@@ -333,7 +336,7 @@ class Interviews {
         const company = Boolean(S.kind);
         if (company) {
           if (picked && (iv.id !== picked || otherCo)) continue;
-          if (!picked && H.named.size && !H.named.has(ivKey)) continue;
+          if (!picked && ((H.named.size && !H.named.has(ivKey)) || H.contrast.has(ivKey))) continue;
           if (S.named.size && H.named.size && ![...S.named].some((k) => H.named.has(k))) continue;
         }
         let score = 0; let family = false;
@@ -341,7 +344,8 @@ class Interviews {
           if (!company) continue;
           family = S.kind !== hKind && (FAMILY[hKind] || []).includes(S.kind);
           score = S.kind === hKind ? 0.95 : family ? 0.7 : (S.kind === 'named' ? matchScore(S.norm, H.text, h) : 0);
-        } else score = matchScore(S.norm, H.text, h);
+        } else if (S.kind && S.kind !== 'named') continue; // a question about her or the company: only by its kind, never by shared words
+        else score = matchScore(S.norm, H.text, h);
         const w = keyWords(S.norm); let both = 0; for (const x of w) if (h.has(x)) both++;
         out.push({ question: q, ivId: iv.id, live, kept, company, family, score: score + (kept ? 0.01 : 0),
           loose: both / Math.max(2, Math.min(w.size, h.size)) }); // loose: only for hints to the AI and "next match", never shown as is
@@ -351,15 +355,17 @@ class Interviews {
   }
 
   // Her saved answers for what they asked, best first, at most n:
-  // this call's interview: kept answer, then its draft; then other banks: kept, then drafts.
+  // kept answers (this interview's, then other banks'), then drafts (this interview's, then other banks').
   // Ties: the better score, then the company they named, then an open interview.
   // Weaker matches come after the good ones, so "Next match" can offer them (they are never shown on their own).
   matchCandidates(heard, n = 3) {
     if (!heard) return [];
     const all = this.scored(heard);
     const open = (x) => (['done', 'rejected', 'offer'].includes(this.get(x.ivId)?.status) ? 0 : 1);
-    // A close kind ("Why ASP?" for "Why are you a good fit?") comes after the exact kind in the same bank.
-    const tier = (x) => (x.live ? 0 : 4) + (x.family ? 2 : 0) + (x.kept ? 0 : 1);
+    // Her kept answers first (this interview's, then other interviews'), then drafts (this interview's, then others').
+    // Company questions only ever come from this interview (see scored()). A close kind ("Why ASP?" for
+    // "Why are you a good fit?") comes after the exact kind.
+    const tier = (x) => (x.kept ? 0 : 2) + (x.live ? 0 : 1) + (x.family ? 4 : 0);
     const order = (a, b) => (tier(a) - tier(b)) || (b.score - a.score) || (open(b) - open(a));
     const good = all.filter((x) => x.score >= LIVE_MATCH).sort(order);
     const weak = all.filter((x) => x.score < LIVE_MATCH && (x.score >= 0.3 || x.loose >= 0.5)).sort((a, b) => (b.score - a.score) || (b.loose - a.loose) || order(a, b));

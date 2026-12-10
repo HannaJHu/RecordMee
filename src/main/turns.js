@@ -60,7 +60,7 @@ async function waitForWords(turns, { maxMs = 1200, step = 80, settle = 350, aliv
 }
 
 class Turns {
-  constructor(onTurn) { this.onTurn = onTurn; this.reset(); }
+  constructor(onTurn, { textEcho = true } = {}) { this.onTurn = onTurn; this.textEcho = textEcho; this.reset(); }
   reset() {
     this.buf = { me: [], them: [] }; this.start = { me: 0, them: 0 }; this.transcript = []; this.recentThem = [];
     this.interim = { me: '', them: '' }; this.flushed = { me: null, them: null }; this.heardAt = { me: 0, them: 0 };
@@ -88,9 +88,12 @@ class Turns {
   // Her mic line is their words coming back through the speakers when, in order, most of its words are their
   // recent words (8 s), allowing for words the speech engine heard a little differently ("hyper excite", "magnet"/"magnets").
   // Her own answer that reuses a few of their words ("My greatest weakness is...") is kept: the order and the share differ.
+  // Only on laptop speakers (textEcho, the "I'm on laptop speakers" setting) and only for lines of 5+ words:
+  // with headphones nothing of theirs reaches her mic, so her own words ("Okay a time I worked on a team project")
+  // are never dropped.
   isEcho(text, now) {
     this.recentThem = this.recentThem.filter((r) => now - r.t < 8000);
-    if (norm(text).split(' ').length < 3) return false;
+    if (!this.textEcho || norm(text).split(' ').length < 5) return false;
     if (this.recentThem.some((r) => similar(text, r.text) > 0.7)) return true;
     const theirs = this.recentThem.map((r) => r.text).join(' ');
     return echoShare(text, theirs) >= 0.75;

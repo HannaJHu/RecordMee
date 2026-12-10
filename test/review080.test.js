@@ -78,3 +78,12 @@ test('0.8.9: an old live interview becomes the default pick, and the old fields 
   ivs.save(); const again = JSON.parse(fs.readFileSync(path.join(dir, 'interviews.json'), 'utf8'));
   assert.equal(again.liveInterview, 'asp'); assert.deepEqual(again.lastCallPick, { ivId: 'asp', kind: 'real' });
 });
+
+test('0.8.9: deleting the picked interview clears the pick', () => {
+  const ivs = fresh();
+  const a = ivs.upsertInterview({ company: 'ASP', stage: 'final' });
+  ivs.choose(a.id, 'real'); ivs.beginCall();
+  ivs.deleteInterview(a.id);
+  assert.deepEqual(ivs.pick(), { ivId: '', kind: 'practice' }); assert.equal(ivs.data.lastCallPick, null);
+  ivs.endCall();
+});

@@ -122,7 +122,7 @@ function startCall() {
   const counter = new WordCounter(settings.fillerWords);
   call = {
     startedAt: Date.now(), counter, coachLog: [], lastNudge: 0, answering: null, usdAtStart: claude.usage.usd,
-    turns: new Turns(onTurn), streams: {}, meSpeakingAt: 0, flushing: false,
+    turns: new Turns(onTurn, { textEcho: settings.echoFilter !== false }), streams: {}, meSpeakingAt: 0, flushing: false,
     // "Which interview is this?" was answered when Start call was clicked: it holds for this call only (see beginCall).
     ivAtStart: '',
   };
@@ -163,9 +163,10 @@ function startCall() {
   const warning = (settings.factSheet || '').trim().length < 200
     ? 'Your fact sheet is empty or very short, so answers will be generic. Fill it in on the "My facts" tab.' : '';
   ov?.startCall(); // the captions and the button appear for the call
-  triggers.setCallKeys(true); // Next match key, during calls only
+  const keyNotes = []; triggers.setCallKeys(true, keyNotes); // Next match key, during calls only
+  const keyWarn = keyNotes.length ? `The Next match key could not be set (${keyNotes[0]}). Use the Next match button, or pick another key in Settings.` : '';
   sw.done({ engine });
-  return { ok: true, warning };
+  return { ok: true, warning: [warning, keyWarn].filter(Boolean).join(' ') };
 }
 
 async function stopCall() {
@@ -526,8 +527,10 @@ async function askAnswer(source) {
   if (source === 'auto-me' && prepared && prepared.question.id === call.lastPreparedQ) return; // she repeated the question while answering
   // "Next match": up to 3 saved answers for this question, best first, then a fresh AI answer.
   if (!expand && !shorter && !nextAi && interviews) {
-    const cands = interviews.matchCandidates(asked || heard, 3);
-    call.match = { heard: asked || heard, from: found ? found.from : 'them', cands, idx: prepared ? 0 : -1 };
+    // Nothing matched: the question on screen is their last line, not an older line that was tried.
+    const q = found ? asked : heard;
+    const cands = interviews.matchCandidates(q, 3);
+    call.match = { heard: q, from: found ? found.from : 'them', cands, idx: prepared ? 0 : -1 };
   }
   // Why this answer: shown under "Latest answer" on the Live call page and on top of the captions.
   const matchInfo = expand || shorter || !interviews ? null
@@ -692,7 +695,7 @@ function setupIPC() {
     if ('factSheet' in patch) interviews?.setFacts(settings.factSheet);
     if (patch.overlay || 'showButton' in patch || 'buttonStyle' in patch) ov?.place();
     if (patch.sttEngine === 'local' && was.sttEngine !== 'local') warmLocal();
-    if (call) call.counter.setFillers(settings.fillerWords);
+    if (call) { call.counter.setFillers(settings.fillerWords); call.turns.textEcho = settings.echoFilter !== false; }
     if (patch.useCodex) codex.status(codexFound(true)).catch(() => {}); // turned on: see if it's signed in
     both('settings', settings);
     return settings;

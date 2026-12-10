@@ -14,7 +14,8 @@ const COMPANY_QUESTIONS = {
     /\b(?:tell|telling) (?:me|us) (?:a (?:little )?(?:bit )?|more |a little )?about (?:yourself|you)\b(?! (?:did|do|were|are|had|have|worked|built|made|used|handled|learned|solved|led|faced))/,
     /\bintroduce yourself\b/, /\bwalk (?:me|us) through (?:your|ur) (?:resume|background|journey|story|experience so far)\b/,
     /\b(?:a (?:little )?bit|little|more) about (?:you|yourself)\b(?! (?:did|do|were|had|worked|built))/,
-    /\b(?:tell|share|give) (?:me|us)? ?(?:about )?your background\b(?! (?:in|with|on))/, /\b(?:overview|summary|rundown) of (?:your|ur) (?:background|resume|experience)\b(?! (?:in|with|on))/, /\byour (?:story|journey) so far\b/,
+    /\b(?:tell|share|give|walk) (?:me|us)? ?(?:a (?:little |quick )?bit |a little |a quick |more |briefly )?(?:about |through )?your background\b(?! (?:in|with|on))/,
+    /\b(?:quick |brief |short |little )?intro(?:duction)? (?:about|of|on) (?:yourself|you)\b/, /\b(?:overview|summary|rundown) of (?:your|ur) (?:background|resume|experience)\b(?! (?:in|with|on))/, /\byour (?:story|journey) so far\b/,
   ],
   whyCompany: [
     /\bwhy (?:do |would |did )?you (?:want|like|wanna|wish|hope|choose|chose|pick|apply|applied)(?: to)? (?:work|intern|join|be|apply|come)(?: (?:here|there)\b| (?:at|for|with|to|in) (?:co|us|this company|our company|our team|the team|the company)\b| (?:co|us|our team|the team)\b|\s*$)/,
@@ -41,13 +42,18 @@ const COMPANY_QUESTIONS = {
     /\bwhat do you know about (?:our|the) (?:company|mission)\b/,
   ],
   questionsForUs: [
-    /\b(?:do|did) you have (?:any )?(?:questions|anything you(?:d| would)? (?:like|want) to ask)(?: for (?:me|us|the team))?\b/,
-    /\bany questions for (?:me|us)\b/, /\bwhat questions do you have\b/, /\banything (?:you(?:d| would)? (?:like|want) to|else you want to) ask (?:me|us)\b/,
+    /\b(?:do|did) you have (?:any )?(?:questions|anything you(?:d| would)? (?:like|want) to ask)(?: for (?:me|us|the team)\b| (?:to ask|you want to ask)(?: (?:me|us))?\b|\s*$)/,
+    /\bany questions for (?:me|us)\b/, /\bwhat questions do you have(?: for (?:me|us))?\s*$/, /\banything (?:you(?:d| would)? (?:like|want) to|else you want to) ask (?:me|us)\b/,
   ],
-  fiveYears: [/\bwhere do you see yourself\b/, /\b(?:in|after) (?:five|5|ten|10|a few) years\b/, /\b(?:long term|longterm|future) (?:career )?(?:goals?|plans?)\b/, /\byour career goals?\b/],
+  fiveYears: [/\bwhere do you see yourself\b/, /\bwhere (?:do|would) you (?:want|like|hope|plan|expect) to be\b/, /\bwhat do you (?:want|hope|see yourself) to be doing\b/,
+    /\byour (?:long term |longterm |future )?(?:career )?(?:goals?|plans?) (?:for the future|after (?:you )?graduat\w*|in (?:five|5|ten|10) years|long term)\b/,
+    /\byour (?:long term|longterm|future) (?:career )?(?:goals?|plans?)\b/, /\byour career goals?\b/],
   strength: [/\bwhat (?:are|is|would you say (?:are|is)|do you think (?:are|is)) your (?:greatest |biggest |main |top |key |best )?strengths?\b/, /\byour (?:greatest|biggest|main|top|key|best) strengths?\b/],
   weakness: [
-    /\bweakness(?:es)?\b/, /\bweak (?:point|spot|area)s?\b/, /\b(?:work|working|trying) (?:on improving|to improve)\b/,     /\bareas? (?:of|for) (?:improvement|growth)\b/, /\b(?:an area|areas|a skill|skills|something) (?:you(?:d| would)? (?:like|want) to|you(?:re| are)? trying to) (?:improve|get better|grow)\b/, /\bwhat would you (?:improve|work on) about yourself\b/, /\bsomething you(?: are|re)? trying to get better at\b/,
+    /\byour (?:\w+ ){0,2}weakness(?:es)?\b(?! (?:of|in|with|for)\b)/, /\bweakness(?:es)? (?:that )?you (?:have|would|think|see|struggle|are)\b/,
+    /\b(?:one|a|any|biggest|greatest|main) weakness (?:that )?you\b/, /\bwhats? (?:one|a) weakness\b(?! (?:of|in|with)\b)/,
+    /\byour (?:\w+ )?weak (?:point|spot|area)s?\b(?! (?:of|in|with)\b)/, /\b(?:you(?:re| are)?|yourself) (?:\w+ ){0,2}(?:work|working|trying) (?:on improving|to improve)\b/,
+    /\b(?:your|you(?:r)? (?:have|see|would)) (?:\w+ ){0,2}areas? (?:of|for) (?:improvement|growth)\b/, /\bareas? (?:of|for) (?:improvement|growth) (?:for you|you have|you see in yourself)\b/, /\b(?:an area|areas|a skill|skills|something) (?:you(?:d| would)? (?:like|want) to|you(?:re| are)? trying to) (?:improve|get better|grow)\b/, /\bwhat would you (?:improve|work on) about yourself\b/, /\bsomething you(?: are|re)? trying to get better at\b/,
   ],
 };
 // Close kinds: when the bank has no saved question of the exact kind, one of these is used instead.
@@ -66,7 +72,8 @@ function lev(a, b) {
 }
 // A rough "sounds like" key: consonants only, same-sounding letters merged ("hallback" and "halbach" both give "hlbk").
 function sound(w) {
-  return String(w).toLowerCase().replace(/ph/g, 'f').replace(/(ch|ck|c|q|g)/g, 'k').replace(/[zs]/g, 's').replace(/[aeiouyhw]/g, '')
+  const s = String(w).toLowerCase();
+  return s[0] + s.slice(1).replace(/ph/g, 'f').replace(/(ch|ck|c|q|g)/g, 'k').replace(/[zs]/g, 's').replace(/[aeiouyhw]/g, '')
     .replace(/(.)\1+/g, '$1');
 }
 const COMMON_FIRST = new Set(['general', 'united', 'american', 'national', 'advanced', 'applied', 'international', 'first', 'new', 'global', 'the', 'north', 'south', 'west', 'east', 'western', 'eastern', 'pacific', 'southern', 'northern', 'blue', 'red', 'green']);
@@ -94,16 +101,37 @@ function companyNames(company) {
 
 // Proper names and project words from her own text (capitalized in the middle of a sentence, or mixed case),
 // used to fix misheard words. Lowercase, 5+ letters.
+// Common words (even when written with a capital, like "Altium Designer" or "Design Controls") are never used,
+// so "designed" is never "fixed" to "designer". Nor is a word she also writes in lowercase somewhere.
+const COMMON = new Set(('about above after again against around being below between both build built center class classes control controls '
+  + 'design designs designer designed engineer engineers engineering electrical mechanical computer science student students school '
+  + 'university college team teams lead leader leadership member members project projects product products system systems signal signals '
+  + 'circuit circuits test tests testing tested quality medical device devices power energy data model models analysis research '
+  + 'thermal testing validation verification management manager communication teamwork problem problems solving skills skill '
+  + 'society women world earth middle summer winter spring fall housing applied innovation competition finalist winner startup startups '
+  + 'founder founded favorite classes embedded hiking photography excel python matlab fusion arduino time times great general national '
+  + 'american united first state states health science sciences technology technologies company companies group program programs '
+  + 'during before while where which their there these those other under first second third north south west east').split(' '));
 function vocabFrom(text) {
+  const raw = String(text || '');
+  const lower = new Set((raw.match(/\b[a-z][a-z0-9]*\b/g) || []));
   const out = new Set();
-  for (const sentence of String(text || '').split(/[.!?\n]+/)) {
+  for (const sentence of raw.split(/[.!?\n]+/)) {
     const words = sentence.split(/[^A-Za-z0-9]+/).filter(Boolean);
     words.forEach((w, i) => {
       const mixed = /[a-z][A-Z]/.test(w); // HyperXite, SolidWorks
-      if (w.length >= 5 && (mixed || (i > 0 && /^[A-Z]/.test(w)))) out.add(w.toLowerCase());
+      const lw = w.toLowerCase();
+      if (w.length < 5 || !(mixed || (i > 0 && /^[A-Z]/.test(w)))) return;
+      if (!mixed && (COMMON.has(lw) || lower.has(lw))) return;
+      out.add(lw);
     });
   }
   return out;
+}
+// "designed" and "designer", "control" and "controls": the same word with another ending, never a mishearing.
+function sameRoot(a, b) {
+  let n = 0; while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return n >= 4 && n >= Math.min(a.length, b.length) - 3;
 }
 
 // Same-meaning phrases, said many ways, written the way her saved questions say them.
@@ -126,7 +154,7 @@ function normalize(text, ctx = {}) {
   let t = String(text || '').toLowerCase().replace(/[’`]/g, "'");
   t = t.replace(/\b([a-z])\.(?=\s*[a-z]\b\.?)/g, '$1 ').replace(/'s\b/g, '').replace(/'/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   let words = t ? t.split(' ') : [];
-  const named = new Set();
+  const named = new Set(); const contrast = new Set();
   // Company names: 1 to 4 words joined ("space x" -> "spacex", "a s p" -> "asp"). Spelled letters and
   // multi-word names may be off by one letter ("space ex"); one whole word must be exact ("spaces" is not "spacex").
   const companies = ctx.companies || [];
@@ -145,7 +173,12 @@ function normalize(text, ctx = {}) {
           if (hit) break;
         }
       }
-      if (hit) { out.push(hit.c.key); named.add(hit.c.key); i += hit.n; } else { out.push(words[i]); i++; }
+      if (hit) {
+        // "instead of SpaceX", "rather than SpaceX", "over SpaceX": that company is the other choice, not the one asked about.
+        const before = out.slice(-2).join(' ');
+        if (/(?:^| )(?:instead of|rather than|than|over|versus|vs|and not|not|like|besides)$/.test(before)) contrast.add(hit.c.key); else named.add(hit.c.key);
+        out.push(hit.c.key); i += hit.n;
+      } else { out.push(words[i]); i++; }
     }
     words = out;
   }
@@ -155,7 +188,7 @@ function normalize(text, ctx = {}) {
     const close = (w) => {
       if (vocab.has(w)) return w;
       for (const v of vocab) {
-        if (Math.abs(v.length - w.length) > 3) continue;
+        if (Math.abs(v.length - w.length) > 3 || sameRoot(w, v)) continue;
         const d = lev(w, v);
         if (d <= Math.max(1, Math.floor(v.length * 0.25)) || (d <= 3 && sound(w) === sound(v) && sound(v).length >= 3)) return v;
       }
@@ -168,7 +201,7 @@ function normalize(text, ctx = {}) {
         const v = close(a + b); if (v) { out.push(v); i++; continue; }
       }
       if (a.length >= 7 && !vocab.has(a)) {
-        const v = [...vocab].find((x) => x.length >= 7 && lev(a, x) <= 1); if (v) { out.push(v); continue; }
+        const v = [...vocab].find((x) => x.length >= 7 && lev(a, x) <= 1 && !sameRoot(a, x)); if (v) { out.push(v); continue; }
       }
       out.push(a);
     }
@@ -176,7 +209,8 @@ function normalize(text, ctx = {}) {
   }
   t = words.join(' ');
   for (const [re, to] of PHRASES) t = t.replace(re, to);
-  return { text: t, named };
+  for (const k of named) contrast.delete(k);
+  return { text: t, named, contrast };
 }
 
 // Which company question this is ('' when it is not one). Company words in the text count as "co".

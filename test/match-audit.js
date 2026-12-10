@@ -4,7 +4,7 @@
 //   node test/match-audit.js <src dir>  (another copy of src, e.g. an older version, for before and after numbers)
 // Rules checked (0.8.9):
 // - Company questions (about her or the company) only use this call's interview's bank. Never another company's.
-// - Other questions may use any bank: this interview's kept answer, its draft, then other banks' kept, then drafts.
+// - Other questions may use any bank: her kept answers first (this interview's, then others'), then drafts.
 // - What she said in an earlier call (fromCall drafts) is never used live.
 const fs = require('fs');
 const os = require('os');
@@ -28,7 +28,8 @@ const SPX = [D('Tell me about yourself.'), D('Why SpaceX?'), D('Tell me about th
 const BANKS = { asp: { company: 'ASP (Advanced Sterilization Products)', name: 'ASP', list: ASP }, spx: { company: 'SpaceX', name: 'SpaceX', list: SPX } };
 
 const T = (s) => ['them', s]; const M = (s) => ['me', s];
-const TEAM = { asp: 'Tell me about a time you worked with a team.', spx: 'Tell me about a time you worked on a team.' };
+// Kept answers come first for questions not about her or the company, so in a SpaceX call her kept ASP team answer is right.
+const TEAM = { asp: 'Tell me about a time you worked with a team.', spx: ['Tell me about a time you worked with a team.', 'Tell me about a time you worked on a team.'] };
 const TMAY = { asp: 'Tell me about yourself.', spx: 'Tell me about yourself.' };
 const WEAK = { asp: 'What is your greatest weakness?', spx: 'What is your greatest weakness?' };
 const CONFLICT = 'Tell me about a time you had a conflict with a teammate and how you resolved it.';
@@ -130,8 +131,10 @@ function run(src = path.join(__dirname, '..', 'src')) {
       const got = f ? f.prepared.question.text : null;
       const gotIv = f ? f.prepared.ivId : '';
       let verdict = ok.has(got) ? 'OK' : got === null ? 'MISS' : 'WRONG';
-      // The same question is in this interview's bank: its answer must be the one shown.
-      if (verdict === 'OK' && got && st.pick && gotIv !== st.pick && BANKS[st.pick].list.some((x) => x.text === got && !x.fromCall && (x.kept || x.draft))) verdict = 'WRONG BANK';
+      // The same question has a KEPT answer in this interview's bank: that one must be shown
+      // (her kept answer in another bank beats this interview's AI draft).
+      if (verdict === 'OK' && got && st.pick && gotIv !== st.pick && BANKS[st.pick].list.some((x) => x.text === got && x.kept)) verdict = 'WRONG BANK';
+      if (verdict === 'OK' && got && f.prepared.kind === 'draft' && Object.values(BANKS).some((b) => b.list.some((x) => x.text === got && x.kept)) && !companyQ) verdict = 'WRONG BANK'; // a kept answer existed
       const crossCompany = Boolean(companyQ && f && st.pick && gotIv !== st.pick);
       if (crossCompany) verdict = 'CROSS COMPANY';
       rows.push({ state: st.name, picked: Boolean(st.pick), label, got: f ? `${f.prepared.company}: ${got} (${f.prepared.kind})` : 'none', want: [...ok].join(' | ') || 'none', verdict, crossCompany });

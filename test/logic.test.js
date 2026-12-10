@@ -62,4 +62,16 @@ test('0.8.9: echo lines are dropped even when a few words were heard differently
   t.segment({ speaker: 'them', text: 'What is your greatest weakness?', isFinal: true, endOfTurn: true });
   assert.deepEqual(t.segment({ speaker: 'me', text: 'My greatest weakness is that I over prepare.', isFinal: true }), {});
   assert.ok(echoShare('my greatest weakness is', 'what is your greatest weakness') < 0.75);
+  // Short lines are never dropped by their words alone
+  t.segment({ speaker: 'them', text: 'Would you be interested in that?', isFinal: true, endOfTurn: true });
+  assert.deepEqual(t.segment({ speaker: 'me', text: 'interested in that', isFinal: true }), {});
+});
+
+test('0.8.9: with headphones (laptop speakers off) her lines are never dropped as echo', () => {
+  const { Turns } = require('../src/main/turns');
+  const t = new Turns(() => {}, { textEcho: false });
+  t.segment({ speaker: 'them', text: 'Tell me about a time you worked on a team project.', isFinal: true, endOfTurn: true });
+  assert.deepEqual(t.segment({ speaker: 'me', text: 'Okay a time I worked on a team project', isFinal: true }), {});
+  t.segment({ speaker: 'them', text: 'What would you say is your biggest weakness?', isFinal: true, endOfTurn: true });
+  assert.deepEqual(t.segment({ speaker: 'me', text: 'What would I say is my biggest weakness? Hmm.', isFinal: true }), {});
 });
