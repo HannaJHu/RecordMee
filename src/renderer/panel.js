@@ -476,7 +476,9 @@ setTimeout(() => { Capture.warm().catch(() => {}); }, 600);
 // check (opening a mic on Windows can take over a second). Nothing is sent anywhere until she clicks Start;
 // Cancel turns them off again. With "Don't ask me again" ticked, the call starts right away.
 let consentGoing = false;
+let goPending = false; // Start was clicked in the check and the interview pick is being saved (a few ms): a second click waits
 $('callBtn').addEventListener('click', () => {
+  if (goPending) return;
   if (inCall || starting) { stopCall(); return; }
   if (Capture.streams.length) { warn('Stop the sample recording first.'); return; }
   Capture.open();
@@ -497,24 +499,30 @@ $('consentCancel').addEventListener('click', () => $('consent').close());
 // Closed without Start (Cancel or Esc): the mic that was opening early goes off.
 for (const d of ['consent', 'callPickDlg']) $(d).addEventListener('close', () => { if (!consentGoing && !inCall && !starting) { Capture.stop(); window.IV?.clearPreselect(); } });
 $('consentGo').addEventListener('click', async () => {
-  consentGoing = true; $('consent').close();
-  if ($('consentRemember').checked) save({ consentRemembered: true });
-  if (!$('consentPick').hidden) await window.IV.applyCallPick($('consentPick'));
+  if (goPending) return;
+  consentGoing = true; goPending = true; $('consent').close();
+  try {
+    if ($('consentRemember').checked) save({ consentRemembered: true });
+    if (!$('consentPick').hidden) await window.IV.applyCallPick($('consentPick'));
+  } finally { goPending = false; }
   beginCall();
 });
 $('callPickCancel').addEventListener('click', () => $('callPickDlg').close());
 $('callPickGo').addEventListener('click', async () => {
-  consentGoing = true; $('callPickDlg').close();
-  await window.IV.applyCallPick($('callPickBox'));
+  if (goPending) return;
+  consentGoing = true; goPending = true; $('callPickDlg').close();
+  try { await window.IV.applyCallPick($('callPickBox')); } finally { goPending = false; }
   beginCall();
 });
 $('consentAgain').addEventListener('click', () => save({ consentRemembered: false }));
 // "Live" shows as soon as the mic works. The speech service keeps the first seconds until it is connected.
 let starting = false;
 const callMeter = (sp, lv) => $(sp === 'me' ? 'lvMe' : 'lvThem').style.setProperty('--lv', `${Math.min(100, lv * 300)}%`);
+let startRun = 0; // Cancel (or End call) while a call is still starting bumps this, so the start stops where it is
 async function beginCall() {
   if (starting || inCall) return;
-  starting = true; const t0 = performance.now();
+  starting = true; const t0 = performance.now(); const run = ++startRun;
+  const cancelled = () => run !== startRun;
   $('callState').textContent = 'Starting your mic...'; $('callBtn').textContent = 'Cancel';
   document.body.classList.add('incall'); // the call buttons and the bank picker show right away
   try {
@@ -522,6 +530,7 @@ async function beginCall() {
     // so no sound is lost before the call is ready for it.
     const r = await api.startCall();
     const ipcMs = performance.now() - t0;
+    if (cancelled()) { if (r.ok) await api.stopCall(); return; } // she clicked Cancel meanwhile: never open the mic again
     if (!r.ok) {
       Capture.stop(); setLive(false);
       warn(r.error); if (/key|Settings|model/i.test(r.error || '')) showTab('settings'); return;
@@ -532,6 +541,7 @@ async function beginCall() {
     $('tips').innerHTML = '<span class="muted">Tips show here after you answer a question.</span>';
     $('matchLine').hidden = true;
     const c = await Capture.start(callMeter, { onWarn: (t) => warn(t) }).then((ok) => ({ ok }), (e) => ({ ok: false, error: e }));
+    if (c.ok && cancelled()) { Capture.stop(); await api.stopCall(); return; }
     if (c.ok) { setLive(true); api.perf('call.live', { ms: performance.now() - t0, ipc: ipcMs, at: Date.now() }); }
     else {
       Capture.stop(); setLive(false); await api.stopCall();
@@ -586,7 +596,7 @@ $('expandBtn').disabled = true;
 $('askBtn').textContent = 'Answer now'; $('askBtn').disabled = true; $('askBtn').title = 'Start a call first';
 $('recapBtn').disabled = true; $('shorterBtn').disabled = true;
 
-async function stopCall() { Capture.stop(); setLive(false); await api.stopCall(); }
+async function stopCall() { startRun++; Capture.stop(); setLive(false); await api.stopCall(); }
 function setLive(on) {
   inCall = on; $('callBtn').textContent = on ? 'End call' : 'Start call'; $('homeStart').textContent = on ? 'End call' : 'Start call';
   $('askBtn').disabled = !on; $('askBtn').title = on ? 'Show an answer to their last question now (Right Ctrl)' : 'Start a call first'; $('expandBtn').disabled = !on;

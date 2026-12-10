@@ -20,13 +20,13 @@ const COMPANY_QUESTIONS = {
   whyCompany: [
     /\bwhy (?:do |would |did )?you (?:want|like|wanna|wish|hope|choose|chose|pick|apply|applied)(?: to)? (?:work|intern|join|be|apply|come)(?: (?:here|there)\b| (?:at|for|with|to|in) (?:co|us|this company|our company|our team|the team|the company)\b| (?:co|us|our team|the team)\b|\s*$)/,
     /\bwhy (?:co|us|here|this company|our company)\b/,
-    /\bwhat (?:made|makes|drew|draws|brought|brings|attracted|attracts|led|got) you (?:to )?(?:apply|applying|want to work|want to join|interested)?(?: (?:to|at|for|in|with))? ?(?:co|us|here|this company|our company|working (?:here|at co|with us|for us))\b/,
+    /\bwhat (?:made|makes|drew|draws|brought|brings|attracted|attracts|led|got) you (?:to )?(?:apply|applying|want to work|want to join|want to apply|want to intern|interested)?(?: (?:to|at|for|in|with))? ?(?:co|us|here|this company|our company|working (?:here|at co|with us|for us))\b/,
     /\b(?:interested|interest) in (?:working (?:at|for|with) )?(?:co|us|our company|this company)\b/,
     /\bwhy (?:did|do) you (?:apply|want to apply)(?: (?:to|at|for|here))?(?: co| us| here)?\s*$/,
   ],
   whyRole: [
     new RegExp(`\\bwhy (?:are|were) you interested in (?:this|the|our) ${ROLEWORD}`),
-    new RegExp(`\\bwhat (?:got|gets|made|makes|drew|draws) you (?:interested in|to apply (?:to|for)|apply (?:to|for)) (?:this|the|our) ${ROLEWORD}`),
+    new RegExp(`\\bwhat (?:got|gets|made|makes|drew|draws) you (?:interested in|to apply (?:to|for)|apply (?:to|for)|want to apply (?:to|for)) (?:this|the|our) ${ROLEWORD}`),
     new RegExp(`\\bwhat interests you (?:about|in) (?:this|the|our) ${ROLEWORD}`),
     new RegExp(`\\bwhy (?:this|the|our) ${ROLEWORD}\\b`), new RegExp(`\\bwhy (?:do you want|did you apply for|did you apply to) (?:this|the|our) ${ROLEWORD}`),
     new RegExp(`\\b(?:interested|interest) in (?:this|the|our) ${ROLEWORD}`),

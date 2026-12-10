@@ -1214,3 +1214,90 @@ dialog#consent h2 { margin-bottom: 6px; }
 dialog#consent p { margin: 6px 0; }
 dialog#consent label.check { margin: 8px 0; }
 @media (max-height: 760px) { dialog#consent { padding: 18px 24px; } dialog#consent .callpick { margin-bottom: 8px; } dialog#consent .callpick .pickrows { max-height: 172px; } }
+
+/* ===================== 0.9 design round: calmer call screens, quieter lists =====================
+   Only looks. Every id stays. Tokens only, so light and dark both follow. */
+
+/* Focus: one soft ring on main buttons instead of an outline with a gap. Still easy to see with the keyboard. */
+button.primary:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--accent); }
+/* A turned-off main button stays readable in dark mode (the dark text rule used to win). */
+:root[data-theme="dark"] button.primary:disabled { color: var(--muted); background: var(--surface-2); }
+
+/* ---- Start call dialogs: one title, one question, hairline rows ---- */
+dialog#consent, dialog#callPickDlg { border: 1px solid var(--line); }
+:root[data-theme="dark"] dialog#consent, :root[data-theme="dark"] dialog#callPickDlg, :root[data-theme="dark"] dialog.guide { border: 1px solid var(--line-strong); box-shadow: 0 24px 70px rgba(0,0,0,.6); }
+:root[data-theme="dark"] dialog#consent::backdrop, :root[data-theme="dark"] dialog#callPickDlg::backdrop, :root[data-theme="dark"] dialog.guide::backdrop { background: rgba(0, 0, 0, .55); }
+dialog#consent > h2, dialog#callPickDlg > h2 { font: 400 22px/1.25 var(--serif); margin: 0 0 14px; }
+.callpick .pickq { font: 600 13px/1.3 var(--sans); color: var(--ink-2); margin: 0 0 8px; letter-spacing: .01em; }
+.callpick .pickrows { gap: 6px; }
+.callpick .pickrow { padding: 7px 12px; align-items: center; }
+.callpick .pickrow > span { display: block; min-width: 0; flex: 1 1 auto; }
+.callpick .pickrow .pickname { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.callpick .pickrow .pickmeta { display: block; margin: 1px 0 0; color: var(--muted); font-size: 12.5px; }
+.callpick .pickkind { margin-top: 12px; }
+.callpick .pickhint { color: var(--muted); line-height: 1.45; }
+dialog#consent .callpick { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+dialog#consent > p:not(.muted) { font-weight: 500; }
+dialog#consent > .row:last-child, dialog#callPickDlg > .row:last-child { justify-content: flex-end; margin-top: 16px; gap: 8px; }
+
+/* ---- Live call ---- */
+/* The match line: a quiet note above the answer, not a second box. Next match sits beside it. */
+.matchrow { flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin: 0 0 10px; }
+.matchrow .matchline { flex: 1 1 260px; margin: 0; padding: 1px 0 1px 10px; border: 0; border-left: 2px solid var(--line-strong); border-radius: 0; background: none; color: var(--muted); }
+.matchrow .matchline.hit { border-left-color: var(--accent); }
+.matchrow .matchline b { display: block; margin-bottom: 1px; color: var(--text); font-weight: 600; }
+.matchrow .matchline b + br { display: none; }
+.matchrow #nextMatchBtn { margin: 0; }
+body.incall #answer:not(.muted) { color: var(--text); font-size: 15.5px; line-height: 1.6; }
+/* "This call" bar: as wide as its words, not a long empty strip. */
+body.incall #tab-live > .bankmini { width: fit-content; max-width: 100%; gap: 10px; }
+body.incall #tab-live > .bankmini select { flex: 0 1 auto; width: auto; max-width: 440px; }
+/* Wide screens: the answer gets as much room as the transcript. */
+@media (min-width: 1300px) { body.incall #tab-live > .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+/* Your words: smaller labels, less empty height. */
+#tab-live .col h3.small { margin: 10px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+#tab-live .col h3.small:first-of-type { margin-top: 2px; }
+#tab-live #fillers.muted, #tab-live #repeats.muted { font-size: 14px; }
+/* Interview for this call: the picker no wider than it needs to be. */
+.bankcard .bankrow select#liveIv { max-width: 440px; }
+
+/* ---- Home: the setup list as quiet rows with hairlines ---- */
+#readiness.steps { gap: 0; }
+#readiness .step { background: none; border-radius: 0; padding: 12px 2px; border-top: 1px solid var(--line); }
+#readiness .step:first-child { border-top: 0; padding-top: 4px; }
+#readiness .step:last-child { padding-bottom: 2px; }
+#readiness .step.ok b { color: var(--muted); font-weight: 500; }
+#readiness .step.ok .muted { opacity: .85; }
+#readiness .step .icon { width: 24px; height: 24px; font-size: 12px; }
+
+/* ---- Interview questions: one calm list, one purple button per screen ---- */
+#ivQList > .card { margin-top: 8px; padding: 16px 20px; }
+#ivQList > .card.qtools { margin-top: 14px; padding: 10px 14px; }
+#ivQList > .card.qtools + .card { margin-top: 10px; }
+#ivQList .qrow > .row { gap: 8px; flex-wrap: nowrap; }
+#ivQList .qremove { text-decoration: none; color: var(--muted); padding: 6px 4px; }
+#ivQList .qremove:hover { color: var(--text); text-decoration: underline; }
+#ivQList .oddstag { margin-left: 8px; }
+
+/* ---- Practice: labels line up in one column ---- */
+#sub-practice > .card > .row > label.inline, #ivPractice > .row:first-child > label.inline { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 10px; }
+#sub-practice > .card > .row > label.inline select, #ivPractice > .row:first-child > label.inline select { width: 100%; max-width: 560px; margin: 0; }
+#sub-practice > .card > .row:first-child { row-gap: 10px; }
+
+/* ---- Call report: the name gets the whole line, the buttons sit under it on smaller windows ---- */
+@media (max-width: 1300px) {
+  .calldetail .callhead { flex-wrap: wrap; row-gap: 10px; justify-content: flex-start; gap: 8px; }
+  .calldetail .callhead + .row + #callMeta, .calldetail #callMeta { margin-top: 8px; }
+  .calldetail .callhead h2 { flex: 1 1 100%; }
+}
+/* Short windows (1000 x 700): the whole Start call check fits without scrolling */
+@media (max-height: 760px) {
+  dialog#consent > h2 { font-size: 20px; margin-bottom: 8px; }
+  dialog#consent .callpick { padding-bottom: 10px; margin-bottom: 10px; }
+  dialog#consent .callpick .pickrows { max-height: 182px; }
+  dialog#consent > p { font-size: 13.5px; line-height: 1.45; margin: 4px 0; }
+  dialog#consent label.check { margin: 6px 0; }
+  dialog#consent > .row:last-child { margin-top: 10px; }
+}
+/* Question rows: smaller buttons so the question reads first */
+#ivQList .qrow > .row button.ghost { padding: 6px 12px; font-size: 13.5px; }

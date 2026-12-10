@@ -289,7 +289,7 @@
       const odds = oddsTags(q, set);
       return `<div class="card"><div class="qrow"><div class="grow"><b>${esc(q.text)}</b>${odds.map((t) => `<i class="oddstag">${esc(t)}</i>`).join('')}
         <div class="qsrc" style="margin-top:6px">${[typeShown, q.source === 'heard' && (q.heardIn || []).length ? '' : SRC[q.source] || q.source, q.topic && TOPIC[q.topic], a && '✓ Answer kept', d && (d.fromCall ? 'What you said in the call, not checked yet' : a ? 'New sample ready' : 'Sample answer ready'), q.attempts.length && plural(q.attempts.length, 'try').replace('trys', 'tries')].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="primary" data-prac="${q.id}">Practice</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
+        <div class="row" style="margin:0">${a ? '' : `<button class="ghost" data-own="${q.id}">Write my own</button>`}<button class="ghost" data-draft="${q.id}" ${loading[q.id] ? 'disabled' : ''}>${a || d ? 'Write a new sample' : 'Write a sample answer'}</button><button class="ghost" data-prac="${q.id}">Practice</button><button class="linkbtn small qremove" data-del="${q.id}" title="Remove this question">Remove</button></div></div>
         ${loading[q.id] ? `<p class="muted">Writing a new sample answer from your facts, files and stories... ${(WR.chosen === 'codex' || (!WR.chosen && window.RM?.S?.useCodex)) ? '(Codex can take up to a minute.)' : ''}</p>` : ''}
         ${editQ[q.id] ? editorHtml(q, a || { cues: [], number: '', full: '' }, 'kept') : a ? keptHtml(q, a) : ''}
         ${(q.history || []).length ? historyHtml(q) : ''}
@@ -654,8 +654,8 @@
     const name = `${box.id}-iv`;
     box.innerHTML = `<h3 class="pickq">Which interview is this?</h3>
       <div class="pickrows" role="radiogroup" aria-label="Which interview is this?">
-      ${list.map((x) => `<label class="pickrow"><input type="radio" name="${name}" value="${esc(x.id)}" ${x.id === want.ivId ? 'checked' : ''}><span><b>${esc(shortCo(x.company))}</b> · ${esc(stageOf(x))}<small>${esc(saved(savedCount(x)))}</small></span></label>`).join('')}
-      <label class="pickrow"><input type="radio" name="${name}" value="" ${want.ivId ? '' : 'checked'}><span><b>Just practice</b> · any bank</span></label></div>
+      ${list.map((x) => `<label class="pickrow"><input type="radio" name="${name}" value="${esc(x.id)}" ${x.id === want.ivId ? 'checked' : ''}><span><b class="pickname" title="${esc(x.company)}">${esc(shortCo(x.company))}</b><small class="pickmeta">${esc(stageOf(x))} · ${esc(saved(savedCount(x)))}</small></span></label>`).join('')}
+      <label class="pickrow"><input type="radio" name="${name}" value="" ${want.ivId ? '' : 'checked'}><span><b class="pickname">Just practice</b><small class="pickmeta">Any bank · saved as practice</small></span></label></div>
       <div class="seg pickkind" role="group" aria-label="Real interview or practice"><button type="button" data-kind="real">Real interview</button><button type="button" data-kind="practice">Practice</button></div>
       <p class="muted small pickhint"></p>`;
     box.dataset.kind = want.kind;

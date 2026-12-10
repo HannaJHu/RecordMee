@@ -10,6 +10,8 @@ function lastSentence(text) {
 
 function isQuestion(text) {
   const t = (text || '').trim();
+  // "Why SpaceX?" "Why us?" "Why engineering?": a classic two-word interview question ("Why not?" is not one).
+  if (/^why\s+(?!not\b)[\w.&'-]+\s*\?$/i.test(t)) return 'yes';
   if (t.split(/\s+/).length < 3) return 'no';
   const last = lastSentence(t);
   if (/\?\s*$/.test(last)) return 'yes';
