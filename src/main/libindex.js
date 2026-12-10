@@ -78,8 +78,8 @@ function piecesOf(docs) {
 // Everything the user can choose from, without the full text (for the Library page).
 function catalogOf(data) {
   return {
-    chats: (data.chats || []).map((c) => ({ id: `chat:${c.uuid}`, title: c.name || 'Untitled chat', date: c.date, size: c.text.length })),
-    notes: (data.notes || []).map((n) => ({ id: `note:${n.id}`, title: n.title, size: n.text.length })),
+    chats: (data.chats || []).map((c) => ({ id: `chat:${c.uuid}`, title: c.name || 'Untitled chat', date: c.date, size: String(c.text || '').length })),
+    notes: (data.notes || []).map((n) => ({ id: `note:${n.id}`, title: n.title, size: String(n.text || '').length })),
     folders: (data.folders || []).map((f) => ({ id: `folder:${f.path}`, title: f.path, kind: f.kind })),
     packs: data.packs || [], activePack: data.activePack || '',
   };

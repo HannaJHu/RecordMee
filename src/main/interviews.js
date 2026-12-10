@@ -103,7 +103,18 @@ class Interviews {
     const empty = { interviews: [], stories: [], activeInterview: '', drills: {} };
     if (!fs.existsSync(this.file)) return empty;
     try {
-      const data = { ...empty, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) };
+      const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('not an object');
+      const data = { ...empty, ...raw };
+      // A hand-edited or half-synced file: lists that are missing or not lists get empty ones, so nothing crashes.
+      // Only missing fields are added; every value that is there stays as it was.
+      const list = (x) => (Array.isArray(x) ? x.filter((v) => v && typeof v === 'object') : []);
+      data.interviews = list(data.interviews); data.stories = list(data.stories);
+      if (!data.drills || typeof data.drills !== 'object') data.drills = {};
+      for (const iv of [...data.interviews, ...Object.values(data.drills).filter((v) => v && typeof v === 'object')]) {
+        iv.questions = list(iv.questions);
+        for (const q of iv.questions) { if (typeof q.text !== 'string') q.text = String(q.text || ''); if (!Array.isArray(q.attempts)) q.attempts = []; }
+      }
       // Drafts saved from a call by 0.8.5 and before had only the label: mark them (a field added, nothing removed).
       for (const iv of data.interviews || []) for (const q of iv.questions || []) if (q.draft && q.draft.model === FROM_CALL) q.draft.fromCall = true;
       // 0.8.9: the interview picked for calls is chosen at Start call and cleared when the call ends.
@@ -234,10 +245,11 @@ class Interviews {
     // Every answer you replace is saved in its history (newest first, up to 20), so you can go back to it.
     const old = q.answer?.approved ? q.answer : null;
     const next = { cues: answer.cues || [], number: answer.number || '', storyId: answer.storyId || '', full: answer.full || '', by: answer.by || '', approved: true, keptAt: new Date().toISOString() };
+    if (old && !Array.isArray(old.cues)) old.cues = [];
     if (old && (old.full !== next.full || old.cues.join('|') !== next.cues.join('|') || old.number !== next.number)) {
       q.history = [{ cues: old.cues, number: old.number, storyId: old.storyId || '', full: old.full, by: old.by || '', keptAt: old.keptAt || '' }, ...(q.history || [])].slice(0, 20);
     }
-    if (q.history) q.history = q.history.filter((h) => h.full !== next.full || h.cues.join('|') !== next.cues.join('|')); // brought back: not listed twice
+    if (q.history) q.history = q.history.filter((h) => h.full !== next.full || (h.cues || []).join('|') !== next.cues.join('|')); // brought back: not listed twice
     q.answer = next;
     if (!answer.keepDraft) delete q.draft; // editing your own answer leaves a new AI sample alone
     this.save();

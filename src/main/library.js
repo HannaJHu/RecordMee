@@ -26,10 +26,21 @@ class Library {
   set data(v) { this._data = v; }
 
   load() {
-    try { return { ...EMPTY(), ...JSON.parse(fs.readFileSync(this.file, 'utf8')) }; } catch { return EMPTY(); }
+    if (!fs.existsSync(this.file)) return EMPTY();
+    try {
+      const v = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
+      return { ...EMPTY(), ...v };
+    } catch {
+      // Damaged file: keep a copy before anything is saved over it, so an import is never lost without a trace.
+      try { fs.copyFileSync(this.file, `${this.file}.damaged-${Date.now()}`); } catch { /* ignore */ }
+      return EMPTY();
+    }
   }
   save() {
-    fs.writeFileSync(this.file, JSON.stringify(this.data)); this.local = null; this.gen = (this.gen || 0) + 1;
+    // Temp file first, then swap it in: a crash in the middle of saving a big library can't leave half a file.
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.data)); fs.renameSync(`${this.file}.tmp`, this.file);
+    this.local = null; this.gen = (this.gen || 0) + 1;
     this.helperCatalog = null;
     this.helper?.postMessage({ type: 'sync' }); // the helper reads the new library and rebuilds its index in the background
   }

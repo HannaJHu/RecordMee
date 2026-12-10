@@ -181,6 +181,10 @@ async function stopCall() {
   ended.answering?.abort();
   for (const s of Object.values(ended.streams)) s.close();
   if (settings.sttEngine !== 'local') spending.record('deepgram', ((ended.streams.me?.seconds || 0) + (ended.streams.them?.seconds || 0)) / 60 * costPerMinute);
+  // Words heard but not yet closed as a line (she tapped End right after speaking) still belong in the transcript.
+  // Closed quietly: no hands-free answer or coaching for a call that is over.
+  ended.turns.onTurn = () => {};
+  try { ended.turns.flush('them'); ended.turns.flush('me'); } catch { /* keep what is there */ }
   const transcript = ended.turns.full();
   if (!transcript) return;
   const stats = ended.counter.snapshot(15);
@@ -593,6 +597,7 @@ async function askAnswer(source) {
             if (b1) { bodyText += b1; both('answer', { state: 'body', text: b1 }); } }
         } });
         const unchecked = claude.uncheckedNumbers(all, sourcesFor(notes, transcript));
+        if (call && all.trim()) call.lastAnswer = all.trim(); // so Shorter works on a backup AI's answer too
         both('answer', { state: 'done', firstMs: first, totalMs: Date.now() - t0, unchecked, partial: `backup: ${providers.CATALOG[providers.providerOf(bm)].name}` });
         pushStats(); return;
       } catch (e) {

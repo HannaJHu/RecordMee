@@ -78,7 +78,12 @@ const keysFile = () => path.join(dir(), 'keys.json');
 
 function readJSON(file, fallback) {
   if (!fs.existsSync(file)) return fallback;
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch {
+  try {
+    const v = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // A file that reads as "null", a list or plain text (a bad sync or hand edit) is damaged too: never crash on it.
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+    throw new Error('not an object');
+  } catch {
     // Damaged file: keep a copy so nothing you typed is lost, then carry on with the defaults.
     try { fs.copyFileSync(file, `${file}.damaged-${Date.now()}`); } catch { /* ignore */ }
     return fallback;
